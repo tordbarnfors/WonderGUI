@@ -585,14 +585,26 @@ on top of each other across 512 x 512 pixels ("Mosaic"):
   between each pair of splits, and here some hundred chains pass every row. A landscape of 93
   shapes that mostly don't share rows takes 1.6 ms. Keeping chains in order along the row and
   only comparing neighbors, as sweeps for crossing lines do, would take that down.
-- **Drawing takes 5.5 ms,** 190 times a fill of the same pixels: about 40 runs of a few pixels
-  in every row, each a call of a kernel, and the pixels between them mixed from two colors
-  through the adding up by color that rastermaps of one color skip, see
-  `SoftShapes::_rastermapRow()`.
+- **Drawing takes 7.0 ms,** 240 times a fill of the same pixels. Its rows have up to 51 bands,
+  as the triangles cross each other all over, and the rastermap strip kernel looks at every
+  band for every run and every pixel with an edge through it. It took 5.5 ms as runs through
+  SoftShapes, before that kernel.
 
 Shapes in one color and images of tens of shapes are not held back by either.
 
-`RastermapOutline::_addCrossingSplits()`, `SoftShapes::_rastermapRow()`
+`RastermapOutline::_addCrossingSplits()`, `_draw_rastermap_strip()` in `wax_softkernelstanza.impl.h`
+
+### Rastermaps: a tint that varies is one color when turned
+
+SoftBackend and LinearBackend draw a rastermap turned or mirrored with the rastermap strip
+kernels, which take one color for the tint of the device. If that tint is a gradient, the
+rastermap gets the color it has at the middle of the rastermap. Drawn as it is, a rastermap
+gets the gradient, through the row rasterizer of shapes. ReferenceBackend gets it either way.
+
+RastermapPolyline and RastermapFigure have no way to be drawn flipped themselves: draw their
+`rastermap()` with `Device::flipDrawRastermap()`, at `offset()` as it is turned.
+
+`SoftBackend::_beginRastermap()`
 
 `wax/source/rastermap`, `SoftShapes::rasterizeRastermap()`
 

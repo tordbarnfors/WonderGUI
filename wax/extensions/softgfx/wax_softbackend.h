@@ -177,6 +177,29 @@ namespace wax
 			int			coverageInc;		// Increment of coverage for each full pixel we progress
 		};
 		
+		// A row of a rastermap for the rastermap strip kernels: its bands, each with its height
+		// and its edges in order along the row. Positions are pixels along the row in 24.8.
+
+		struct RastermapEdge
+		{
+			int			begin;				// Where the edge is at one end of its band and at the other,
+			int			end;				// the lower one first.
+			int			inc;				// 2^24 / (end - begin), 0 if they are the same or more than 16 pixels apart.
+			int			color;				// After the edge, 0 for none.
+		};
+
+		struct RastermapBand
+		{
+			int						weight;		// Height, 0 -> 64 for a whole row.
+			int						nEdges;
+			const RastermapEdge*	pEdges;
+			int						next;		// For the kernel: next edge not passed...
+			int						color;		// ...and the color before it.
+		};
+
+		static constexpr uint8_t	c_rastermapTransparent = 1;		// Color has no effect, pixels all in it are skipped.
+		static constexpr uint8_t	c_rastermapOpaque = 2;			// Color replaces what was there, pixels all in it are written.
+
 		enum class StripSource
 		{
 			Colors,
@@ -198,6 +221,7 @@ namespace wax
 		typedef	void(*TransformBlitOp_p)(const SoftSurface* pSrcSurf, BinalCoord pos, const binalInt matrix[2][2], uint8_t* pDst, int dstPitchX, int dstPitchY, int nLines, int lineLength, const ColTrans& tint, CoordI patchPos);
 		typedef void(*SegmentOp_p)(int clipBeg, int clipEnd, uint8_t* pStripStart, int pixelPitch, int nEdges, SegmentEdge* pEdges, const int16_t* pSegmentColors, const Color * pSegmentTintmap, int segmentTintmapPitch, const bool* pTransparentSegments, const bool* pOpaqueSegments, const ColTrans& tint);
 		typedef void(*CoverageOp_p)(uint8_t* pDst, int pixelPitch, int length, const CoveragePixel* pPixels, const ColTrans& tint);
+		typedef void(*RastermapOp_p)(int colBeg, int colEnd, uint8_t* pStripStart, int pixelPitch, int nStrips, int stripPitch, int nBands, RastermapBand* pBands, const int16_t* pColors, const uint8_t* pColorFlags, const ColTrans& tint);
 
 		alignas(kCacheLineSize) static const int16_t s_channel_5_linear[32];
 		alignas(kCacheLineSize) static const int16_t s_channel_6_linear[64];
@@ -232,6 +256,7 @@ namespace wax
 		bool	setClipLineKernel(BlendMode blendMode, SoftFormat destFormat, ClipLineOp_p pKernel);
 
 		bool	setSegmentStripKernel(SoftBackend::StripSource, BlendMode blendMode, SoftFormat destFormat, SegmentOp_p pKernel);
+		bool	setRastermapStripKernel(BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel);
 
 		bool	setCoverageKernel(BlendMode blendMode, SoftFormat destFormat, CoverageOp_p pKernel);
 
@@ -340,13 +365,18 @@ namespace wax
 		void	_setupShapeSegment(ShapeSegment& seg, bool bActive, Color color, bool bTint, const uint16_t*& pTintWords, const Color*& pTintColors);
 		void	_drawShape(const RectI& clip, uint8_t* pOrigin, int pitch);
 
-		// Rastermaps (Command::DrawRastermap), shared with LinearBackend and drawn as shapes
-		// with a segment for each of their colors. _beginRastermap() prepares the colors,
-		// _drawRastermap() draws within one clip rectangle onto pixels where pixel (x,y) of
-		// the canvas is at pOrigin + y * pitch + x * pixel bytes.
+		// Rastermaps (Command::DrawRastermap), shared with LinearBackend. _beginRastermap()
+		// prepares the colors, _drawRastermap() draws within one clip rectangle onto pixels
+		// where pixel (x,y) of the canvas is at pOrigin + y * pitch + x * pixel bytes.
+		//
+		// They are drawn by the rastermap strip kernels, a row of the rastermap at a time,
+		// along rows or columns of the canvas as flip has it. Without such a kernel, or with a
+		// tint on the device that isn't one color, they are drawn as shapes with a segment for
+		// each of their colors, see SoftShapes::rasterizeRastermap(), which can't turn them:
+		// turned and mirrored rastermaps then get the tint as it is at their middle.
 
-		bool	_beginRastermap(Rastermap* pRastermap);
-		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, const RectI& clip, uint8_t* pOrigin, int pitch);
+		bool	_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip);
+		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_drawShapeRuns(uint8_t* pOrigin, int pitch, int yBeg, int yEnd, int nRuns, const SoftShapes::Run* pRuns, const CoveragePixel* pPixels, int prefetchRow);
 		void	_shapeSegmentColors(int segment, int x, int y, int length, Color* pOutput);
 		Color* _shapeBuffer(int index, int length);
@@ -529,6 +559,12 @@ namespace wax
 		// Shapes
 
 		SoftShapes					m_shapes;
+
+		RastermapOp_p				m_pRastermapOp = nullptr;		// Kernel for the rastermap being drawn, null if it is drawn as a shape.
+		std::vector<int16_t>		m_rastermapColors;				// Eight values for each color, see the rastermap strip kernels, none first.
+		std::vector<uint8_t>		m_rastermapFlags;
+		std::vector<RastermapBand>	m_rastermapBands;
+		std::vector<RastermapEdge>	m_rastermapEdges;
 		SoftShapes::RoundedBox		m_roundedBox;
 		SoftShapes::Ring			m_ring;
 		std::vector<uint32_t>		m_ringSliceSizes;
@@ -628,6 +664,7 @@ namespace wax
 			FillOp_p				pFillKernels[TintMode_size][BlendMode_size];
 			SegmentOp_p				pSegmentKernels[3][BlendMode_size];
 			CoverageOp_p			pCoverageKernels[BlendMode_size];
+			RastermapOp_p			pRastermapKernels[BlendMode_size];
 
 			StraightBlitOp_p		pStraightBlitFromHiColorKernels[TintMode_size][BlendMode_size];
 			StraightBlitOp_p		pStraightBlitFromBGRA8Kernels[TintMode_size][BlendMode_size];

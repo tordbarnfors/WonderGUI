@@ -143,10 +143,10 @@ namespace wax
 
 			  uint16	Command::DrawRastermap
 			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the rastermap.
-			  uint16	reserved		0.
+			  uint16	flip			GfxFlip.
 			  uint16	padding
 			  uint32	rastermap		Index of the rastermap in the object table.
-			  int32		dest x, y		Top-left corner of the rastermap, spx, on whole pixels.
+			  int32		dest x, y		Top-left corner of the rastermap as flipped, spx, on whole pixels.
 
 			Backends that don't draw rastermaps step over it.
 		*/

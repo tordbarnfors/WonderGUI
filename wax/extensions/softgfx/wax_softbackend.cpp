@@ -808,7 +808,8 @@ namespace wax
 			case Command::DrawRastermap:
 			{
 				int32_t nRects = *p++;
-				p += 2;						// reserved and padding
+				GfxFlip flip = GfxFlip(*p++);
+				p++;						// padding
 
 				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
@@ -819,10 +820,10 @@ namespace wax
 				const RectSPX * pMyRects = pRects;
 				pRects += nRects;
 
-				if (_beginRastermap(pRastermap))
+				if (_beginRastermap(pRastermap, dest, flip))
 				{
 					for (int i = 0; i < nRects; i++)
-						_drawRastermap(pRastermap, dest, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+						_drawRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
 				}
 				break;
 			}
@@ -1408,6 +1409,17 @@ namespace wax
 			return false;
 
 		m_pKernels[(int)destFormat]->pSegmentKernels[(int)stripSource][(int)blendMode] = pKernel;
+		return true;
+	}
+
+	//____ setRastermapStripKernel() __________________________________________
+
+	bool SoftBackend::setRastermapStripKernel(BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel)
+	{
+		if (!_setupDestFormatKernels(destFormat))
+			return false;
+
+		m_pKernels[(int)destFormat]->pRastermapKernels[(int)blendMode] = pKernel;
 		return true;
 	}
 
@@ -2686,22 +2698,88 @@ namespace wax
 
 	//____ _beginRastermap() ___________________________________________________
 	/*
-		Prepares the colors of a rastermap, as segments of a shape. Returns false if nothing
-		should be drawn.
+		Prepares the colors of a rastermap to be drawn at dest. Returns false if nothing should
+		be drawn.
+
+		For the rastermap strip kernel each color gets the tint of the device, which is one
+		color, or the color it has at the middle of the rastermap if it is turned or mirrored,
+		which can't be drawn in any other way. Without a kernel, or with a tint that varies, the
+		colors are prepared as segments of a shape.
 	*/
 
-	bool SoftBackend::_beginRastermap(Rastermap* pRastermap)
+	bool SoftBackend::_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return false;
 
 		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
 
-		if (!pKernels || !pKernels->pCoverageKernels[(int)m_blendMode] || !pKernels->pFillKernels[(int)TintMode::Flat][(int)m_blendMode])
+		m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[(int)m_blendMode] : nullptr;
+
+		const int nColors = pRastermap->nbColors();
+
+		if (m_pRastermapOp && (m_softTint.isFlat() || flip != GfxFlip::None))
+		{
+			Color global;
+
+			if (m_softTint.isFlat())
+				global = m_softTint.flatColor();
+			else
+			{
+				const Transform& mtx = s_standardTransforms[int(flip)];
+				const SizeI size = pRastermap->pixelSize();
+
+				m_softTint.generate(dest.x + (mtx.xx != 0 ? size.w : size.h) / 2, dest.y + (mtx.yy != 0 ? size.h : size.w) / 2, 0, 0, 1, &global);
+			}
+
+			// A color that is transparent can be skipped where a transparent source has no effect,
+			// as for the segments of edgemaps. No color is always skipped: what a rastermap has no
+			// color for is left as it is.
+
+			const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
+			const bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+										   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
+
+			m_rastermapColors.assign((nColors + 1) * 8, 0);
+			m_rastermapFlags.assign(nColors + 1, 0);
+			m_rastermapFlags[0] = c_rastermapTransparent;
+
+			for (int i = 0; i < nColors; i++)
+			{
+				const Color c = pRastermap->colors()[i].toLinear() * global;
+				int16_t* pColor = m_rastermapColors.data() + (i + 1) * 8;
+
+				pColor[0] = c.b;
+				pColor[1] = c.g;
+				pColor[2] = c.r;
+				pColor[3] = c.a;
+
+				pColor[4] = int16_t((c.b * c.a) >> 12);
+				pColor[5] = int16_t((c.g * c.a) >> 12);
+				pColor[6] = int16_t((c.r * c.a) >> 12);
+				pColor[7] = c.a;
+
+				uint8_t flags = 0;
+
+				if (bSkipTransparent && c.a == 0)
+					flags = c_rastermapTransparent;
+				else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096))
+					flags = c_rastermapOpaque;
+
+				m_rastermapFlags[i + 1] = flags;
+			}
+
+			return true;
+		}
+
+		m_pRastermapOp = nullptr;
+
+		if (flip != GfxFlip::None || !pKernels || !pKernels->pCoverageKernels[(int)m_blendMode] || !pKernels->pFillKernels[(int)TintMode::Flat][(int)m_blendMode])
 		{
 			char errorMsg[1024];
 
-			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing fill or coverage kernel for BlendMode::%s onto surface of format %s.",
+			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel%s for BlendMode::%s onto surface of format %s.",
+				flip != GfxFlip::None ? "" : ", and fill or coverage kernel to do without it,",
 				toString(m_blendMode),
 				toString(m_canvasSoftFormat));
 
@@ -2710,8 +2788,6 @@ namespace wax
 		}
 
 		m_pShapeCoverageOp = pKernels->pCoverageKernels[(int)m_blendMode];
-
-		const int nColors = pRastermap->nbColors();
 
 		if ((int)m_shapeSegments.size() < nColors)
 			m_shapeSegments.resize(nColors);
@@ -2727,16 +2803,118 @@ namespace wax
 	}
 
 	//____ _drawRastermap() ____________________________________________________
+	/*
+		Draws what is within clip of a rastermap at dest.
 
-	void SoftBackend::_drawRastermap(Rastermap* pRastermap, CoordI dest, const RectI& clip, uint8_t* pOrigin, int pitch)
+		With a kernel, each row of the rastermap is a strip of pixels on the canvas: along a row
+		or a column and from either end, as flip has it. The transform of the flip tells how
+		far a step along x and along y of the canvas is in the rastermap, which is turned
+		around here to steps on the canvas for a column and a row of the rastermap. Rows the
+		rastermap keeps as one are drawn by one call.
+	*/
+
+	void SoftBackend::_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
 	{
-		ShapeSink sink;
-		sink.pBackend = this;
-		sink.pOrigin = pOrigin;
-		sink.pitch = pitch;
-		sink.rowEnd = clip.y + clip.h;
+		if (!m_pRastermapOp)
+		{
+			ShapeSink sink;
+			sink.pBackend = this;
+			sink.pOrigin = pOrigin;
+			sink.pitch = pitch;
+			sink.rowEnd = clip.y + clip.h;
 
-		m_shapes.rasterizeRastermap(pRastermap, dest, clip, &sink);
+			m_shapes.rasterizeRastermap(pRastermap, dest, clip, &sink);
+			return;
+		}
+
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
+
+		const SizeI size = pRastermap->pixelSize();
+		const RectI area = RectI::overlap(clip, { dest.x, dest.y, xx != 0 ? size.w : size.h, yy != 0 ? size.h : size.w });
+
+		if (area.w <= 0 || area.h <= 0)
+			return;
+
+		// Column and row of the rastermap at dest, and at the corners of what is to be drawn.
+
+		const int originX = (xx + yx < 0) ? size.w - 1 : 0;
+		const int originY = (xy + yy < 0) ? size.h - 1 : 0;
+
+		const int dx0 = area.x - dest.x, dy0 = area.y - dest.y;
+		const int dx1 = dx0 + area.w - 1, dy1 = dy0 + area.h - 1;
+
+		const int columnA = originX + dx0 * xx + dy0 * yx, columnB = originX + dx1 * xx + dy1 * yx;
+		const int rowA = originY + dx0 * xy + dy0 * yy, rowB = originY + dx1 * xy + dy1 * yy;
+
+		const int columnBeg = std::min(columnA, columnB), columnEnd = std::max(columnA, columnB) + 1;
+		const int rowBeg = std::min(rowA, rowB), rowEnd = std::max(rowA, rowB) + 1;
+
+		// Steps on the canvas for a column and a row, and where column 0 of row 0 is.
+
+		const int xPitch = m_canvasPixelBytes;
+
+		const int columnPitch = xx * xPitch + yx * pitch;
+		const int rowPitch = xy * xPitch + yy * pitch;
+
+		uint8_t* pFirst = pOrigin + ptrdiff_t(dest.y - originX * yx - originY * yy) * pitch + ptrdiff_t(dest.x - originX * xx - originY * xy) * xPitch;
+
+		//
+
+		const int maxBands = std::max(pRastermap->maxBands(), 1);
+		const int maxRowEdges = maxBands * std::max(pRastermap->maxEdges(), 1);
+
+		if ((int)m_rastermapBands.size() < maxBands)
+			m_rastermapBands.resize(maxBands);
+
+		if ((int)m_rastermapEdges.size() < maxRowEdges)
+			m_rastermapEdges.resize(maxRowEdges);
+
+		RastermapBand* pBands = m_rastermapBands.data();
+		RastermapEdge* pEdges = m_rastermapEdges.data();
+
+		const int nColors = pRastermap->nbColors();
+
+		for (int row = rowBeg; row < rowEnd; )
+		{
+			const int nRows = std::min(pRastermap->sameRows(row), rowEnd - row);
+
+			const uint16_t* pWords = pRastermap->row(row);
+			const int nBands = *pWords++;
+
+			if (nBands > 0)
+			{
+				int nEdges = 0;
+
+				for (int b = 0; b < nBands; b++)
+				{
+					RastermapBand& band = pBands[b];
+
+					band.weight = *pWords++;
+					band.nEdges = *pWords++;
+					band.pEdges = pEdges + nEdges;
+
+					for (int i = 0; i < band.nEdges; i++)
+					{
+						const Rastermap::Edge from = Rastermap::readEdge(pWords);
+						RastermapEdge& edge = pEdges[nEdges++];
+
+						edge.begin = std::min(from.xTop, from.xBottom) * 4;
+						edge.end = std::max(from.xTop, from.xBottom) * 4;
+
+						const int width = edge.end - edge.begin;
+
+						edge.inc = (width > 0 && width <= 4096) ? (1 << 24) / width : 0;
+						edge.color = from.color <= nColors ? from.color : 0;
+					}
+				}
+
+				m_pRastermapOp(columnBeg, columnEnd, pFirst + ptrdiff_t(row) * rowPitch, columnPitch, nRows, rowPitch, nBands, pBands,
+							   m_rastermapColors.data(), m_rastermapFlags.data(), m_colTrans);
+			}
+
+			row += nRows;
+		}
 	}
 
 	//____ _setupShapeSegment() ________________________________________________

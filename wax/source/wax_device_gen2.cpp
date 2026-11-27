@@ -3104,6 +3104,13 @@ void DeviceGen2::_encodeEdgemapDraw(const RectSPX& area, CoordSPX origo, Edgemap
 
 void DeviceGen2::drawRastermap(CoordSPX dest, Rastermap* pRastermap)
 {
+	flipDrawRastermap(dest, pRastermap, GfxFlip::None);
+}
+
+//____ flipDrawRastermap() ___________________________________________________
+
+void DeviceGen2::flipDrawRastermap(CoordSPX dest, Rastermap* pRastermap, GfxFlip flip)
+{
 	if (!pRastermap)
 	{
 		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null rastermap pointer passed to drawRastermap.",
@@ -3124,7 +3131,11 @@ void DeviceGen2::drawRastermap(CoordSPX dest, Rastermap* pRastermap)
 	dest.x = (dest.x + 32) & ~63;
 	dest.y = (dest.y + 32) & ~63;
 
-	const RectSPX area = { dest, pRastermap->pixelSize() * 64 };
+	const SizeSPX size = pRastermap->pixelSize() * 64;
+	const int(&transform)[2][2] = s_blitFlipTransforms[(int)flip];
+
+	const RectSPX area = { dest.x, dest.y, size.w * abs(transform[0][0]) + size.h * abs(transform[1][0]),
+										   size.w * abs(transform[0][1]) + size.h * abs(transform[1][1]) };
 
 	int nRects = 0;
 	auto& rects = m_pActiveLayer->rects;
@@ -3154,7 +3165,7 @@ void DeviceGen2::drawRastermap(CoordSPX dest, Rastermap* pRastermap)
 
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(Command::DrawRastermap));
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
-	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// reserved
+	m_pActiveLayer->commands.pushUnchecked(uint16_t(flip));
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// padding
 	m_pActiveLayer->commands.pushUnchecked(index);
 	m_pActiveLayer->commands.pushUnchecked(dest);

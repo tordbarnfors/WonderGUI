@@ -372,9 +372,11 @@ namespace wax
 		// Rastermap methods. A rastermap is drawn with its top-left corner at dest, rounded to
 		// whole pixels. Each pixel is blended once, with the colors of the rastermap by the part
 		// of the pixel each covers, see Rastermap. The tint and tint color of the device apply
-		// as for any other draw.
+		// as for any other draw. Flipped, the rastermap is turned and mirrored as a blit source is
+		// by flipBlit(), and dest is the top-left corner of what it then covers.
 
 		virtual void	drawRastermap(CoordSPX dest, Rastermap * pRastermap) = 0;
+		virtual void	flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip) = 0;
 
 		// Warp methods. See Warpmap for how a Warpmap is drawn. sourceOffset is in spx of the
 		// source (edgemap or blit source) and is added to the position in the source.

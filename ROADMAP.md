@@ -136,7 +136,6 @@ and EdgemapBox turn and mirror several.
 
 What rastermaps lack to stand in for them:
 
-- **Drawing turned and mirrored,** the twelve of GfxFlip. Charts need it just to be upright.
 - **Tints for colors.** Segments of edgemaps have them, and AreaChart and AreaScrollChart use
   them for fills and outlines. SoftBackend has tints for the segments of shapes already.
 - **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
@@ -145,16 +144,17 @@ What rastermaps lack to stand in for them:
   rastermap is written anew. For all 480 columns of the wave that is 29 us against 18.
 - GPU backends, stream, C API and plugin, which rastermaps lack for everything.
 
-Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges:
+Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
+rastermap strip kernel and turned drawing in place (see Decided):
 
-- Along rows, which is turned for the edgemap: 66 us as edgemap, 106 as rastermap. The
-  difference is the adding up by color for more than one color, see KNOWN_ISSUES.md, where
-  edgemaps have a kernel made for it.
-- Upright the edgemap takes 180 us, as it goes down columns. A rastermap can't be drawn that
-  way yet. If it pays what the edgemap does for columns it would take some 290.
-- Upright as a RastermapFigure of three polygons, with rows across the wave: 222 us to draw,
-  but 0.7 ms to generate, so not for a chart that moves.
+- Upright, down columns: 183 us as edgemap, 196 as the rastermap turned. With new samples for
+  every draw 201 and 226.
+- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us both.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 168 us to draw,
+  less than either, but 0.7 ms to generate, so not for a chart that moves.
 - Size: 7.7 KB as edgemap, 16 KB as rastermap on its side, 40 KB as the upright figure.
+
+Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
 
 Edgemaps are in AreaChart, AreaScrollChart, EdgemapDisplay, the rings PieMeterSkin and
 CircleSkin draw when given an edgemap factory, the legacy charts, the plugin interface, the
@@ -694,6 +694,24 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
     That is what made rows cheaper: a wire straight across went from 41 to 34 us and a curve
     of 120 segments from 107 to 72 us.
   Pixels are within 2 levels of ReferenceBackend, as they were through the row rasterizer.
+- **Decided with Tord: a kernel for rastermaps like the one for the segment strips of
+  edgemaps, and drawing turned.** `_draw_rastermap_strip()` draws a row of a rastermap, and the
+  rows after it that are the same, in one call: pixels any number of bytes apart, so along rows
+  or columns of the canvas and from either end. `Device::flipDrawRastermap()` takes the twelve
+  of GfxFlip, with the transforms blits have, and a rastermap drawn flipped is what it is drawn
+  as it is and then blitted flipped. The kernel goes through the bands of the row together.
+  Pixels all in one color are a run: skipped, written or blended as the segment strips do.
+  Others, with an edge through them or with bands that differ, get the colors by how much of
+  the pixel each has and are blended as one partly covered pixel, by the rules the coverage
+  kernels have, now in `_blend_coverage_pixel()` for both. What an edge leaves of a pixel is the
+  area under a straight line, in 32 bits for edges up to 16 pixels wide. There is one for each
+  blend mode and pixel format in the kernel sets, next to the coverage kernel.
+  It takes the place of going through rows for runs in SoftShapes where the tint of the
+  device is one color, which is kept for where it isn't and for kernel sets without it. For
+  more than one color it is what rastermaps lacked: the wave of EdgemapCompareTests went from
+  106 to 66 us, the landscape from 0.68 to 0.58 ms. In one color it is about level, faster for
+  shapes with long runs (the donut 56 us where it took 64) and slower where rows that are the
+  same were drawn as a block before (gfxdevicetester's wires 0.28 ms where they took 0.24).
 - **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
   pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
   straight across. Drawing it from its points took 26 us on `polylines`. gfxdevicetester's

@@ -290,6 +290,8 @@ RastermapTest::RastermapTest()
 	ADD_TEST(updateTest);
 	ADD_TEST(figureTest);
 	ADD_TEST(figureColorsTest);
+	ADD_TEST(flipTest);
+	ADD_TEST(blendModesTest);
 }
 
 RastermapTest::~RastermapTest()
@@ -978,4 +980,131 @@ bool RastermapTest::figureColorsTest(std::ostream& output)
 		return false;
 
 	return compare(output, "Figure", render(TestBackend::Linear, blue, all), "LinearBackend", allSoft, "SoftBackend", 0);
+}
+
+//____ flipTest() _____________________________________________________________
+// A rastermap drawn turned and mirrored is what it is drawn as it is, then turned and
+// mirrored the same way as a blit source, for each of GfxFlip. And SoftBackend, LinearBackend
+// and ReferenceBackend draw it the same, through a clip list too.
+
+bool RastermapTest::flipTest(std::ostream& output)
+{
+	auto shapes = testShapes();
+	shapes.erase(shapes.begin());							// Without the box under it all, so that it has no color in places.
+
+	auto pFigure = makeFigure(shapes, 4);
+	pFigure->generate();
+
+	Rastermap_p pMap = pFigure->rastermap();
+	const SizeI size = pMap->pixelSize();
+
+	TEST_ASSERT(size.w != size.h && size.w <= 120 && size.h <= 120);
+
+	// The rastermap as it is, on a surface of its size.
+
+	auto pSoft = SoftBackend::create();
+	addDefaultSoftKernels(pSoft);
+	auto pDevice = GfxDeviceGen2::create(pSoft);
+
+	auto pSource = SoftSurface::create(WGBP(Surface, _.size = size, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true));
+
+	pDevice->beginRender();
+	pDevice->beginCanvasUpdate(pSource);
+	pDevice->setBlendMode(BlendMode::Replace);
+	pDevice->fill(Color::Black);
+	pDevice->setBlendMode(BlendMode::Blend);
+	pDevice->drawRastermap({ 0, 0 }, pMap);
+	pDevice->endCanvasUpdate();
+	pDevice->endRender();
+
+	const CoordSPX dest = { 64 * 5, 64 * 3 };
+	const RectSPX clip[2] = { { 64 * 2, 64 * 2, 64 * 70, 64 * 50 }, { 64 * 40, 64 * 60, 64 * 80, 64 * 60 } };
+
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	for (int i = 0; i < GfxFlip_size; i++)
+	{
+		const GfxFlip flip = GfxFlip(i);
+
+		auto drawn = render(TestBackend::Soft, Color::Black, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, flip); });
+
+		auto blitted = render(TestBackend::Soft, Color::Black, [&](GfxDevice* pDevice)
+		{
+			pDevice->setBlitSource(pSource);
+			pDevice->setBlendMode(BlendMode::Replace);
+			pDevice->flipBlit(dest, flip);
+			pDevice->setBlendMode(BlendMode::Blend);
+		});
+
+		std::string what = std::string("Flip ") + toString(flip);
+
+		if (!compare(output, what.c_str(), drawn, "drawn flipped", blitted, "drawn and then flipped", 1))
+			return false;
+
+		// In transparent colors over a background, clipped.
+
+		auto scene = [&](GfxDevice* pDevice)
+		{
+			pDevice->pushClipList(2, clip);
+			pDevice->setTintColor(Color(4096, 4096, 4096, 2600));
+			pDevice->flipDrawRastermap(dest, pMap, flip);
+			pDevice->setTintColor(Color::White);
+			pDevice->popClipList();
+		};
+
+		auto soft = render(TestBackend::Soft, background, scene);
+
+		if (!compare(output, what.c_str(), soft, "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 2))
+			return false;
+
+		if (!compare(output, what.c_str(), render(TestBackend::Linear, background, scene), "LinearBackend", soft, "SoftBackend", 0))
+			return false;
+	}
+
+	return true;
+}
+
+//____ blendModesTest() _______________________________________________________
+// A figure in opaque and transparent colors, with pixels shared by several of them and by
+// none, is drawn by SoftBackend as by ReferenceBackend in every blend mode, as it is and turned.
+// But for BlendFixedColor, which only is Blend on a canvas that is all the fixed color.
+
+bool RastermapTest::blendModesTest(std::ostream& output)
+{
+	auto shapes = testShapes();
+	shapes.erase(shapes.begin());
+
+	for (size_t i = 0; i < shapes.size(); i += 2)
+		shapes[i].color.a = 1800;
+
+	auto pFigure = makeFigure(shapes, 4);
+	pFigure->generate();
+
+	Rastermap_p pMap = pFigure->rastermap();
+
+	const Color background = Color(1200, 2600, 900, 4096);
+
+	for (BlendMode mode : { BlendMode::Replace, BlendMode::Blend, BlendMode::Add, BlendMode::Subtract, BlendMode::Multiply,
+							BlendMode::Invert, BlendMode::Min, BlendMode::Max, BlendMode::Morph })
+	{
+		for (GfxFlip flip : { GfxFlip::None, GfxFlip::Rot90 })
+		{
+			auto scene = [&](GfxDevice* pDevice)
+			{
+				pDevice->fill(RectSPX(64 * 30, 0, 64 * 40, 64 * 128), Color(3600, 800, 2800, 2000));
+
+				pDevice->setMorphFactor(0.4f);
+				pDevice->setBlendMode(mode);
+				pDevice->flipDrawRastermap({ 64 * 4, 64 * 4 }, pMap, flip);
+				pDevice->setBlendMode(BlendMode::Blend);
+			};
+
+			std::string what = std::string("BlendMode ") + toString(mode) + (flip == GfxFlip::None ? "" : ", turned");
+
+			if (!compare(output, what.c_str(), render(TestBackend::Soft, background, scene), "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 2))
+				return false;
+		}
+	}
+
+	return true;
 }

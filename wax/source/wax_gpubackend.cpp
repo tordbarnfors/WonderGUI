@@ -688,8 +688,8 @@ namespace wax
 
 				case Command::DrawRastermap:
 				{
-					// Not drawn by GPU backends yet: nRects, reserved, padding, the rastermap
-					// and where it goes.
+					// Not drawn by GPU backends yet: nRects, flip, padding, the rastermap and
+					// where it goes.
 
 					int32_t nRects = *p;
 

@@ -30,6 +30,8 @@ public:
 		addTest("Chart", &RastermapFigureTests::chart);
 		addTest("Icons", &RastermapFigureTests::icons);
 		addTest("Mosaic", &RastermapFigureTests::mosaic);
+		addTest("Chart, turned a quarter", &RastermapFigureTests::chartTurned);
+		addTest("Turned and mirrored in all twelve ways", &RastermapFigureTests::allFlips);
 		addTest("Shapes, generated each time", &RastermapFigureTests::shapesEachTime);
 		addTest("Landscape, generated each time", &RastermapFigureTests::landscapeEachTime);
 		addTest("Mosaic, generated each time", &RastermapFigureTests::mosaicEachTime);
@@ -50,6 +52,49 @@ public:
 	bool shapesEachTime(GfxDevice * pDevice, const RectSPX& canvas)			{ return drawNew(pDevice, [this](RastermapFigure * p) { makeShapes(p, 4096); }); }
 	bool landscapeEachTime(GfxDevice * pDevice, const RectSPX& canvas)		{ return drawNew(pDevice, [this](RastermapFigure * p) { makeLandscape(p); }); }
 	bool mosaicEachTime(GfxDevice * pDevice, const RectSPX& canvas)			{ return drawNew(pDevice, [this](RastermapFigure * p) { makeMosaic(p); }); }
+
+	// Turned and mirrored, see GfxFlip. The figures are made as for the tests that draw them
+	// as they are, so these draw the same rastermaps.
+
+	bool chartTurned(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		RastermapFigure_p& pFigure = m_figures[3];
+
+		if (!pFigure)
+		{
+			pFigure = RastermapFigure::create();
+			makeChart(pFigure);
+		}
+
+		pFigure->generate();
+		pDevice->flipDrawRastermap({ 64 * 8, 64 * 8 }, pFigure->rastermap(), GfxFlip::Rot90);
+		return true;
+	}
+
+	// A figure that looks different in each of the twelve ways, drawn in each of them, in the
+	// order of GfxFlip from the top left.
+
+	bool allFlips(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		RastermapFigure_p& pFigure = m_figures[6];
+
+		if (!pFigure)
+		{
+			pFigure = RastermapFigure::create();
+
+			pFigure->addRect(box(0, 0, 100, 120), rgb(900, 1300, 2800));
+			polygon(pFigure, { 16.3, 12.6,  84.5, 12.6,  84.5, 34.2,  40.7, 34.2,  40.7, 52.4,  70.2, 52.4,  70.2, 72.8,  40.7, 72.8,  40.7, 108.3,  16.3, 108.3 }, rgb(4096, 3600, 600));
+			pFigure->addEllipse(box(60.4, 82.3, 26, 26), rgb(4096, 900, 700));
+			polyline(pFigure, { 6.5, 114.5,  94.5, 6.5 }, 2.5, rgb(600, 3900, 1500, 2600));
+		}
+
+		pFigure->generate();
+
+		for (int flip = 0; flip < 12; flip++)
+			pDevice->flipDrawRastermap({ 64 * (4 + (flip % 4) * 127), 64 * (4 + (flip / 4) * 170) }, pFigure->rastermap(), GfxFlip(flip));
+
+		return true;
+	}
 
 	// The shapes in transparent colors, on stripes: a shape covers those under it, so the
 	// stripes show through each shape but no shape shows through another.

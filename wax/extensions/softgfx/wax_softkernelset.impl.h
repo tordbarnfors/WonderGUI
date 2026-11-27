@@ -271,6 +271,7 @@ namespace wax
 					pBackend->setSegmentStripKernel(StripSource::Tintmaps, B, D, _draw_segment_strip<StripSource::Tintmaps, B, K>);
 
 				pBackend->setCoverageKernel(B, D, _draw_coverage_span<B, K>);
+				pBackend->setRastermapStripKernel(B, D, _draw_rastermap_strip<B, K>);
 			}
 		};
 

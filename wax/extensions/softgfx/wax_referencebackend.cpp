@@ -373,7 +373,8 @@ namespace wax
 				case Command::DrawRastermap:
 				{
 					int nRects = *p++;
-					p += 2;										// reserved and padding
+					GfxFlip flip = GfxFlip(*p++);
+					p++;										// padding
 
 					auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
@@ -381,7 +382,7 @@ namespace wax
 					dest.x = Util::roundToPixels(_read32(p));
 					dest.y = Util::roundToPixels(_read32(p));
 
-					_drawRastermap(pRastermap, dest, nRects, m_pRectsPtr);
+					_drawRastermap(pRastermap, dest, flip, nRects, m_pRectsPtr);
 					m_pRectsPtr += nRects;
 					break;
 				}
@@ -2887,6 +2888,10 @@ namespace wax
 	/*
 		Draws a Rastermap with its top-left corner at pixel dest, within the clip rectangles.
 
+		Flipped, a pixel of the canvas is a pixel of the rastermap, found as a pixel of a blit
+		source is: a step along x of the canvas is xx, xy of the transform of the flip in the
+		rastermap, a step along y is yx, yy, and dest is the corner they lead away from.
+
 		A pixel gets each color of the rastermap by the part of the pixel the color has, which
 		is what the bands of its row have, each by its height. In a band a color has what is
 		right of the edge it begins at, less what is right of the next edge. Edges are straight
@@ -2920,13 +2925,21 @@ namespace wax
 		return sum;
 	}
 
-	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, CoordI dest, int nRects, const RectSPX* pRects)
+	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return;
 
-		const SizeI size = pRastermap->pixelSize();
+		const SizeI mapSize = pRastermap->pixelSize();
 		const int nColors = pRastermap->nbColors();
+
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
+
+		const SizeI size = { xx != 0 ? mapSize.w : mapSize.h, yy != 0 ? mapSize.h : mapSize.w };
+
+		const int originX = (xx + yx < 0) ? mapSize.w - 1 : 0;
+		const int originY = (xy + yy < 0) ? mapSize.h - 1 : 0;
 
 		std::vector<double> coverage(nColors);
 		std::vector<LinearColor> sources;
@@ -2947,7 +2960,10 @@ namespace wax
 
 					std::fill(coverage.begin(), coverage.end(), 0.0);
 
-					const uint16_t* p = pRastermap->row(y - dest.y);
+					const int column = originX + (x - dest.x) * xx + (y - dest.y) * yx;
+					const int row = originY + (x - dest.x) * xy + (y - dest.y) * yy;
+
+					const uint16_t* p = pRastermap->row(row);
 					const int nBands = *p++;
 
 					for (int band = 0; band < nBands; band++)
@@ -2966,7 +2982,7 @@ namespace wax
 							if (i < nEdges)
 							{
 								const Rastermap::Edge edge = Rastermap::readEdge(p);
-								nextRight = _rightOfEdge(edge.xTop / 64.0, edge.xBottom / 64.0, x - dest.x);
+								nextRight = _rightOfEdge(edge.xTop / 64.0, edge.xBottom / 64.0, column);
 								nextColor = edge.color;
 							}
 

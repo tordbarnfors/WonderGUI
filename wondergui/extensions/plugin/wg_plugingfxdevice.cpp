@@ -727,6 +727,10 @@ namespace wg
     {
     }
 
+    void PluginGfxDevice::flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip)
+    {
+    }
+
     //____ drawRing() _________________________________________________________
     //
     // The host gets its own copies of the Tints.

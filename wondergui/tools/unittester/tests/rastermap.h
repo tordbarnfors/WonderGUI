@@ -20,4 +20,6 @@ private:
 	bool updateTest(std::ostream& output);
 	bool figureTest(std::ostream& output);
 	bool figureColorsTest(std::ostream& output);
+	bool flipTest(std::ostream& output);
+	bool blendModesTest(std::ostream& output);
 };

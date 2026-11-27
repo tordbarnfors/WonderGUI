@@ -169,6 +169,7 @@ namespace wax
 		void	drawRing(const RingSpec& spec) override;
 
 		void	drawRastermap(CoordSPX dest, Rastermap * pRastermap) override;
+		void	flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip) override;
 
 		// Blit methods
 

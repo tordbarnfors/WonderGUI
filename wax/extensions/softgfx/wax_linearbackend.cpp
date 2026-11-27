@@ -990,7 +990,8 @@ namespace wax
 			case Command::DrawRastermap:
 			{
 				int32_t nRects = *p++;
-				p += 2;						// reserved and padding
+				GfxFlip flip = GfxFlip(*p++);
+				p++;						// padding
 
 				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
@@ -1001,7 +1002,7 @@ namespace wax
 				const RectSPX* pMyRects = pRects;
 				pRects += nRects;
 
-				if (_beginRastermap(pRastermap))
+				if (_beginRastermap(pRastermap, dest, flip))
 				{
 					for (int i = 0; i < nRects; i++)
 					{
@@ -1021,7 +1022,7 @@ namespace wax
 						Segment& seg = *pSegment;
 
 						uint8_t* pOrigin = seg.pBuffer - seg.rect.y * seg.pitch - seg.rect.x * m_canvasPixelBytes;
-						_drawRastermap(pRastermap, dest, patch, pOrigin, seg.pitch);
+						_drawRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
 					}
 				}
 				break;

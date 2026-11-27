@@ -454,7 +454,8 @@ namespace wax
 				case Command::DrawRastermap:
 				{
 					int32_t	nRects = *p++;
-					p += 2;		// reserved and padding
+					int32_t flip = *p++;
+					p++;		// padding
 
 					uint32_t rastermap = readObjectIndex(p);
 
@@ -465,7 +466,7 @@ namespace wax
 
 					*m_pOStream << "    DrawRastermap: ";
 					printObject(rastermap);
-					*m_pOStream << " at: " << destX << ", " << destY << " split into " << nRects << " rectangles." << std::endl;
+					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << flip << " split into " << nRects << " rectangles." << std::endl;
 
 					_printRects(*m_pOStream, nRects, pRects);
 					pRects += nRects;

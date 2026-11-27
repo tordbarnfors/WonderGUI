@@ -65,6 +65,8 @@ namespace wax
 	 * Rows written one after another with the same bands and edges are kept once, see
 	 * sameRows(), so a figure with long vertical stretches takes little room and time.
 	 *
+	 * A rastermap can be drawn turned and mirrored, see Device::flipDrawRastermap().
+	 *
 	 * This is a first version for the software backends, which keeps its rows in main memory.
 	 */
 

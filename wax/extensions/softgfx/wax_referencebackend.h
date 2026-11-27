@@ -240,7 +240,7 @@ namespace wax
 		void			_drawShape(ShapeKind kind, const uint16_t* pPayload, int nRects);
 		void			_drawShapePixel(const Shape& shape, int x, int y);
 		void			_mixPixel(int x, int y, const std::vector<LinearColor>& sources, const std::vector<double>& sourceAreas);
-		void			_drawRastermap(const Rastermap* pRastermap, CoordI dest, int nRects, const RectSPX* pRects);
+		void			_drawRastermap(const Rastermap* pRastermap, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects);
 		static void		_shapeCoverage(const Shape& shape, int x, int y, std::vector<double>& coverage);
 
 		//

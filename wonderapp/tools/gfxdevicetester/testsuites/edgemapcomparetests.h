@@ -12,9 +12,9 @@
 // which all the tests get from the same samples.
 //
 // An edgemap has its edges as samples along x, so a rastermap with the same edges has them
-// along its rows and shows the wave on its side, until rastermaps can be drawn turned. The
-// test that does that writes the samples straight into the rows, as an edgemap built on a
-// rastermap would. The tests with RastermapFigure draw the wave the right way up, from the
+// along its rows and shows the wave on its side, unless it is drawn turned. The tests that do
+// that write the samples straight into the rows, as an edgemap built on a rastermap would. The
+// tests with RastermapFigure draw the wave the right way up without turning it, from the
 // outlines of its three parts, as any figure.
 
 class EdgemapCompareTests : public TestSuite
@@ -27,9 +27,10 @@ public:
 		addTest("Wave by edgemap", &EdgemapCompareTests::byEdgemap);
 		addTest("Wave by edgemap, turned", &EdgemapCompareTests::byEdgemapTurned);
 		addTest("Wave by rastermap, on its side", &EdgemapCompareTests::byRastermap);
+		addTest("Wave by rastermap, turned upright", &EdgemapCompareTests::byRastermapTurned);
 		addTest("Wave by RastermapFigure", &EdgemapCompareTests::byFigure);
 		addTest("Wave by edgemap, new samples each time", &EdgemapCompareTests::byEdgemapNew);
-		addTest("Wave by rastermap, new samples each time", &EdgemapCompareTests::byRastermapNew);
+		addTest("Wave by rastermap, turned upright, new samples each time", &EdgemapCompareTests::byRastermapNew);
 		addTest("Wave by RastermapFigure, new samples each time", &EdgemapCompareTests::byFigureNew);
 	}
 
@@ -79,6 +80,14 @@ public:
 		return true;
 	}
 
+	// Turned so that its rows go down the canvas, which is the wave as the edgemap has it.
+
+	bool byRastermapTurned(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->flipDrawRastermap({ 64 * 16, 64 * 16 }, m_pRastermap, GfxFlip::Rot90FlipX);
+		return true;
+	}
+
 	bool byFigure(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		m_pFigure->draw(pDevice, { 64 * 16, 64 * 16 });
@@ -99,7 +108,7 @@ public:
 	{
 		makeSamples(++m_phase);
 		writeRastermap();
-		pDevice->drawRastermap({ 64 * 16, 64 * 16 }, m_pRastermap);
+		pDevice->flipDrawRastermap({ 64 * 16, 64 * 16 }, m_pRastermap, GfxFlip::Rot90FlipX);
 		return true;
 	}
 
