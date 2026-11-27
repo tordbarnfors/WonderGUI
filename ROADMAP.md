@@ -101,6 +101,29 @@ For SdlGpuBackend, still to do, see "SdlGpuBackend" under Decided:
 - **`RGB_565` textures for sRGB pixels,** which Tord would rather have where the driver has them.
   No API has an sRGB 565 format, so it takes decoding in the shaders and pipelines for it.
 
+### Rastermaps
+
+A first version is in place for the software backends, see "Rastermaps (2026-11-27)" under
+Decided for what it is and why. Left to do, roughly in the order it is needed:
+
+1. **GPU backends.** A buffer for the rows of a rastermap, uploaded when they change, with room
+   to grow as they do, and a pixel shader that goes through the bands and edges of the row of a
+   pixel. A class for each backend with what is shared in one place, as edgemaps have
+   GpuEdgemap, and a factory in Device and Backend to make them. Drawn as one rectangle a figure
+   such as a wire going across shades all of its bounding box, so the generator should give
+   tighter rectangles with the rows. The cost for a pixel grows with the edges left of it in
+   its row, which is fine for a wire and needs another look for a rastermap of many figures.
+2. **Stream, C API and plugin.** Chunks to make, write and delete rastermaps and set their
+   colors, the functions for C and the wrappers for plugins. A wire is about 10 KB each time it
+   changes.
+3. **Drawing straight from the rows in SoftBackend.** Rows now go through the row rasterizer of
+   shapes, as sub-rows with edges, which gives the right pixels but spends most of its time
+   outside the kernels. Rows that are the same, as down a vertical wire, could be drawn
+   together.
+4. **More colors.** The format has them, RastermapPolyline makes one. An outline around a wire
+   is a second outline inside the first for the generator.
+5. **Other generators:** filled polygons and curves flattened into polylines.
+
 ### Warpmaps
 
 - **Warpmaps as triangle meshes,** replacing the grid of nodes so that the number of triangles
@@ -579,6 +602,50 @@ canvas layer that is cleared right after.
   handful of 64-bit divisions per line remain, one set for the direction and slope and one per
   Vertical or Horizontal cap and per round cap, and lines allocate nothing once buffers have grown.
   Output is the same as before, down to the rounding.
+
+### Rastermaps (2026-11-27)
+
+Wires between nodes in transparent colors were asked for, which lines drawn one after another
+can't do: they blend twice where they overlap. A first answer, `drawPolyline()` as a shape each
+backend draws from the points, is on the branch `polylines` and was left there: it took three
+implementations of the same figure (rows of edges in SoftBackend, a pixel shader, exact areas in
+ReferenceBackend) that differed where polylines cross or turn back on themselves.
+
+- **Decided with Tord: figures are rasterized once, by shared code, into a rastermap,** a
+  resource like an edgemap that backends only fill from. `drawPolyline()` is dropped. Use is
+  retained: a widget keeps a RastermapPolyline and generates it again when the wire changes.
+- **Decided with Tord: a row is its edges between colors, as many as it needs,** not shapes with
+  a left and a right edge each. An edge has x at the top and at the bottom of the row and the
+  color to its right, one of them being none. Nothing in a rastermap overlaps, so every pixel
+  is blended once, also where a polyline crosses itself.
+- **Decided with Tord: rows are divided into bands** where something begins, ends or turns
+  inside a row, each band with a height and edges of its own, any number of them. Samples at
+  the boundaries between rows alone, as edgemaps have between columns, can't hold a horizontal
+  edge inside a row: a wire 0.3 pixels into a row would become a wedge from nothing to its full
+  width. A band has no place in its row, only a height, as what an edge covers of a pixel
+  doesn't depend on where in the row it is. Bands are added up, not blended one after another.
+- **Colors are a table of the rastermap,** so a color can change without the rows, and a draw
+  takes none. One color so far.
+- **An edge is 6 bytes:** two positions of 20 bits in spx, so a rastermap is at most 16383
+  pixels wide, and a color of 8 bits. A row is its number of bands, then for each band its
+  height, its number of edges and its edges, with an offset of 4 bytes to each row. A wire
+  across 460 x 460 pixels is 10 KB, 22 bytes a row.
+- **RastermapPolyline makes the outline of the polyline and what is inside it by winding
+  number,** the code written for SoftShapes on `polylines`, now in Wax itself: caps, sides, the
+  arc of each round join and the point where sides meet on the inside of a turn, as chains going
+  steadily down or up, with splits where chains begin, end and cross. A row gets a band for each
+  part between two splits, and more where a chain has a vertex further than the tolerance from
+  the straight edge, 1/16 pixel unless set. Against points taken 24 x 24 to a pixel, polylines
+  are within 5 of 255 levels with no tolerance and within 14 with the default one, which makes
+  rastermaps of curves about half the size.
+- **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
+  pixels takes 14-19 us to generate and 23-41 us to draw. Drawing it from its points took 26
+  us on `polylines`, so little is won for a plain wire yet: most of the time is in the row
+  rasterizer of shapes, which rastermaps are drawn through for now. Figures that take more to
+  work out win more: gfxdevicetester's tight turns draw in 0.73 ms kept as rastermaps against
+  4.1 ms from their points, short segments in 0.93 against 2.8 ms.
+- **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
+  a join less than half the thickness from an end with a flat cap would stick out beyond it.
 
 ### Build setup (2026-11)
 

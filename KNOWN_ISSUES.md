@@ -560,6 +560,24 @@ RangeAllocator (`wax/source/wax_rangeallocator.h`), which DX12BufferPool hands o
 blocks with, is there to do the same for blocks of Vulkan memory.
 
 `VulkanContext::createBuffer()` and `createImage()` in `wax/extensions/vulkangfx/wax_vulkancontext.cpp`
+### Rastermaps are only drawn by the software backends
+
+`Device::drawRastermap()` is a first version: SoftBackend, LinearBackend and ReferenceBackend
+draw rastermaps, the GPU backends step over the command and say so once. See "Rastermaps" in
+ROADMAP.md for what is left.
+
+- **Don't draw a rastermap through a stream.** StreamBackend doesn't know the object and throws
+  an error for the object table of the layer, which then isn't sent, while the commands are. What
+  StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
+- **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
+  have no C API.
+- **A Rastermap keeps its rows in main memory** and is made by `Rastermap::create()`, not by a
+  factory of the backend as other resources are.
+- **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
+  dragged allocates for most of its moves.
+
+`wax/source/rastermap`, `SoftShapes::rasterizeRastermap()`
+
 ### SoftBackend doesn't use the `mipmap` flag of a surface
 
 `Surface` keeps `mipmap` from its Blueprint, but nothing in `wax/extensions/softgfx` reads it:
