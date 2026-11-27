@@ -127,8 +127,6 @@ namespace wax
 
 		class Outline;
 
-		void	_emitBands(int64_t ya, int64_t yb, int nEdges, int64_t originX);
-
 		Color					m_color;
 		spx						m_thickness;
 		LineCaps				m_caps;
@@ -141,10 +139,6 @@ namespace wax
 		CoordSPX				m_offset;
 
 		Outline*				m_pOutline = nullptr;			// Kept between calls for its buffers.
-		std::vector<int>		m_bandChains;					// Chains that are the edges of a band...
-		std::vector<int>		m_bandColors;					// ...and the color right of each.
-		std::vector<int64_t>	m_bandTop;
-		std::vector<int64_t>	m_bandBottom;
 	};
 }
 

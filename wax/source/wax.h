@@ -56,6 +56,7 @@
 #include <wax_edgemapshape.h>
 #include <wax_edgemapwave.h>
 #include <wax_rastermap.h>
+#include <wax_rastermapfigure.h>
 #include <wax_rastermappolyline.h>
 #include <wax_font.h>
 #include <wax_geo.h>

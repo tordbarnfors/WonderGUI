@@ -18,4 +18,6 @@ private:
 	bool blendedOnceTest(std::ostream& output);
 	bool clipAndLinearTest(std::ostream& output);
 	bool updateTest(std::ostream& output);
+	bool figureTest(std::ostream& output);
+	bool figureColorsTest(std::ostream& output);
 };

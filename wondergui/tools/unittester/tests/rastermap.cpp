@@ -10,6 +10,7 @@
 #include <wax_softkernels_default.h>
 #include <wax_rastermap.h>
 #include <wax_rastermappolyline.h>
+#include <wax_rastermapfigure.h>
 
 #include <algorithm>
 #include <cmath>
@@ -287,6 +288,8 @@ RastermapTest::RastermapTest()
 	ADD_TEST(blendedOnceTest);
 	ADD_TEST(clipAndLinearTest);
 	ADD_TEST(updateTest);
+	ADD_TEST(figureTest);
+	ADD_TEST(figureColorsTest);
 }
 
 RastermapTest::~RastermapTest()
@@ -720,4 +723,259 @@ bool RastermapTest::updateTest(std::ostream& output)
 	TEST_ASSERT(pPolyline->rastermap() == nullptr);
 
 	return true;
+}
+
+//____ Figures ________________________________________________________________
+
+namespace
+{
+	// A shape of a figure, as RastermapFigure gets it and as a test of points: coordinates
+	// in pixels.
+
+	struct TestShape
+	{
+		enum Kind { Polygon, EvenOddPolygon, Ellipse, Ring, Polyline };
+
+		Kind				kind;
+		std::vector<double>	coords;				// Points, or x, y, w, h of the rect of an ellipse or ring.
+		double				thickness;			// Of ring or polyline.
+		Color				color;
+
+		bool contains(double px, double py) const
+		{
+			if (kind == Ellipse || kind == Ring)
+			{
+				auto inside = [&](double inset)
+				{
+					const double rx = coords[2] / 2 - inset, ry = coords[3] / 2 - inset;
+					if (rx <= 0 || ry <= 0)
+						return false;
+
+					const double dx = (px - (coords[0] + coords[2] / 2)) / rx, dy = (py - (coords[1] + coords[3] / 2)) / ry;
+					return dx * dx + dy * dy <= 1.0;
+				};
+
+				return inside(0) && !(kind == Ring && inside(thickness));
+			}
+
+			if (kind == Polyline)
+			{
+				for (size_t i = 0; i + 3 < coords.size(); i += 2)
+				{
+					const double ax = coords[i], ay = coords[i + 1], dx = coords[i + 2] - ax, dy = coords[i + 3] - ay;
+					const double t = std::clamp(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0);
+					const double ex = px - (ax + dx * t), ey = py - (ay + dy * t);
+
+					if (ex * ex + ey * ey <= thickness * thickness / 4)
+						return true;
+				}
+				return false;
+			}
+
+			// Times the outline goes around the point.
+
+			int winding = 0;
+			const size_t n = coords.size() / 2;
+
+			for (size_t i = 0; i < n; i++)
+			{
+				const double ax = coords[i * 2], ay = coords[i * 2 + 1];
+				const double bx = coords[((i + 1) % n) * 2], by = coords[((i + 1) % n) * 2 + 1];
+
+				if ((ay <= py) != (by <= py))
+				{
+					const double x = ax + (bx - ax) * (py - ay) / (by - ay);
+					if (x > px)
+						winding += by > ay ? 1 : -1;
+				}
+			}
+
+			return kind == EvenOddPolygon ? (winding & 1) != 0 : winding != 0;
+		}
+	};
+
+	CoordSPX toSpx(double x, double y)
+	{
+		return { spx(std::lround(x * 64)), spx(std::lround(y * 64)) };
+	}
+
+	RastermapFigure_p makeFigure(const std::vector<TestShape>& shapes, spx tolerance)
+	{
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.tolerance = tolerance));
+
+		for (const TestShape& shape : shapes)
+		{
+			std::vector<CoordSPX> points;
+			for (size_t i = 0; i + 1 < shape.coords.size(); i += 2)
+				points.push_back(toSpx(shape.coords[i], shape.coords[i + 1]));
+
+			const RectSPX rect = shape.coords.size() == 4 ? RectSPX(points[0].x, points[0].y, points[1].x, points[1].y) : RectSPX();
+			const spx thickness = spx(std::lround(shape.thickness * 64));
+
+			switch (shape.kind)
+			{
+				case TestShape::Polygon:			pFigure->addPolygon(int(points.size()), points.data(), shape.color); break;
+				case TestShape::EvenOddPolygon:		pFigure->addPolygon(int(points.size()), points.data(), shape.color, true); break;
+				case TestShape::Ellipse:			pFigure->addEllipse(rect, shape.color); break;
+				case TestShape::Ring:				pFigure->addRing(rect, thickness, shape.color); break;
+				case TestShape::Polyline:			pFigure->addPolyline(int(points.size()), points.data(), thickness, shape.color); break;
+			}
+		}
+
+		return pFigure;
+	}
+
+	// Shapes of all kinds on top of each other and side by side, between pixels: a box under
+	// everything, ellipses, a ring, a triangle, a star that goes around its middle twice, as
+	// it is and with its middle left out, a polyline, and two boxes sharing an edge.
+
+	std::vector<TestShape> testShapes()
+	{
+		std::vector<double> star;
+
+		for (int k = 0; k < 5; k++)
+		{
+			star.push_back(84.3 + std::sin(k * 4 * 3.14159265358979323846 / 5) * 30);
+			star.push_back(40.6 - std::cos(k * 4 * 3.14159265358979323846 / 5) * 30);
+		}
+
+		std::vector<double> lowStar = star;
+		for (size_t i = 1; i < lowStar.size(); i += 2)
+			lowStar[i] += 54.2;
+
+		return {
+			{ TestShape::Polygon, { 6.3, 4.6,  120.4, 9.2,  116.8, 100.1,  10.2, 96.7 }, 0, Color(1200, 1200, 1500, 4096) },
+			{ TestShape::Ellipse, { 10.4, 12.2, 50.3, 34.6 }, 0, Color(4096, 800, 500, 4096) },
+			{ TestShape::Ellipse, { 30.7, 20.1, 40.2, 40.9 }, 0, Color(500, 3600, 900, 4096) },
+			{ TestShape::Ring, { 14.2, 50.3, 60.5, 60.5 }, 9.3, Color(4096, 3800, 400, 4096) },
+			{ TestShape::Polygon, { 20.3, 118.2,  52.8, 58.4,  70.6, 110.9 }, 0, Color(600, 900, 4096, 4096) },
+			{ TestShape::Polygon, star, 0, Color(3900, 500, 3900, 4096) },
+			{ TestShape::EvenOddPolygon, lowStar, 0, Color(400, 3900, 3900, 4096) },
+			{ TestShape::Polyline, { 8.4, 124.3,  60.2, 100.6,  76.9, 122.2,  122.3, 70.4 }, 5.0, Color(4096, 4096, 4096, 4096) },
+			{ TestShape::Polygon, { 96.5, 96.5,  108.25, 96.5,  108.25, 120.5,  96.5, 120.5 }, 0, Color(4096, 2000, 400, 4096) },
+			{ TestShape::Polygon, { 108.25, 96.5,  122.5, 96.5,  122.5, 120.5,  108.25, 120.5 }, 0, Color(400, 2000, 4096, 4096) },
+		};
+	}
+}
+
+//____ figureTest() ___________________________________________________________
+// With no tolerance, what RastermapFigure makes of shapes in opaque colors is, in every pixel,
+// the colors of the topmost shapes there by how much each covers, worked out here from points
+// taken 24 x 24 to a pixel. On black, so what no shape covers adds nothing.
+
+bool RastermapTest::figureTest(std::ostream& output)
+{
+	const auto shapes = testShapes();
+	const int samples = 24;
+
+	for (spx tolerance : { 0, 4 })
+	{
+		auto pFigure = makeFigure(shapes, tolerance);
+		auto pixels = render(TestBackend::Soft, Color::Black, [&](GfxDevice* pDevice) { pFigure->draw(pDevice, { 0, 0 }); });
+
+		TEST_ASSERT(pFigure->rastermap() && pFigure->rastermap()->nbColors() == int(shapes.size()));
+
+		const int allowed = tolerance == 0 ? 7 : 22;
+
+		for (int y = 0; y < c_canvasSize.h; y++)
+		{
+			for (int x = 0; x < c_canvasSize.w; x++)
+			{
+				int64_t sum[3] = { 0, 0, 0 };
+
+				for (int sy = 0; sy < samples; sy++)
+				{
+					for (int sx = 0; sx < samples; sx++)
+					{
+						const double px = x + (sx + 0.5) / samples, py = y + (sy + 0.5) / samples;
+
+						for (int i = int(shapes.size()) - 1; i >= 0; i--)
+						{
+							if (shapes[i].contains(px, py))
+							{
+								const Color linear = shapes[i].color.toLinear();
+								sum[0] += linear.b;
+								sum[1] += linear.g;
+								sum[2] += linear.r;
+								break;
+							}
+						}
+					}
+				}
+
+				for (int ch = 0; ch < 3; ch++)
+				{
+					const int expected = Color::packLinearTab[std::clamp(int(sum[ch] / (samples * samples)), 0, 4096)];
+					const int got = pixels[(y * c_canvasSize.w + x) * 4 + ch];
+
+					if (std::abs(got - expected) > allowed)
+					{
+						output << "Tolerance " << tolerance << ": pixel " << x << "," << y << " channel " << ch << " (BGRA) is " << got << ", the shapes give " << expected << "." << std::endl;
+						return false;
+					}
+				}
+			}
+		}
+	}
+
+	return true;
+}
+
+//____ figureColorsTest() _____________________________________________________
+// Shapes of the same color share a color of the rastermap, shapes wholly under others leave
+// nothing in it, transparent colors cover what is under them rather than blend with it, and
+// SoftBackend, LinearBackend and ReferenceBackend draw a figure the same.
+
+bool RastermapTest::figureColorsTest(std::ostream& output)
+{
+	const Color red = Color(4096, 500, 500, 4096), green = Color(500, 4096, 500, 4096), thin = Color(500, 500, 4096, 1000);
+
+	auto pFigure = RastermapFigure::create();
+
+	pFigure->addRect({ 64 * 10, 64 * 10, 64 * 40, 64 * 40 }, red);
+	pFigure->addRect({ 64 * 60, 64 * 10, 64 * 40, 64 * 40 }, red);
+	pFigure->addEllipse({ 64 * 20, 64 * 20, 64 * 10, 64 * 10 }, green);
+	pFigure->addRect({ 64 * 15, 64 * 15, 64 * 20, 64 * 20 }, red);						// Covers the ellipse.
+	pFigure->addRect({ 64 * 70, 64 * 20, 64 * 20, 64 * 20 }, thin);						// A window in the second box.
+	pFigure->generate();
+
+	Rastermap_p pMap = pFigure->rastermap();
+
+	TEST_ASSERT(pMap && pMap->nbColors() == 3);
+	TEST_ASSERT(pFigure->offset() == CoordSPX(64 * 10, 64 * 10) && pMap->pixelSize() == SizeI(90, 40));
+
+	// Rows are two edges for each red box, and two more where the window is.
+
+	const uint16_t* pRow = pMap->row(20);
+	TEST_ASSERT(pRow[0] == 1 && pRow[1] == 64 && pRow[2] == 6);
+	TEST_ASSERT(pMap->row(5)[2] == 4);
+
+	const Color background = Color(4096, 4096, 4096, 4096);
+
+	auto scene = [&](GfxDevice* pDevice) { pFigure->draw(pDevice, { 64 * 3, 64 * 3 }); };
+	auto soft = render(TestBackend::Soft, background, scene);
+
+	// In the window: the thin color over the background, nothing of the red under it.
+
+	auto window = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->fill(RectSPX(64 * 73, 64 * 23, 64 * 20, 64 * 20), thin); });
+
+	for (int ch = 0; ch < 4; ch++)
+		TEST_ASSERT(std::abs(int(soft[(30 * c_canvasSize.w + 80) * 4 + ch]) - int(window[(30 * c_canvasSize.w + 80) * 4 + ch])) <= 1);
+
+	// A figure of everything, in transparent colors too.
+
+	auto shapes = testShapes();
+	for (size_t i = 0; i < shapes.size(); i += 2)
+		shapes[i].color.a = 2000;
+
+	auto pAll = makeFigure(shapes, 4);
+	auto all = [&](GfxDevice* pDevice) { pAll->draw(pDevice, { 0, 0 }); };
+
+	const Color blue = Color(800, 1500, 2600, 4096);
+	auto allSoft = render(TestBackend::Soft, blue, all);
+
+	if (!compare(output, "Figure", allSoft, "SoftBackend", render(TestBackend::Reference, blue, all), "ReferenceBackend", 2))
+		return false;
+
+	return compare(output, "Figure", render(TestBackend::Linear, blue, all), "LinearBackend", allSoft, "SoftBackend", 0);
 }
