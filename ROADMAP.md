@@ -116,9 +116,12 @@ Decided for what it is and why. Left to do, roughly in the order it is needed:
 2. **Stream, C API and plugin.** Chunks to make, write and delete rastermaps and set their
    colors, the functions for C and the wrappers for plugins. A wire is about 10 KB each time it
    changes.
-3. **More colors.** The format has them and the software backends draw them, RastermapPolyline
-   makes one. An outline around a wire is a second outline inside the first for the generator.
-4. **Other generators:** filled polygons and curves flattened into polylines.
+3. **Curves** flattened into polygons and polylines by shared code, for RastermapFigure and
+   RastermapPolyline to take, and an outline around a wire, which is a second outline inside
+   the first.
+4. **Faster for figures of many shapes,** see "Rastermaps: figures of many shapes are slow" in
+   KNOWN_ISSUES.md: looking for crossings when a figure is generated, and rows of many short
+   runs in many colors when it is drawn.
 5. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and RastermapPolyline works out its outline in 64 bits.
 
@@ -662,6 +665,27 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   RastermapTests, kept rastermaps of what PolylineTests drew from points there: wires 0.24
   against 0.46 ms, curves 0.45 against 0.99, short segments 0.62 against 2.8, tight turns 0.42
   against 4.1.
+- **Decided with Tord: rastermaps are for more than wires.** RastermapFigure makes one of any
+  number of shapes: polygons, ellipses, rings, polylines and shapes of several outlines, such as
+  one with holes, each with a color and on top of those before it. A point has the color of the
+  topmost shape there and nothing of those under it, also if that color is transparent, as the
+  rows of a rastermap have one color in each place. Shapes of the same color become one, shapes
+  wholly under others leave nothing, and shapes meeting along an edge leave no gap, as a pixel
+  on the edge is shared between them by area. What is inside a shape goes by winding number, or
+  by odd and even if asked for.
+- **One writer of rows for all generators,** RastermapOutline: outlines of shapes as chains,
+  splits where they begin, end and cross, and for each part of a row the chains from the left,
+  counting for each shape the outlines passed. A chain where the topmost shape that is inside
+  changes color is an edge. RastermapPolyline is the outline of a polyline, made by
+  PolylineOutliner, as its one shape.
+- **Timed on SoftBackend,** gfxdevicetester on a canvas of 512 x 512 (Core i5-12500T, release,
+  nothing else running). Large shapes in one color, RastermapShapeTests: a donut 480 pixels
+  across draws in 64 us, where drawRing() takes 109, a box in 29, as fill() does, a triangle in
+  39, a disc in 51. In a transparent color the donut takes 308, which is the kernels blending.
+  Generating takes 48 us for the donut and 25 for the triangle. Images of many shapes,
+  RastermapFigureTests: a landscape of 93 shapes draws in 0.68 ms and takes 1.6 ms to generate,
+  36 icons of 116 shapes draw in 1.0 ms, and 300 triangles over each other in 5.5 ms, after 41
+  ms to generate.
 - **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
   a join less than half the thickness from an end with a flat cap would stick out beyond it.
 

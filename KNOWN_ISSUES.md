@@ -576,6 +576,24 @@ ROADMAP.md for what is left.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 
+### Rastermaps: figures of many shapes are slow
+
+Timed with gfxdevicetester's RastermapFigureTests on SoftBackend (Core i5-12500T), 300 triangles
+on top of each other across 512 x 512 pixels ("Mosaic"):
+
+- **Generating takes 41 ms.** RastermapOutline looks for crossings by comparing every two chains
+  between each pair of splits, and here some hundred chains pass every row. A landscape of 93
+  shapes that mostly don't share rows takes 1.6 ms. Keeping chains in order along the row and
+  only comparing neighbors, as sweeps for crossing lines do, would take that down.
+- **Drawing takes 5.5 ms,** 190 times a fill of the same pixels: about 40 runs of a few pixels
+  in every row, each a call of a kernel, and the pixels between them mixed from two colors
+  through the adding up by color that rastermaps of one color skip, see
+  `SoftShapes::_rastermapRow()`.
+
+Shapes in one color and images of tens of shapes are not held back by either.
+
+`RastermapOutline::_addCrossingSplits()`, `SoftShapes::_rastermapRow()`
+
 `wax/source/rastermap`, `SoftShapes::rasterizeRastermap()`
 
 ### SoftBackend doesn't use the `mipmap` flag of a surface
