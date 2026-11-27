@@ -116,13 +116,11 @@ Decided for what it is and why. Left to do, roughly in the order it is needed:
 2. **Stream, C API and plugin.** Chunks to make, write and delete rastermaps and set their
    colors, the functions for C and the wrappers for plugins. A wire is about 10 KB each time it
    changes.
-3. **Drawing straight from the rows in SoftBackend.** Rows now go through the row rasterizer of
-   shapes, as sub-rows with edges, which gives the right pixels but spends most of its time
-   outside the kernels. Rows that are the same, as down a vertical wire, could be drawn
-   together.
-4. **More colors.** The format has them, RastermapPolyline makes one. An outline around a wire
-   is a second outline inside the first for the generator.
-5. **Other generators:** filled polygons and curves flattened into polylines.
+3. **More colors.** The format has them and the software backends draw them, RastermapPolyline
+   makes one. An outline around a wire is a second outline inside the first for the generator.
+4. **Other generators:** filled polygons and curves flattened into polylines.
+5. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
+   nothing has been timed there, and RastermapPolyline works out its outline in 64 bits.
 
 ### Warpmaps
 
@@ -628,8 +626,12 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   takes none. One color so far.
 - **An edge is 6 bytes:** two positions of 20 bits in spx, so a rastermap is at most 16383
   pixels wide, and a color of 8 bits. A row is its number of bands, then for each band its
-  height, its number of edges and its edges, with an offset of 4 bytes to each row. A wire
-  across 460 x 460 pixels is 10 KB, 22 bytes a row.
+  height, its number of edges and its edges, with an offset of 4 bytes to each row: 22 bytes
+  for a row a wire passes through.
+- **Rows that are the same as the row before them are kept once,** with the same offset, which
+  the writer of a rastermap sees to. So `Rastermap::sameRows()` tells how many rows can be drawn
+  together without comparing them, and a wire along x and y across 460 x 460 pixels is 2 KB
+  where one going straight across is 10 KB.
 - **RastermapPolyline makes the outline of the polyline and what is inside it by winding
   number,** the code written for SoftShapes on `polylines`, now in Wax itself: caps, sides, the
   arc of each round join and the point where sides meet on the inside of a turn, as chains going
@@ -638,12 +640,28 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   the straight edge, 1/16 pixel unless set. Against points taken 24 x 24 to a pixel, polylines
   are within 5 of 255 levels with no tolerance and within 14 with the default one, which makes
   rastermaps of curves about half the size.
+- **SoftBackend and LinearBackend draw straight from the rows,** see
+  `SoftShapes::rasterizeRastermap()`. A first version gave each band to the row rasterizer of
+  shapes as a sub-row, which drew the right pixels but took 20 of the 33 us of a wire in its
+  bookkeeping, for every row. Three things changed that:
+  - Rows the rastermap keeps as one are done once and given to the kernels together. A wire
+    along x and y went from 33 to 10 us, one a pixel thick on whole pixels from 23 to 3.7 us.
+  - Rows are gone through directly: the edges of all bands of a row together from the left,
+    with what is right of an edge in a pixel worked out in 32-bit math from positions of 20
+    bits, a division for an edge and row at most and none below 16 pixels of width. On its own
+    this was no faster than the row rasterizer on a desktop CPU. It is there for CPUs without
+    64-bit registers, where the row rasterizer of shapes was the slow part of lines with caps,
+    see "Line caps on CPUs without FPU". Not timed on one.
+  - One color that is the same on all pixels, as that of a polyline, skips adding up by color.
+    That is what made rows cheaper: a wire straight across went from 41 to 34 us and a curve
+    of 120 segments from 107 to 72 us.
+  Pixels are within 2 levels of ReferenceBackend, as they were through the row rasterizer.
 - **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
-  pixels takes 14-19 us to generate and 23-41 us to draw. Drawing it from its points took 26
-  us on `polylines`, so little is won for a plain wire yet: most of the time is in the row
-  rasterizer of shapes, which rastermaps are drawn through for now. Figures that take more to
-  work out win more: gfxdevicetester's tight turns draw in 0.73 ms kept as rastermaps against
-  4.1 ms from their points, short segments in 0.93 against 2.8 ms.
+  pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
+  straight across. Drawing it from its points took 26 us on `polylines`. gfxdevicetester's
+  RastermapTests, kept rastermaps of what PolylineTests drew from points there: wires 0.24
+  against 0.46 ms, curves 0.45 against 0.99, short segments 0.62 against 2.8, tight turns 0.42
+  against 4.1.
 - **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
   a join less than half the thickness from an end with a flat cap would stick out beyond it.
 

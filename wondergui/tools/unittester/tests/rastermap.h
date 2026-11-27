@@ -11,6 +11,7 @@ public:
 private:
 
 	bool contentTest(std::ostream& output);
+	bool colorsTest(std::ostream& output);
 	bool coverageTest(std::ostream& output);
 	bool toleranceTest(std::ostream& output);
 	bool referenceTest(std::ostream& output);

@@ -3617,79 +3617,274 @@ namespace wax
 		}
 	}
 
-	//____ RastermapShape _____________________________________________________
+	//____ Rastermaps _________________________________________________________
 	/*
-		A rastermap as edges of sub-rows: the bands of each row, one after the other from the
-		top of the row. Ids of edges are their order in a band.
+		A rastermap is drawn straight from its rows, see Rastermap for what they hold. For a
+		row the edges of its bands are gone through together from the left. Where no edge
+		passes through pixels, each band has one color, or none, and the pixels get what the
+		bands have of each color by their heights: a run of one color if it has it all,
+		otherwise pixels with the same mix. A pixel that edges pass through gets, for each
+		band, what is right of each edge in it less what is right of the next.
+
+		What is right of an edge in a pixel is exact for a straight edge: nothing left of it,
+		all right of it, and in between the area under a line. Positions are 20 bits, from the
+		left of the rastermap, and the math is 32 bits but for edges going more than 512 pixels
+		along a row. An edge takes at most one division for a row, and none if it stays within
+		a column of pixels or is less than 16 pixels wide.
+
+		Coverage is added up as for other shapes, see _accumulate() and _emitAccumulated(),
+		with 64 * 4096 for a pixel that is covered. Rows the rastermap keeps as one are done
+		once and given to the sink together, if the colors are the same on every row.
 	*/
 
-	class SoftShapes::RastermapShape : public SoftShapes::EdgeShape
+	//____ _mapEdgeRight() ____________________________________________________
+	// What is right of an edge in pixel column, of its width: 0 -> 1024.
+
+	namespace
 	{
-	public:
-		const Rastermap*	pRastermap = nullptr;
-		int					top = 0;				// Row of the canvas its first row is.
-		int64_t				left = 0;				// Its left edge on the canvas, spx.
-		Polyline*			pPolylines = nullptr;	// Room for the edges of a band...
-		int64_t*			pCoords = nullptr;		// ...and four values for each.
+		// 2^24 / n for edges up to 16 pixels wide, to avoid divisions.
 
-		int edges(int64_t ya, int64_t yb, EdgeDef* pEdges) const
+		struct Recip24Table
 		{
-			const int row = floorPixel(ya) - top;
+			uint32_t v[1024];
 
-			if (row < 0 || row >= pRastermap->pixelSize().h)
-				return 0;
-
-			const uint16_t* p = pRastermap->row(row);
-			const int nBands = *p++;
-
-			int64_t y = int64_t(top + row) * 64;
-
-			for (int band = 0; band < nBands; band++)
+			constexpr Recip24Table() : v{}
 			{
-				const int height = *p++;
-				const int nEdges = *p++;
+				for (int i = 1; i < 1024; i++)
+					v[i] = (uint32_t(1) << 24) / i;
+			}
+		};
 
-				if (y == ya && height > 0)
-				{
-					for (int i = 0; i < nEdges; i++)
-					{
-						const Rastermap::Edge edge = Rastermap::readEdge(p);
+		constexpr Recip24Table c_recip24Table;
+	}
 
-						int64_t* pValues = pCoords + i * 4;
-						pValues[0] = ya;
-						pValues[1] = yb;
-						pValues[2] = left + edge.xTop;
-						pValues[3] = left + edge.xBottom;
+	inline int SoftShapes::_mapEdgeRight(MapEdge& edge, int column)
+	{
+		const int x0 = column << 6;
+		const int x1 = x0 + 64;
 
-						pPolylines[i] = { pValues, pValues + 2, 2, 0 };
-						pEdges[i] = { i, edge.color - 1, true, -1, 0, pPolylines + i };
-					}
+		if (x1 <= edge.lo)
+			return 0;
 
-					return nEdges;
-				}
+		if (x0 >= edge.hi)
+			return 1024;
 
-				p += nEdges * 3;
-				y += height;
+		const int d = edge.hi - edge.lo;
+
+		// All of the edge within the column: half of its width and what is right of it.
+
+		if (x0 <= edge.lo && x1 >= edge.hi)
+			return (d + 2 * (x1 - edge.hi)) * 8;
+
+		// Wide edges, where the products below don't fit in 32 bits.
+
+		if (d > 0x7FFF)
+		{
+			auto left = [&](int x) -> int64_t
+			{
+				return x <= edge.lo ? 0 : x >= edge.hi ? (d + 2 * int64_t(x - edge.hi)) * 8 : int64_t(x - edge.lo) * (x - edge.lo) * 8 / d;
+			};
+
+			return int(left(x1) - left(x0));
+		}
+
+		if (edge.recip == 0)
+			edge.recip = d < 1024 ? int(c_recip24Table.v[d]) : (1 << 24) / d;
+
+		// Begins in the column and goes on: the triangle right of it, (x1 - lo)^2 / 2d of 64.
+		// x1 - lo is at most 64 and less than d, so the product is below 2^30.
+
+		if (x0 <= edge.lo)
+		{
+			const int a = x1 - edge.lo;
+			return (a * a * edge.recip + (1 << 20)) >> 21;
+		}
+
+		// Ends in the column: all but the triangle left of it.
+
+		if (x1 >= edge.hi)
+		{
+			const int b = edge.hi - x0;
+			return 1024 - ((b * b * edge.recip + (1 << 20)) >> 21);
+		}
+
+		// Passes through: (middle of column - lo) / d, which is less than 1, so the product
+		// is below 2^24.
+
+		return ((x0 - edge.lo + 32) * edge.recip + (1 << 13)) >> 14;
+	}
+
+	//____ _rastermapRow() ____________________________________________________
+	/*
+		Runs of a row from the words of its bands, for columns columnBeg up to columnEnd of
+		the rastermap, whose first column is column left of the canvas. In m_runs and
+		m_pixels.
+	*/
+
+	void SoftShapes::_rastermapRow(const uint16_t* pWords, int nBands, int nColors, int left, int columnBeg, int columnEnd)
+	{
+		MapBand* pBands = m_mapBands.data();
+		MapEdge* pEdges = m_mapEdges.data();
+
+		int nEdges = 0;
+
+		for (int b = 0; b < nBands; b++)
+		{
+			MapBand& band = pBands[b];
+
+			band.h = *pWords++;
+			band.next = nEdges;
+			band.segment = -1;
+
+			const int n = *pWords++;
+
+			for (int i = 0; i < n; i++)
+			{
+				const Rastermap::Edge from = Rastermap::readEdge(pWords);
+				MapEdge& edge = pEdges[nEdges++];
+
+				edge.lo = std::min(from.xTop, from.xBottom);
+				edge.hi = std::max(from.xTop, from.xBottom);
+				edge.recip = 0;
+				edge.beg = edge.lo >> 6;
+				edge.end = (edge.hi + 63) >> 6;
+				edge.segment = from.color <= nColors ? from.color - 1 : -1;
 			}
 
-			return 0;
+			band.end = nEdges;
 		}
 
-		int64_t x(const EdgeDef& edge, int64_t y)
-		{
-			return _polylineX(*edge.pPolyline, y);
-		}
+		// One color that is the same everywhere, as that of a polyline, needs no adding up by
+		// color: a pixel has a coverage, and what it gets is the color by that.
 
-		bool split(const EdgeDef& edge, int64_t ya, int64_t xa, int64_t yb, int64_t xb, int64_t& y)
-		{
-			return false;
-		}
+		const bool bOneColor = nColors == 1 && m_mix[0].bFlat;
+		const int16_t* pColor = m_mix[0].p;
 
-		int uniformEnd(int row) const
+		auto emit = [&](int beg, int end, int coverage)
 		{
-			return row + 1;
+			// coverage is 64 * 4096 for all of a pixel.
+
+			coverage = (coverage + 32) >> 6;
+
+			if (coverage >= c_fullCoverage)
+				_fillRun(beg, end, 0);
+			else if (coverage > 0 && pColor)
+			{
+				const CoveragePixel pixel = { int16_t((pColor[0] * coverage) >> 12), int16_t((pColor[1] * coverage) >> 12),
+											  int16_t((pColor[2] * coverage) >> 12), int16_t((pColor[3] * coverage) >> 12), int16_t(coverage), 0 };
+
+				if (end == beg + 1)
+					_mixedPixel(beg) = pixel;
+				else
+					_mixedRun(beg, end, pixel);
+			}
+		};
+
+		int x = columnBeg;
+
+		while (x < columnEnd)
+		{
+			// Edges passed, and if one passes through pixels here or where the next one does.
+
+			bool bPartial = false;
+			int nextX = columnEnd;
+
+			for (int b = 0; b < nBands; b++)
+			{
+				MapBand& band = pBands[b];
+
+				while (band.next < band.end && pEdges[band.next].end <= x)
+					band.segment = pEdges[band.next++].segment;
+
+				if (band.next < band.end)
+				{
+					if (pEdges[band.next].beg <= x)
+						bPartial = true;
+					else
+						nextX = std::min(nextX, pEdges[band.next].beg);
+				}
+			}
+
+			if (!bPartial)
+			{
+				if (bOneColor)
+				{
+					int coverage = 0;
+
+					for (int b = 0; b < nBands; b++)
+						if (pBands[b].segment == 0)
+							coverage += pBands[b].h * c_fullCoverage;
+
+					if (coverage > 0)
+						emit(left + x, left + nextX, coverage);
+				}
+				else
+				{
+					for (int b = 0; b < nBands; b++)
+						_accumulate(pBands[b].segment, pBands[b].h * c_fullCoverage);
+
+					_emitAccumulated(left + x, left + nextX);
+				}
+
+				x = nextX;
+				continue;
+			}
+
+			if (bOneColor)
+			{
+				int coverage = 0;
+
+				for (int b = 0; b < nBands; b++)
+				{
+					const MapBand& band = pBands[b];
+
+					int right = band.h * 1024;
+					int segment = band.segment;
+
+					for (int i = band.next; i < band.end && pEdges[i].beg <= x; i++)
+					{
+						const int next = std::min(band.h * _mapEdgeRight(pEdges[i], x), right);
+
+						if (segment == 0)
+							coverage += right - next;
+
+						right = next;
+						segment = pEdges[i].segment;
+					}
+
+					if (segment == 0)
+						coverage += right;
+				}
+
+				emit(left + x, left + x + 1, coverage << 2);
+				x++;
+				continue;
+			}
+
+			for (int b = 0; b < nBands; b++)
+			{
+				const MapBand& band = pBands[b];
+
+				int right = band.h * 1024;						// Of the pixel right of the latest edge, in this band.
+				int segment = band.segment;
+
+				for (int i = band.next; i < band.end && pEdges[i].beg <= x; i++)
+				{
+					const int next = std::min(band.h * _mapEdgeRight(pEdges[i], x), right);
+
+					_accumulate(segment, (right - next) << 2);
+
+					right = next;
+					segment = pEdges[i].segment;
+				}
+
+				_accumulate(segment, right << 2);
+			}
+
+			_emitAccumulated(left + x, left + x + 1);
+			x++;
 		}
-	};
+	}
 
 	//____ rasterizeRastermap() _______________________________________________
 
@@ -3705,49 +3900,96 @@ namespace wax
 		if (clipBeg >= clipEnd || rowBeg >= rowEnd)
 			return;
 
-		// Splits where one band ends inside a row, which is where the next begins or what
-		// the bands leave of the row.
+		// Set up as _rasterize() does.
 
-		m_mapSplits.clear();
+		m_pSink = pSink;
+		m_clipBeg = clipBeg;
+		m_clipEnd = clipEnd;
 
-		for (int row = rowBeg; row < rowEnd; row++)
+		const int nColors = pRastermap->nbColors();
+
+		if ((int)m_mix.size() < nColors)
+			m_mix.resize(nColors);
+
+		bool bAnyDrawn = false;
+		bool bAllFlat = true;
+
+		for (int i = 0; i < nColors; i++)
 		{
-			const uint16_t* p = pRastermap->row(row - dest.y);
-			const int nBands = *p++;
+			bool bFlat = true;
+			const int16_t* p = pSink->segmentColors(i, rowBeg, clipBeg, clipEnd, bFlat);
 
-			int64_t y = int64_t(row) * 64;
-			const int64_t rowBottom = y + 64;
+			m_mix[i] = { p, !p || bFlat, rowBeg };
 
-			for (int band = 0; band < nBands; band++)
+			if (p)
 			{
-				y += p[0];
-				p += 2 + p[1] * 3;
-
-				if (y < rowBottom && (m_mapSplits.empty() || m_mapSplits.back() < y))
-					m_mapSplits.push_back(y);
+				bAnyDrawn = true;
+				if (!bFlat)
+					bAllFlat = false;
 			}
 		}
 
-		const int maxEdges = std::max(pRastermap->maxEdges(), 1);
+		if (!bAnyDrawn)
+			return;
 
-		if ((int)m_mapEdges.size() < maxEdges)
+		m_bMirrorX = false;
+		m_outBeg = clipBeg;
+		m_outEnd = clipEnd;
+
+		const int width = clipEnd - clipBeg;
+
+		if ((int)m_runs.size() < width + 1)
 		{
-			m_mapEdges.resize(maxEdges);
-			m_mapCoords.resize(maxEdges * 4);
+			m_runs.resize(width + 1);
+			m_pixels.resize(width + 1);
 		}
 
-		RastermapShape shape;
-		shape.pRastermap = pRastermap;
-		shape.top = dest.y;
-		shape.left = int64_t(dest.x) * 64;
-		shape.pPolylines = m_mapEdges.data();
-		shape.pCoords = m_mapCoords.data();
-		shape.pSplits = m_mapSplits.data();
-		shape.nSplits = int(m_mapSplits.size());
-		shape.maxEdges = maxEdges;
-		shape.nIds = maxEdges;
+		if ((int)m_accumulated.size() < nColors)
+		{
+			m_accumulated.resize(nColors, 0);
+			m_touched.resize(nColors);
+			m_pixelSegments.resize(nColors);
+			m_pixelCoverage.resize(nColors);
+		}
 
-		_rasterize(shape, pRastermap->nbColors(), rowBeg, rowEnd, clipBeg, clipEnd, pSink);
+		const int maxBands = std::max(pRastermap->maxBands(), 1);
+		const int maxRowEdges = maxBands * std::max(pRastermap->maxEdges(), 1);
+
+		if ((int)m_mapBands.size() < maxBands)
+			m_mapBands.resize(maxBands);
+
+		if ((int)m_mapEdges.size() < maxRowEdges)
+			m_mapEdges.resize(maxRowEdges);
+
+		// Rows
+
+		for (int row = rowBeg; row < rowEnd; )
+		{
+			const int mapRow = row - dest.y;
+			const int rowsEnd = bAllFlat ? std::min(row + pRastermap->sameRows(mapRow), rowEnd) : row + 1;
+
+			const uint16_t* pWords = pRastermap->row(mapRow);
+			const int nBands = *pWords++;
+
+			if (nBands > 0)
+			{
+				m_row = row;
+				m_nRuns = 0;
+				m_nPixels = 0;
+
+				_rastermapRow(pWords, nBands, nColors, dest.x, clipBeg - dest.x, clipEnd - dest.x);
+
+				if (m_nRuns > 0)
+				{
+					if (rowsEnd > row + 1)
+						pSink->rows(row, rowsEnd, m_nRuns, m_runs.data(), m_pixels.data());
+					else
+						pSink->row(row, m_nRuns, m_runs.data(), m_pixels.data());
+				}
+			}
+
+			row = rowsEnd;
+		}
 	}
 
 }

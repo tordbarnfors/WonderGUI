@@ -86,6 +86,7 @@ namespace wax
 
 		m_row = -1;
 		m_bandStart = -1;
+		m_prevStart = 0;
 
 		m_nbBands = 0;
 		m_nbEdges = 0;
@@ -153,16 +154,31 @@ namespace wax
 	}
 
 	//____ _endRow() __________________________________________________________
-	// A row without bands is the one all empty rows are.
+	// A row without bands is the one all empty rows are, and a row that is the same as the
+	// one before it is that row.
 
 	void Rastermap::_endRow()
 	{
 		if (m_row >= 0 && m_row < m_size.h && m_rowStart > 0)
 		{
+			const int length = int(m_data.size()) - m_rowStart;
+
 			if (m_data[m_rowStart] == 0)
+			{
 				m_data.pop_back();
+				m_prevStart = 0;
+			}
+			else if (m_prevStart > 0 && m_rowStart - m_prevStart == length &&
+					 std::equal(m_data.begin() + m_rowStart, m_data.end(), m_data.begin() + m_prevStart))
+			{
+				m_data.resize(m_rowStart);
+				m_rowOffsets[m_row] = uint32_t(m_prevStart);
+			}
 			else
+			{
 				m_rowOffsets[m_row] = uint32_t(m_rowStart);
+				m_prevStart = m_rowStart;
+			}
 		}
 
 		m_rowStart = 0;

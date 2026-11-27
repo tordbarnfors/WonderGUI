@@ -62,6 +62,9 @@ namespace wax
 	 * endContent(). Draws are rendered when the canvas update ends and read the rastermap
 	 * then.
 	 *
+	 * Rows written one after another with the same bands and edges are kept once, see
+	 * sameRows(), so a figure with long vertical stretches takes little room and time.
+	 *
 	 * This is a first version for the software backends, which keeps its rows in main memory.
 	 */
 
@@ -128,6 +131,12 @@ namespace wax
 
 		const uint16_t*		row(int y) const { return m_data.data() + m_rowOffsets[y]; }
 
+		// Number of rows from y on that are the same as row y, itself included. Rows written
+		// one after another with the same bands and edges are kept once, which this tells
+		// without comparing them, so that they can be drawn together.
+
+		inline int			sameRows(int y) const;
+
 		static inline Edge	readEdge(const uint16_t*& pWords);
 
 		// What the content takes and has.
@@ -157,12 +166,26 @@ namespace wax
 		int		m_row = 0;						// Row being written, -1 before the first.
 		int		m_rowStart = 0;					// Where it starts in m_data...
 		int		m_bandStart = -1;				// ...and its latest band, -1 if none.
+		int		m_prevStart = 0;				// Where the row before it starts, 0 if it is empty.
 
 		int		m_nbBands = 0;
 		int		m_nbEdges = 0;
 		int		m_maxBands = 0;
 		int		m_maxEdges = 0;
 	};
+
+	//____ sameRows() _________________________________________________________
+
+	inline int Rastermap::sameRows(int y) const
+	{
+		const uint32_t offset = m_rowOffsets[y];
+		int end = y + 1;
+
+		while (end < m_size.h && m_rowOffsets[end] == offset)
+			end++;
+
+		return end - y;
+	}
 
 	//____ readEdge() _________________________________________________________
 	// Positions are 20 bits each: their low 16 bits in the first two words, their high 4 bits

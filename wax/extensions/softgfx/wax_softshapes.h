@@ -258,8 +258,9 @@ namespace wax
 		 * Rasterizes a rastermap with its top-left corner at pixel dest into rows within
 		 * clip (pixels). A segment for each of its colors.
 		 *
-		 * The bands of a row are its sub-rows, in order from its top, and their edges go
-		 * straight through them, so pixels get exactly what the rastermap has of each color.
+		 * Pixels get exactly what the rastermap has of each color. Rows are drawn straight
+		 * from the rastermap, in 32-bit math, and rows it keeps as one are done once and
+		 * given to the sink together.
 		 */
 
 		void	rasterizeRastermap(const Rastermap* pRastermap, CoordI dest, const RectI& clip, RowSink* pSink);
@@ -344,7 +345,6 @@ namespace wax
 		class RingShape;
 		class BoxShape;
 		class PolygonShape;
-		class RastermapShape;
 
 		template<class Shape>
 		void	_rasterize(Shape& shape, int nSegments, int rowBeg, int rowEnd, int clipBeg, int clipEnd, RowSink* pSink);
@@ -492,9 +492,27 @@ namespace wax
 
 		// Rastermap
 
-		std::vector<int64_t>		m_mapSplits;		// Where bands meet inside rows.
-		std::vector<Polyline>		m_mapEdges;			// Edges of the band being done...
-		std::vector<int64_t>		m_mapCoords;		// ...and their y and x at its top and bottom.
+		struct MapEdge						// Edge of a band of the row being done.
+		{
+			int			lo, hi;				// Range of x, spx from the left of the rastermap.
+			int			recip;				// 2^24 / (hi - lo), 0 until needed.
+			int			beg, end;			// Pixel columns partly right of the edge.
+			int			segment;			// Right of the edge, -1 for none.
+		};
+
+		struct MapBand
+		{
+			int			h;					// Height, spx.
+			int			end;				// Edge after its last.
+			int			next;				// Next edge not passed while going along the row...
+			int			segment;			// ...and the segment before it.
+		};
+
+		static inline int	_mapEdgeRight(MapEdge& edge, int column);
+		void				_rastermapRow(const uint16_t* pWords, int nBands, int nColors, int left, int columnBeg, int columnEnd);
+
+		std::vector<MapBand>		m_mapBands;
+		std::vector<MapEdge>		m_mapEdges;
 
 		void	_setupRingAngles(const Ring& ring);
 		int		_elementAt(int64_t x, int64_t y) const;

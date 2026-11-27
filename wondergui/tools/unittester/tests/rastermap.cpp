@@ -280,6 +280,7 @@ namespace
 RastermapTest::RastermapTest()
 {
 	ADD_TEST(contentTest);
+	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
 	ADD_TEST(referenceTest);
@@ -353,9 +354,111 @@ bool RastermapTest::contentTest(std::ostream& output)
 	TEST_ASSERT(pMap->colors()[1] == Color::Red && pMap->colors()[2] == Color::Blue);
 	TEST_ASSERT(!pMap->setColors(2, 4, colors));
 
-	// Not made without a size or with too many colors.
+	// Rows written one after another with the same content are kept once.
+
+	pMap->beginContent();
+
+	for (int row = 0; row < 4; row++)
+	{
+		pMap->beginRow();
+		pMap->addBand(64);
+		pMap->addEdge(64 * 3, 64 * 3, 1);
+		pMap->addEdge(64 * 5 + (row == 3 ? 1 : 0), 64 * 5, 0);
+	}
+
+	pMap->endContent();
+
+	TEST_ASSERT(pMap->sameRows(0) == 3 && pMap->sameRows(1) == 2 && pMap->sameRows(2) == 1 && pMap->sameRows(3) == 1);
+	TEST_ASSERT(pMap->row(0) == pMap->row(2) && pMap->row(0) != pMap->row(3));
+
+	pMap->beginContent();
+	pMap->endContent();
+
+	TEST_ASSERT(pMap->sameRows(0) == 4 && pMap->row(0)[0] == 0);
 
 	return true;
+}
+
+//____ colorsTest() ___________________________________________________________
+// A rastermap written by hand is drawn the same by SoftBackend, LinearBackend and
+// ReferenceBackend: three colors side by side, bands of different heights with different
+// colors in the same pixels, an edge going 800 pixels along a row, rows that are the same and
+// rows of thin bands only. It is wider than the canvas and drawn twice, to show all of it.
+
+bool RastermapTest::colorsTest(std::ostream& output)
+{
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 900, 40 }, _.colors = 3));
+
+	const Color colors[3] = { Color(4096, 1000, 500, 4096), Color(500, 4096, 1000, 2600), Color(800, 900, 4096, 1500) };
+	pMap->setColors(0, 3, colors);
+
+	pMap->beginContent();
+
+	for (int row = 0; row < 40; row++)
+	{
+		pMap->beginRow();
+
+		if (row < 10)
+		{
+			pMap->addBand(40);
+			pMap->addEdge(64 * 100 + row * 30, 64 * 100 + row * 30 + 30, 1);
+			pMap->addEdge(64 * 130 + 17, 64 * 130 + 17, 2);
+			pMap->addEdge(64 * 150 + row * 70, 64 * 150 + row * 70 + 70, 3);
+			pMap->addEdge(64 * 200, 64 * 200, 0);
+
+			pMap->addBand(24);
+			pMap->addEdge(64 * 110 + 5, 64 * 112 + 40, 3);
+			pMap->addEdge(64 * 190 + 9, 64 * 188, 1);
+			pMap->addEdge(64 * 210 + 33, 64 * 210 + 33, 0);
+		}
+		else if (row < 20)
+		{
+			pMap->addBand(64);
+			pMap->addEdge(64 * 50, 64 * 850, 2);
+			pMap->addEdge(64 * 860, 64 * 870 + 11, 0);
+		}
+		else if (row < 30)
+		{
+			pMap->addBand(64);
+			pMap->addEdge(64 * 100 + 20, 64 * 100 + 20, 1);
+			pMap->addEdge(64 * 103 + 50, 64 * 103 + 50, 3);
+			pMap->addEdge(64 * 120, 64 * 120, 0);
+		}
+		else
+		{
+			pMap->addBand(10);
+			pMap->addEdge(64 * 90 + row, 64 * 91, 2);
+			pMap->addEdge(64 * 160, 64 * 160 + row * 3, 0);
+
+			pMap->addBand(5);
+			pMap->addEdge(64 * 100, 64 * 100, 1);
+			pMap->addEdge(64 * 100 + 30, 64 * 100 + 40, 0);
+			pMap->addEdge(64 * 140, 64 * 141, 3);
+			pMap->addEdge(64 * 220, 64 * 219, 0);
+		}
+	}
+
+	pMap->endContent();
+
+	TEST_ASSERT(pMap->sameRows(10) == 10 && pMap->sameRows(20) == 10 && pMap->sameRows(0) == 1);
+
+	auto scene = [&](GfxDevice* pDevice)
+	{
+		pDevice->drawRastermap({ -64 * 40, 64 * 6 }, pMap);
+		pDevice->drawRastermap({ -64 * 110, 64 * 50 }, pMap);
+		pDevice->drawRastermap({ -64 * 760, 64 * 80 }, pMap);
+	};
+
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	auto soft = render(TestBackend::Soft, background, scene);
+
+	TEST_ASSERT(soft != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	if (!compare(output, "Colors", soft, "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 2))
+		return false;
+
+	return compare(output, "Colors", render(TestBackend::Linear, background, scene), "LinearBackend", soft, "SoftBackend", 0);
 }
 
 //____ coverageTest() _________________________________________________________
