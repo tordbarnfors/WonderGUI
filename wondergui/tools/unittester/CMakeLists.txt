@@ -39,6 +39,8 @@ set( SOURCES
 	tests/warprender.cpp
 	tests/warprender.h
 	tests/linerender.cpp
+	tests/rastermap.cpp
+	tests/rastermap.h
 	tests/linerender.h
 	tests/textsystem.cpp
 	tests/textsystem.h
