@@ -3100,6 +3100,66 @@ void DeviceGen2::_encodeEdgemapDraw(const RectSPX& area, CoordSPX origo, Edgemap
 	}
 }
 
+//____ drawRastermap() _______________________________________________________
+
+void DeviceGen2::drawRastermap(CoordSPX dest, Rastermap* pRastermap)
+{
+	if (!pRastermap)
+	{
+		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null rastermap pointer passed to drawRastermap.",
+			this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		return;
+	}
+
+	if (!m_pActiveCanvas)
+	{
+		Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "No active canvas to draw rastermap to.",
+			this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+		return;
+	}
+
+	// Rows of a rastermap are rows of pixels.
+
+	dest.x = (dest.x + 32) & ~63;
+	dest.y = (dest.y + 32) & ~63;
+
+	const RectSPX area = { dest, pRastermap->pixelSize() * 64 };
+
+	int nRects = 0;
+	auto& rects = m_pActiveLayer->rects;
+
+	for (int i = 0; i < m_pActiveClipList->nRects; i++)
+	{
+		RectSPX clipped = RectSPX::overlap(m_pActiveClipList->pRects[i], area);
+
+		if (!clipped.isEmpty())
+		{
+			rects.emplace_back(clipped);
+			nRects++;
+		}
+	}
+
+	if (nRects == 0)
+		return;
+
+	if (m_stateChanges != 0)
+		_encodeStateChanges();
+
+	m_pActiveLayer->latestCommand = Command::DrawRastermap;
+
+	uint32_t index = _objectIndex(pRastermap);
+
+	m_pActiveLayer->commands.secureSpace(20);
+
+	m_pActiveLayer->commands.pushUnchecked(uint16_t(Command::DrawRastermap));
+	m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
+	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// reserved
+	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// padding
+	m_pActiveLayer->commands.pushUnchecked(index);
+	m_pActiveLayer->commands.pushUnchecked(dest);
+}
+
 //____ warpBlit() ____________________________________________________________
 
 void DeviceGen2::warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset)

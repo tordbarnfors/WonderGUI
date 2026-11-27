@@ -3617,4 +3617,137 @@ namespace wax
 		}
 	}
 
+	//____ RastermapShape _____________________________________________________
+	/*
+		A rastermap as edges of sub-rows: the bands of each row, one after the other from the
+		top of the row. Ids of edges are their order in a band.
+	*/
+
+	class SoftShapes::RastermapShape : public SoftShapes::EdgeShape
+	{
+	public:
+		const Rastermap*	pRastermap = nullptr;
+		int					top = 0;				// Row of the canvas its first row is.
+		int64_t				left = 0;				// Its left edge on the canvas, spx.
+		Polyline*			pPolylines = nullptr;	// Room for the edges of a band...
+		int64_t*			pCoords = nullptr;		// ...and four values for each.
+
+		int edges(int64_t ya, int64_t yb, EdgeDef* pEdges) const
+		{
+			const int row = floorPixel(ya) - top;
+
+			if (row < 0 || row >= pRastermap->pixelSize().h)
+				return 0;
+
+			const uint16_t* p = pRastermap->row(row);
+			const int nBands = *p++;
+
+			int64_t y = int64_t(top + row) * 64;
+
+			for (int band = 0; band < nBands; band++)
+			{
+				const int height = *p++;
+				const int nEdges = *p++;
+
+				if (y == ya && height > 0)
+				{
+					for (int i = 0; i < nEdges; i++)
+					{
+						const Rastermap::Edge edge = Rastermap::readEdge(p);
+
+						int64_t* pValues = pCoords + i * 4;
+						pValues[0] = ya;
+						pValues[1] = yb;
+						pValues[2] = left + edge.xTop;
+						pValues[3] = left + edge.xBottom;
+
+						pPolylines[i] = { pValues, pValues + 2, 2, 0 };
+						pEdges[i] = { i, edge.color - 1, true, -1, 0, pPolylines + i };
+					}
+
+					return nEdges;
+				}
+
+				p += nEdges * 3;
+				y += height;
+			}
+
+			return 0;
+		}
+
+		int64_t x(const EdgeDef& edge, int64_t y)
+		{
+			return _polylineX(*edge.pPolyline, y);
+		}
+
+		bool split(const EdgeDef& edge, int64_t ya, int64_t xa, int64_t yb, int64_t xb, int64_t& y)
+		{
+			return false;
+		}
+
+		int uniformEnd(int row) const
+		{
+			return row + 1;
+		}
+	};
+
+	//____ rasterizeRastermap() _______________________________________________
+
+	void SoftShapes::rasterizeRastermap(const Rastermap* pRastermap, CoordI dest, const RectI& clip, RowSink* pSink)
+	{
+		const SizeI size = pRastermap->pixelSize();
+
+		const int clipBeg = std::max(clip.x, dest.x);
+		const int clipEnd = std::min(clip.x + clip.w, dest.x + size.w);
+		const int rowBeg = std::max(clip.y, dest.y);
+		const int rowEnd = std::min(clip.y + clip.h, dest.y + size.h);
+
+		if (clipBeg >= clipEnd || rowBeg >= rowEnd)
+			return;
+
+		// Splits where one band ends inside a row, which is where the next begins or what
+		// the bands leave of the row.
+
+		m_mapSplits.clear();
+
+		for (int row = rowBeg; row < rowEnd; row++)
+		{
+			const uint16_t* p = pRastermap->row(row - dest.y);
+			const int nBands = *p++;
+
+			int64_t y = int64_t(row) * 64;
+			const int64_t rowBottom = y + 64;
+
+			for (int band = 0; band < nBands; band++)
+			{
+				y += p[0];
+				p += 2 + p[1] * 3;
+
+				if (y < rowBottom && (m_mapSplits.empty() || m_mapSplits.back() < y))
+					m_mapSplits.push_back(y);
+			}
+		}
+
+		const int maxEdges = std::max(pRastermap->maxEdges(), 1);
+
+		if ((int)m_mapEdges.size() < maxEdges)
+		{
+			m_mapEdges.resize(maxEdges);
+			m_mapCoords.resize(maxEdges * 4);
+		}
+
+		RastermapShape shape;
+		shape.pRastermap = pRastermap;
+		shape.top = dest.y;
+		shape.left = int64_t(dest.x) * 64;
+		shape.pPolylines = m_mapEdges.data();
+		shape.pCoords = m_mapCoords.data();
+		shape.pSplits = m_mapSplits.data();
+		shape.nSplits = int(m_mapSplits.size());
+		shape.maxEdges = maxEdges;
+		shape.nIds = maxEdges;
+
+		_rasterize(shape, pRastermap->nbColors(), rowBeg, rowEnd, clipBeg, clipEnd, pSink);
+	}
+
 }

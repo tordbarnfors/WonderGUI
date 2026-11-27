@@ -105,7 +105,8 @@ namespace wax
 			TileEdgemap,				// Same parameters as DrawEdgemap, but edgemap is repeated over the rects.
 			DrawShape,					// See below.
 			WarpBlit,					// See below.
-			WarpDrawEdgemap				// See below.
+			WarpDrawEdgemap,			// See below.
+			DrawRastermap				// See below.
 		};
 
 		/*
@@ -121,6 +122,7 @@ namespace wax
 
 			  StateChange		First in the payload, when BlitSource is among the states changed.
 			  DrawEdgemap		After the flip and padding word, see below.
+			  DrawRastermap		As DrawEdgemap.
 			  TileEdgemap		Same as DrawEdgemap.
 			  WarpBlit			See below.
 			  WarpDrawEdgemap	See below.
@@ -133,6 +135,20 @@ namespace wax
 			  uint16	padding
 			  uint32	edgemap			Index of the edgemap in the object table.
 			  int32		origo x, y		spx.
+		*/
+
+		/*
+			DrawRastermap draws a Rastermap, see there for how. Layout, in 16-bit words, as
+			DrawEdgemap:
+
+			  uint16	Command::DrawRastermap
+			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the rastermap.
+			  uint16	reserved		0.
+			  uint16	padding
+			  uint32	rastermap		Index of the rastermap in the object table.
+			  int32		dest x, y		Top-left corner of the rastermap, spx, on whole pixels.
+
+			Backends that don't draw rastermaps step over it.
 		*/
 
 		/*

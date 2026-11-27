@@ -451,6 +451,27 @@ namespace wax
 					break;
 				}
 
+				case Command::DrawRastermap:
+				{
+					int32_t	nRects = *p++;
+					p += 2;		// reserved and padding
+
+					uint32_t rastermap = readObjectIndex(p);
+
+					auto p32 = (const spx *) p;
+					spx destX = *p32++;
+					spx destY = *p32++;
+					p = (const uint16_t*) p32;
+
+					*m_pOStream << "    DrawRastermap: ";
+					printObject(rastermap);
+					*m_pOStream << " at: " << destX << ", " << destY << " split into " << nRects << " rectangles." << std::endl;
+
+					_printRects(*m_pOStream, nRects, pRects);
+					pRects += nRects;
+					break;
+				}
+
 				case Command::DrawEdgemap:
 				case Command::TileEdgemap:
 				{

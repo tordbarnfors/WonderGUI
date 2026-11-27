@@ -370,6 +370,22 @@ namespace wax
 					break;
 				}
 
+				case Command::DrawRastermap:
+				{
+					int nRects = *p++;
+					p += 2;										// reserved and padding
+
+					auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+
+					CoordI dest;
+					dest.x = Util::roundToPixels(_read32(p));
+					dest.y = Util::roundToPixels(_read32(p));
+
+					_drawRastermap(pRastermap, dest, nRects, m_pRectsPtr);
+					m_pRectsPtr += nRects;
+					break;
+				}
+
 				case Command::DrawEdgemap:
 				case Command::TileEdgemap:
 				{
@@ -2805,8 +2821,6 @@ namespace wax
 		std::vector<double> coverage;
 		_shapeCoverage(shape, x, y, coverage);
 
-		LinearColor dst = _canvasPixel(x, y);
-
 		std::vector<LinearColor> sources;
 		std::vector<double> sourceAreas;
 
@@ -2825,8 +2839,21 @@ namespace wax
 			sourceAreas.push_back(coverage[seg]);
 		}
 
+		_mixPixel(x, y, sources, sourceAreas);
+	}
+
+	//____ _mixPixel() ____________________________________________________________
+	/*
+		Gives a pixel the colors of sources, each covering a part of it, as _drawShapePixel()
+		describes. The parts don't overlap.
+	*/
+
+	void ReferenceBackend::_mixPixel(int x, int y, const std::vector<LinearColor>& sources, const std::vector<double>& sourceAreas)
+	{
 		if (sources.empty())
-			return;													// Not covered by any drawn segment.
+			return;													// Not covered by anything drawn.
+
+		LinearColor dst = _canvasPixel(x, y);
 
 		if (_isEffectMode())
 		{
@@ -2854,6 +2881,118 @@ namespace wax
 
 		areas[0] = std::max(areas[0], 0.0);
 		_setCanvasPixel(x, y, _averageColors(int(colors.size()), colors.data(), areas.data(), true));
+	}
+
+	//____ _drawRastermap() _______________________________________________________
+	/*
+		Draws a Rastermap with its top-left corner at pixel dest, within the clip rectangles.
+
+		A pixel gets each color of the rastermap by the part of the pixel the color has, which
+		is what the bands of its row have, each by its height. In a band a color has what is
+		right of the edge it begins at, less what is right of the next edge. Edges are straight
+		from their x at the top of the band to their x at its bottom, so what is right of an
+		edge within the pixel is the integral over the band of how far the pixel reaches beyond
+		the edge, kept between none and all of its width.
+	*/
+
+	static double _rightOfEdge(double xTop, double xBottom, double pixel)
+	{
+		// The pixel reaches a + b * t beyond the edge, t going from 0 at the top of the band
+		// to 1 at its bottom. Integrated between where that passes 0 and 1.
+
+		const double a = pixel + 1.0 - xTop;
+		const double b = xTop - xBottom;
+
+		if (b == 0.0)
+			return _clamp01(a);
+
+		double cuts[4] = { 0.0, _clamp01(-a / b), _clamp01((1.0 - a) / b), 1.0 };
+		std::sort(cuts, cuts + 4);
+
+		double sum = 0.0;
+
+		for (int i = 0; i < 3; i++)
+		{
+			const double middle = (cuts[i] + cuts[i + 1]) / 2;
+			sum += _clamp01(a + b * middle) * (cuts[i + 1] - cuts[i]);
+		}
+
+		return sum;
+	}
+
+	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, CoordI dest, int nRects, const RectSPX* pRects)
+	{
+		if (m_blendMode == BlendMode::Ignore)
+			return;
+
+		const SizeI size = pRastermap->pixelSize();
+		const int nColors = pRastermap->nbColors();
+
+		std::vector<double> coverage(nColors);
+		std::vector<LinearColor> sources;
+		std::vector<double> sourceAreas;
+
+		for (int rect = 0; rect < nRects; rect++)
+		{
+			RectI clip = _pixelRect(pRects[rect]);
+
+			const int x1 = std::max(clip.x, dest.x), x2 = std::min(clip.x + clip.w, dest.x + size.w);
+			const int y1 = std::max(clip.y, dest.y), y2 = std::min(clip.y + clip.h, dest.y + size.h);
+
+			for (int y = y1; y < y2; y++)
+				for (int x = x1; x < x2; x++)
+				{
+					if (!_isInsideCanvas(x, y))
+						continue;
+
+					std::fill(coverage.begin(), coverage.end(), 0.0);
+
+					const uint16_t* p = pRastermap->row(y - dest.y);
+					const int nBands = *p++;
+
+					for (int band = 0; band < nBands; band++)
+					{
+						const double height = *p++ / 64.0;
+						const int nEdges = *p++;
+
+						int color = 0;
+						double right = 0.0;						// Of the pixel right of the latest edge.
+
+						for (int i = 0; i <= nEdges; i++)
+						{
+							double nextRight = 0.0;
+							int nextColor = 0;
+
+							if (i < nEdges)
+							{
+								const Rastermap::Edge edge = Rastermap::readEdge(p);
+								nextRight = _rightOfEdge(edge.xTop / 64.0, edge.xBottom / 64.0, x - dest.x);
+								nextColor = edge.color;
+							}
+
+							if (color > 0 && color <= nColors)
+								coverage[color - 1] += std::max(right - nextRight, 0.0) * height;
+
+							right = nextRight;
+							color = nextColor;
+						}
+					}
+
+					sources.clear();
+					sourceAreas.clear();
+
+					for (int i = 0; i < nColors; i++)
+					{
+						if (coverage[i] <= 0.0)
+							continue;
+
+						sources.push_back(_toLinear(pRastermap->colors()[i]) * _deviceTint(x, y));
+						sourceAreas.push_back(std::min(coverage[i], 1.0));
+					}
+
+					_mixPixel(x, y, sources, sourceAreas);
+				}
+		}
 	}
 
 	//____ _shapeCoverage() _______________________________________________________

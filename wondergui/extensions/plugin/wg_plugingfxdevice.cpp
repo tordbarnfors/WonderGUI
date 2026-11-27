@@ -720,6 +720,13 @@ namespace wg
             PluginCalls::object->release(box.outlineTint);
     }
 
+    //____ drawRastermap() ____________________________________________________
+    // Rastermaps have no C API yet, so nothing is drawn for a plugin.
+
+    void PluginGfxDevice::drawRastermap(CoordSPX dest, Rastermap * pRastermap)
+    {
+    }
+
     //____ drawRing() _________________________________________________________
     //
     // The host gets its own copies of the Tints.

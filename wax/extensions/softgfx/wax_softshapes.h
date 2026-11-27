@@ -26,6 +26,7 @@
 #include <wax_geo.h>
 #include <wax_types.h>
 #include <wax_device.h>
+#include <wax_rastermap.h>
 
 #include <cstdint>
 #include <memory>
@@ -251,6 +252,18 @@ namespace wax
 
 		void	rasterizeLinePart(int part, const RectI& clip, RowSink* pSink);
 
+		//____ Rastermap ______________________________________________________
+
+		/**
+		 * Rasterizes a rastermap with its top-left corner at pixel dest into rows within
+		 * clip (pixels). A segment for each of its colors.
+		 *
+		 * The bands of a row are its sub-rows, in order from its top, and their edges go
+		 * straight through them, so pixels get exactly what the rastermap has of each color.
+		 */
+
+		void	rasterizeRastermap(const Rastermap* pRastermap, CoordI dest, const RectI& clip, RowSink* pSink);
+
 		//.____ Buffers ___________________________________________________________
 
 		/**
@@ -331,6 +344,7 @@ namespace wax
 		class RingShape;
 		class BoxShape;
 		class PolygonShape;
+		class RastermapShape;
 
 		template<class Shape>
 		void	_rasterize(Shape& shape, int nSegments, int rowBeg, int rowEnd, int clipBeg, int clipEnd, RowSink* pSink);
@@ -475,6 +489,12 @@ namespace wax
 		std::vector<int32_t>		m_smallVertexY;
 		LinePart					m_lineParts[2];
 		bool						m_bLineAlongX = true;
+
+		// Rastermap
+
+		std::vector<int64_t>		m_mapSplits;		// Where bands meet inside rows.
+		std::vector<Polyline>		m_mapEdges;			// Edges of the band being done...
+		std::vector<int64_t>		m_mapCoords;		// ...and their y and x at its top and bottom.
 
 		void	_setupRingAngles(const Ring& ring);
 		int		_elementAt(int64_t x, int64_t y) const;

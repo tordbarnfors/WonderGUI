@@ -29,6 +29,7 @@
 #include <wax_types.h>
 #include <wax_color.h>
 #include <wax_edgemap.h>
+#include <wax_rastermap.h>
 #include <wax_tint.h>
 #include <wax_blurbrush.h>
 
@@ -367,6 +368,13 @@ namespace wax
 
 		virtual void	tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift = { 0,0 }) = 0;
 		virtual void	flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) = 0;
+
+		// Rastermap methods. A rastermap is drawn with its top-left corner at dest, rounded to
+		// whole pixels. Each pixel is blended once, with the colors of the rastermap by the part
+		// of the pixel each covers, see Rastermap. The tint and tint color of the device apply
+		// as for any other draw.
+
+		virtual void	drawRastermap(CoordSPX dest, Rastermap * pRastermap) = 0;
 
 		// Warp methods. See Warpmap for how a Warpmap is drawn. sourceOffset is in spx of the
 		// source (edgemap or blit source) and is added to the position in the source.

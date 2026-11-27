@@ -987,6 +987,46 @@ namespace wax
 				break;
 			}
 
+			case Command::DrawRastermap:
+			{
+				int32_t nRects = *p++;
+				p += 2;						// reserved and padding
+
+				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+
+				auto p32 = (const spx *) p;
+				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
+				p = (const uint16_t*) (p32 + 2);
+
+				const RectSPX* pMyRects = pRects;
+				pRects += nRects;
+
+				if (_beginRastermap(pRastermap))
+				{
+					for (int i = 0; i < nRects; i++)
+					{
+						RectI patch = pMyRects[i] / 64;
+
+						if (patch.isEmpty())
+							continue;
+
+						while (patch.x < pSegment->rect.x || patch.x >= pSegment->rect.x + pSegment->rect.w ||
+							   patch.y < pSegment->rect.y || patch.y >= pSegment->rect.y + pSegment->rect.h)
+						{
+							pSegment++;
+							if (pSegment == pSegEnd)
+								pSegment = pSegBeg;
+						}
+
+						Segment& seg = *pSegment;
+
+						uint8_t* pOrigin = seg.pBuffer - seg.rect.y * seg.pitch - seg.rect.x * m_canvasPixelBytes;
+						_drawRastermap(pRastermap, dest, patch, pOrigin, seg.pitch);
+					}
+				}
+				break;
+			}
+
 			case Command::DrawShape:
 			{
 				auto kind = ShapeKind(p[0]);

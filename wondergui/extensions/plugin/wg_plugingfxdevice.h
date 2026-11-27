@@ -139,6 +139,8 @@ namespace wg
         void    drawRoundedBox(const RoundedBoxSpec& spec) override;
         void    drawRing(const RingSpec& spec) override;
 
+        void    drawRastermap(CoordSPX dest, Rastermap * pRastermap) override;
+
         // Blit methods
 
         void    blit(CoordSPX dest) override;

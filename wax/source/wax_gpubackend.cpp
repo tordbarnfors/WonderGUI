@@ -686,6 +686,22 @@ namespace wax
 					break;
 				}
 
+				case Command::DrawRastermap:
+				{
+					// Not drawn by GPU backends yet: nRects, reserved, padding, the rastermap
+					// and where it goes.
+
+					int32_t nRects = *p;
+
+					p += 3 + 2 + 4;
+					pRects += nRects;
+
+					if (_firstReport(Report::RastermapsDropped))
+						Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn by GPU backends yet.",
+							this, &typeInfo(), __func__, __FILE__, __LINE__);
+					break;
+				}
+
 				default:
 				{
 					// Every command we know of is either drawn or stepped over above, so this is a

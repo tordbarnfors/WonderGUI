@@ -121,6 +121,10 @@ set( SOURCES
 	source/surface/wax_surfacereader.h
 	source/surface/wax_surfacewriter.cpp
 	source/surface/wax_surfacewriter.h
+	source/rastermap/wax_rastermap.cpp
+	source/rastermap/wax_rastermap.h
+	source/rastermap/wax_rastermappolyline.cpp
+	source/rastermap/wax_rastermappolyline.h
 	source/warp/wax_ballwarp.cpp
 	source/warp/wax_ballwarp.h
 	source/warp/wax_circularwarp.cpp
@@ -218,6 +222,7 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}/source
 	${CMAKE_CURRENT_LIST_DIR}/source/compression
 	${CMAKE_CURRENT_LIST_DIR}/source/edgemap
+	${CMAKE_CURRENT_LIST_DIR}/source/rastermap
 	${CMAKE_CURRENT_LIST_DIR}/source/font
 	${CMAKE_CURRENT_LIST_DIR}/source/surface
 	${CMAKE_CURRENT_LIST_DIR}/source/warp

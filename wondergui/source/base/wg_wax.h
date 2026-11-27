@@ -155,6 +155,18 @@ namespace wg
 	using wax::Edgemap_wp;
 	using wax::Edgemap;
 
+	//____ wax_rastermap.h _________________________________________________________
+
+	using wax::Rastermap_p;
+	using wax::Rastermap_wp;
+	using wax::Rastermap;
+
+	//____ wax_rastermappolyline.h _________________________________________________
+
+	using wax::RastermapPolyline_p;
+	using wax::RastermapPolyline_wp;
+	using wax::RastermapPolyline;
+
 	//____ wax_edgemapbox.h ________________________________________________________
 
 	using wax::EdgemapBox_p;

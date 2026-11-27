@@ -339,6 +339,14 @@ namespace wax
 		bool	_beginShape(Backend::ShapeKind kind, const uint16_t* pPayload, const Color* pColors);
 		void	_setupShapeSegment(ShapeSegment& seg, bool bActive, Color color, bool bTint, const uint16_t*& pTintWords, const Color*& pTintColors);
 		void	_drawShape(const RectI& clip, uint8_t* pOrigin, int pitch);
+
+		// Rastermaps (Command::DrawRastermap), shared with LinearBackend and drawn as shapes
+		// with a segment for each of their colors. _beginRastermap() prepares the colors,
+		// _drawRastermap() draws within one clip rectangle onto pixels where pixel (x,y) of
+		// the canvas is at pOrigin + y * pitch + x * pixel bytes.
+
+		bool	_beginRastermap(Rastermap* pRastermap);
+		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_drawShapeRuns(uint8_t* pOrigin, int pitch, int yBeg, int yEnd, int nRuns, const SoftShapes::Run* pRuns, const CoveragePixel* pPixels, int prefetchRow);
 		void	_shapeSegmentColors(int segment, int x, int y, int length, Color* pOutput);
 		Color* _shapeBuffer(int index, int length);

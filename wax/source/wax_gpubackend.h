@@ -381,7 +381,8 @@ namespace wax
 			BlursDropped,
 			EdgemapsDropped,
 			ShapesDropped,
-			WarpsDropped
+			WarpsDropped,
+			RastermapsDropped				// Not by a full buffer, GPU backends don't draw rastermaps yet.
 		};
 
 		bool				_firstReport( Report what );								// True the first time it is called for what.

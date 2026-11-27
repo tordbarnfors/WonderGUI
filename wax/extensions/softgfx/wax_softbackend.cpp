@@ -805,6 +805,28 @@ namespace wax
 				break;
 			}
 
+			case Command::DrawRastermap:
+			{
+				int32_t nRects = *p++;
+				p += 2;						// reserved and padding
+
+				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+
+				auto p32 = (const spx *) p;
+				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
+				p = (const uint16_t*) (p32 + 2);
+
+				const RectSPX * pMyRects = pRects;
+				pRects += nRects;
+
+				if (_beginRastermap(pRastermap))
+				{
+					for (int i = 0; i < nRects; i++)
+						_drawRastermap(pRastermap, dest, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+				}
+				break;
+			}
+
 			case Command::DrawEdgemap:
 			case Command::TileEdgemap:
 			{
@@ -2660,6 +2682,61 @@ namespace wax
 			m_shapes.rasterizeRoundedBox(m_roundedBox, clip, &sink);
 		else
 			m_shapes.rasterizeRing(m_ring, clip, &sink);
+	}
+
+	//____ _beginRastermap() ___________________________________________________
+	/*
+		Prepares the colors of a rastermap, as segments of a shape. Returns false if nothing
+		should be drawn.
+	*/
+
+	bool SoftBackend::_beginRastermap(Rastermap* pRastermap)
+	{
+		if (m_blendMode == BlendMode::Ignore)
+			return false;
+
+		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
+
+		if (!pKernels || !pKernels->pCoverageKernels[(int)m_blendMode] || !pKernels->pFillKernels[(int)TintMode::Flat][(int)m_blendMode])
+		{
+			char errorMsg[1024];
+
+			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing fill or coverage kernel for BlendMode::%s onto surface of format %s.",
+				toString(m_blendMode),
+				toString(m_canvasSoftFormat));
+
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
+
+		m_pShapeCoverageOp = pKernels->pCoverageKernels[(int)m_blendMode];
+
+		const int nColors = pRastermap->nbColors();
+
+		if ((int)m_shapeSegments.size() < nColors)
+			m_shapeSegments.resize(nColors);
+
+		for (int i = 0; i < nColors; i++)
+		{
+			const uint16_t* pNoTint = nullptr;
+			const Color* pNoTintColors = nullptr;
+			_setupShapeSegment(m_shapeSegments[i], true, pRastermap->colors()[i], false, pNoTint, pNoTintColors);
+		}
+
+		return true;
+	}
+
+	//____ _drawRastermap() ____________________________________________________
+
+	void SoftBackend::_drawRastermap(Rastermap* pRastermap, CoordI dest, const RectI& clip, uint8_t* pOrigin, int pitch)
+	{
+		ShapeSink sink;
+		sink.pBackend = this;
+		sink.pOrigin = pOrigin;
+		sink.pitch = pitch;
+		sink.rowEnd = clip.y + clip.h;
+
+		m_shapes.rasterizeRastermap(pRastermap, dest, clip, &sink);
 	}
 
 	//____ _setupShapeSegment() ________________________________________________
