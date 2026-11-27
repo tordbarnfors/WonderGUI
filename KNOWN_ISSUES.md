@@ -596,6 +596,13 @@ Shapes in one color and images of tens of shapes are not held back by either.
 
 `wax/source/rastermap`, `SoftShapes::rasterizeRastermap()`
 
+### `Edgemap::exportSamples()` is not implemented
+
+Both overloads return false without writing anything, with a TODO where the code should be.
+Nothing in WonderGUI calls them. Found when comparing edgemaps to rastermaps.
+
+`wax/source/edgemap/wax_edgemap.cpp`
+
 ### SoftBackend doesn't use the `mipmap` flag of a surface
 
 `Surface` keeps `mipmap` from its Blueprint, but nothing in `wax/extensions/softgfx` reads it:

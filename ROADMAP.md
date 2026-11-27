@@ -125,6 +125,41 @@ Decided for what it is and why. Left to do, roughly in the order it is needed:
 5. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and RastermapPolyline works out its outline in 64 bits.
 
+#### Rastermaps in place of edgemaps (looked into 2026-11-27, nothing decided)
+
+An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
+same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
+EdgemapCompareTests writes the samples of a wave into both and gets the same pixels, within 2
+levels. So rastermaps can hold all that edgemaps do, and what edgemaps can't: shapes that aren't
+a height for each x, more than 16 segments, and rings and boxes in one piece where EdgemapRing
+and EdgemapBox turn and mirror several.
+
+What rastermaps lack to stand in for them:
+
+- **Drawing turned and mirrored,** the twelve of GfxFlip. Charts need it just to be upright.
+- **Tints for colors.** Segments of edgemaps have them, and AreaChart and AreaScrollChart use
+  them for fills and outlines. SoftBackend has tints for the segments of shapes already.
+- **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
+  none of them, tests and the plugin interface do.
+- **Changing part of the content.** An edgemap takes new samples for some of its columns. A
+  rastermap is written anew. For all 480 columns of the wave that is 29 us against 18.
+- GPU backends, stream, C API and plugin, which rastermaps lack for everything.
+
+Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges:
+
+- Along rows, which is turned for the edgemap: 66 us as edgemap, 106 as rastermap. The
+  difference is the adding up by color for more than one color, see KNOWN_ISSUES.md, where
+  edgemaps have a kernel made for it.
+- Upright the edgemap takes 180 us, as it goes down columns. A rastermap can't be drawn that
+  way yet. If it pays what the edgemap does for columns it would take some 290.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 222 us to draw,
+  but 0.7 ms to generate, so not for a chart that moves.
+- Size: 7.7 KB as edgemap, 16 KB as rastermap on its side, 40 KB as the upright figure.
+
+Edgemaps are in AreaChart, AreaScrollChart, EdgemapDisplay, the rings PieMeterSkin and
+CircleSkin draw when given an edgemap factory, the legacy charts, the plugin interface, the
+stream and all backends: about 2700 lines for backends, C API, plugin and shaders alone.
+
 ### Warpmaps
 
 - **Warpmaps as triangle meshes,** replacing the grid of nodes so that the number of triangles
