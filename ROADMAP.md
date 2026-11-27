@@ -686,6 +686,12 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   RastermapFigureTests: a landscape of 93 shapes draws in 0.68 ms and takes 1.6 ms to generate,
   36 icons of 116 shapes draw in 1.0 ms, and 300 triangles over each other in 5.5 ms, after 41
   ms to generate.
+- **Sizes of the same rastermaps:** the box 2 KB, as all its rows are one, the triangle 10 KB,
+  the disc 11 KB and the donut 14 KB, which is 4 bytes for each row and 6 for each edge. Images
+  take what their edges take: the landscape 102 KB for 15700 edges, the chart 232 KB, the icons
+  221 KB and the 300 triangles 2.1 MB for 336000 edges, more than the 1.8 MB its pixels would
+  be at 32 bits. A row is only kept once if all of it is the same as the row before, so the line
+  across the chart leaves the 40 edges of its bars and grid in every row it passes.
 - **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
   a join less than half the thickness from an end with a flat cap would stick out beyond it.
 
