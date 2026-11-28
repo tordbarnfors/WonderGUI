@@ -147,10 +147,11 @@ What rastermaps lack to stand in for them:
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
 
-- Upright, down columns: 183 us as edgemap, 196 as the rastermap turned. With new samples for
-  every draw 201 and 226.
-- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us both.
-- Upright as a RastermapFigure of three polygons, with rows across the wave: 168 us to draw,
+- Upright, down columns: 182 us as edgemap, 191 as the rastermap turned. With new samples for
+  every draw 199 and 221.
+- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us as
+  edgemap, 56 as rastermap.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 151 us to draw,
   less than either, but 0.7 ms to generate, so not for a chart that moves.
 - Size: 7.7 KB as edgemap, 16 KB as rastermap on its side, 40 KB as the upright figure.
 
@@ -709,9 +710,23 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   It takes the place of going through rows for runs in SoftShapes where the tint of the
   device is one color, which is kept for where it isn't and for kernel sets without it. For
   more than one color it is what rastermaps lacked: the wave of EdgemapCompareTests went from
-  106 to 66 us, the landscape from 0.68 to 0.58 ms. In one color it is about level, faster for
-  shapes with long runs (the donut 56 us where it took 64) and slower where rows that are the
-  same were drawn as a block before (gfxdevicetester's wires 0.28 ms where they took 0.24).
+  106 to 56 us, the landscape from 0.68 to 0.52 ms, the icons from 1.0 to 0.76. In one color
+  the donut went from 64 to 47 us and the wires stayed at 0.25 ms.
+- **The kernel as first written was slower than the rows through SoftShapes for figures of
+  many small parts** (the mosaic 7.0 ms where it took 5.4), for three reasons found by
+  profiling both with callgrind, none of them the bands being gone through for every pixel,
+  which both do:
+  - An edge that is all within one pixel, 92% of those evaluated in the mosaic, went the
+    general way with three multiplications. It is what is after its end and half of what it
+    passes, as SoftShapes had it.
+  - The pixels an edge begins and ends in were worked out each time it was looked at. They are
+    in RastermapEdge now, set once for the row, and the bands point at their next edge.
+  - Setting up a row divided for each edge, behind a branch on the edge having a width, which
+    was wrong for three in ten. Now a table of 2^24 / n for widths below four pixels, without
+    a branch.
+  With these the mosaic takes 4.9 ms and most other tests got 10-20% faster as well, those
+  that mostly blend 2-3%. Tried and left out, for no gain: adding up what each color has of a
+  pixel before multiplying.
 - **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
   pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
   straight across. Drawing it from its points took 26 us on `polylines`. gfxdevicetester's

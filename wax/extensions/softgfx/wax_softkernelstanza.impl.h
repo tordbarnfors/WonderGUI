@@ -3496,6 +3496,12 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 		if (x0 >= edge.end)
 			return 4096;
 
+		// All of the edge within the pixel, as most are in figures of many small parts: what is
+		// after its end and half of what it passes.
+
+		if (x0 <= edge.begin && x1 >= edge.end)
+			return (x1 - edge.end) * 16 + (edge.end - edge.begin) * 8;
+
 		const int lower = std::max(x0, edge.begin);
 		const int upper = std::min(x1, edge.end);
 
@@ -3526,7 +3532,7 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 	{
 		for (int b = 0; b < nBands; b++)
 		{
-			pBands[b].next = 0;
+			pBands[b].pNext = pBands[b].pEdges;
 			pBands[b].color = 0;
 		}
 
@@ -3544,17 +3550,27 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 			{
 				SoftBackend::RastermapBand& band = pBands[b];
 
-				while (band.next < band.nEdges && ((band.pEdges[band.next].end + 255) >> 8) <= x)
-					band.color = band.pEdges[band.next++].color;
+				const SoftBackend::RastermapEdge* pEdge = band.pNext;
+				const SoftBackend::RastermapEdge* const pEnd = band.pEdgesEnd;
 
-				if (band.next < band.nEdges)
+				if (pEdge < pEnd && pEdge->pixelEnd <= x)
 				{
-					const int edgeBeg = band.pEdges[band.next].begin >> 8;
+					int color;
 
-					if (edgeBeg <= x)
+					do
+						color = (pEdge++)->color;
+					while (pEdge < pEnd && pEdge->pixelEnd <= x);
+
+					band.pNext = pEdge;
+					band.color = color;
+				}
+
+				if (pEdge < pEnd)
+				{
+					if (pEdge->pixelBegin <= x)
 						bEdge = true;
 					else
-						runEnd = std::min(runEnd, edgeBeg);
+						runEnd = std::min(runEnd, pEdge->pixelBegin);
 				}
 			}
 
@@ -3626,9 +3642,9 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 				int left = band.weight * 64;				// Of the pixel after the latest edge, in this band.
 				int color = band.color;
 
-				for (int i = band.next; i < band.nEdges && (band.pEdges[i].begin >> 8) <= x; i++)
+				for (const SoftBackend::RastermapEdge* pEdge = band.pNext; pEdge < band.pEdgesEnd && pEdge->pixelBegin <= x; pEdge++)
 				{
-					const int next = std::min((after(band.pEdges[i], x0, x1) * band.weight + 32) >> 6, left);
+					const int next = std::min((after(*pEdge, x0, x1) * band.weight + 32) >> 6, left);
 					const int part = left - next;
 
 					if (color != 0 && part > 0)
@@ -3643,7 +3659,7 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 					}
 
 					left = next;
-					color = band.pEdges[i].color;
+					color = pEdge->color;
 				}
 
 				if (color != 0 && left > 0)

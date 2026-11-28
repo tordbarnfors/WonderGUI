@@ -184,6 +184,8 @@ namespace wax
 		{
 			int			begin;				// Where the edge is at one end of its band and at the other,
 			int			end;				// the lower one first.
+			int			pixelBegin;			// Pixels the edge passes through: the first one...
+			int			pixelEnd;			// ...and the one after the last. The same for an edge between two pixels.
 			int			inc;				// 2^24 / (end - begin), 0 if they are the same or more than 16 pixels apart.
 			int			color;				// After the edge, 0 for none.
 		};
@@ -191,10 +193,10 @@ namespace wax
 		struct RastermapBand
 		{
 			int						weight;		// Height, 0 -> 64 for a whole row.
-			int						nEdges;
+			int						color;		// For the kernel: the color before the next edge not passed...
+			const RastermapEdge*	pNext;		// ...and that edge.
 			const RastermapEdge*	pEdges;
-			int						next;		// For the kernel: next edge not passed...
-			int						color;		// ...and the color before it.
+			const RastermapEdge*	pEdgesEnd;
 		};
 
 		static constexpr uint8_t	c_rastermapTransparent = 1;		// Color has no effect, pixels all in it are skipped.

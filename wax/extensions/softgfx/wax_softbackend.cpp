@@ -2696,6 +2696,25 @@ namespace wax
 			m_shapes.rasterizeRing(m_ring, clip, &sink);
 	}
 
+	// 2^24 / n for the edges of rastermaps less than four pixels wide, 0 for none.
+
+	namespace
+	{
+		struct Recip24Table
+		{
+			int v[1024];
+
+			constexpr Recip24Table() : v{}
+			{
+				for (int i = 1; i < 1024; i++)
+					v[i] = (1 << 24) / i;
+			}
+		};
+
+		constexpr Recip24Table c_recip24Table;
+		constexpr const int* s_recip24 = c_recip24Table.v;
+	}
+
 	//____ _beginRastermap() ___________________________________________________
 	/*
 		Prepares the colors of a rastermap to be drawn at dest. Returns false if nothing should
@@ -2891,22 +2910,30 @@ namespace wax
 					RastermapBand& band = pBands[b];
 
 					band.weight = *pWords++;
-					band.nEdges = *pWords++;
 					band.pEdges = pEdges + nEdges;
 
-					for (int i = 0; i < band.nEdges; i++)
+					const int n = *pWords++;
+
+					for (int i = 0; i < n; i++)
 					{
 						const Rastermap::Edge from = Rastermap::readEdge(pWords);
 						RastermapEdge& edge = pEdges[nEdges++];
 
 						edge.begin = std::min(from.xTop, from.xBottom) * 4;
 						edge.end = std::max(from.xTop, from.xBottom) * 4;
+						edge.pixelBegin = edge.begin >> 8;
+						edge.pixelEnd = (edge.end + 255) >> 8;
+
+						// Most edges are less than four pixels wide, many of them upright, so no
+						// branch on that and no division.
 
 						const int width = edge.end - edge.begin;
 
-						edge.inc = (width > 0 && width <= 4096) ? (1 << 24) / width : 0;
+						edge.inc = width < 1024 ? int(s_recip24[width]) : width <= 4096 ? (1 << 24) / width : 0;
 						edge.color = from.color <= nColors ? from.color : 0;
 					}
+
+					band.pEdgesEnd = pEdges + nEdges;
 				}
 
 				m_pRastermapOp(columnBeg, columnEnd, pFirst + ptrdiff_t(row) * rowPitch, columnPitch, nRows, rowPitch, nBands, pBands,

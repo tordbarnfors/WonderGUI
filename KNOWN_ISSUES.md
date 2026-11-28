@@ -585,10 +585,11 @@ on top of each other across 512 x 512 pixels ("Mosaic"):
   between each pair of splits, and here some hundred chains pass every row. A landscape of 93
   shapes that mostly don't share rows takes 1.6 ms. Keeping chains in order along the row and
   only comparing neighbors, as sweeps for crossing lines do, would take that down.
-- **Drawing takes 7.0 ms,** 240 times a fill of the same pixels. Its rows have up to 51 bands,
-  as the triangles cross each other all over, and the rastermap strip kernel looks at every
-  band for every run and every pixel with an edge through it. It took 5.5 ms as runs through
-  SoftShapes, before that kernel.
+- **Drawing takes 4.9 ms,** 170 times a fill of the same pixels. Its rows have up to 51 bands
+  and 17 on average, as the triangles cross each other all over, and the rastermap strip
+  kernel looks at every band for every run and every pixel with an edge through it: some 90
+  times a row. Writing the pixels is about 0.35 ms of it, the rest is going through the bands.
+  Keeping the bands in order of where their next edge is might take that down, untried.
 
 Shapes in one color and images of tens of shapes are not held back by either.
 
