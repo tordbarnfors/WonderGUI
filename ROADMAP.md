@@ -679,8 +679,9 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   the straight edge, 1/16 pixel unless set. Against points taken 24 x 24 to a pixel, polylines
   are within 5 of 255 levels with no tolerance and within 14 with the default one, which makes
   rastermaps of curves about half the size.
-- **SoftBackend and LinearBackend draw straight from the rows,** see
-  `SoftShapes::rasterizeRastermap()`. A first version gave each band to the row rasterizer of
+- **SoftBackend and LinearBackend drew straight from the rows at first,** in
+  `SoftShapes::rasterizeRastermap()`, which is gone since the kernels (see below). What was
+  learned from it: a first version gave each band to the row rasterizer of
   shapes as a sub-row, which drew the right pixels but took 20 of the 33 us of a wire in its
   bookkeeping, for every row. Three things changed that:
   - Rows the rastermap keeps as one are done once and given to the kernels together. A wire
@@ -707,8 +708,9 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   kernels have, now in `_blend_coverage_pixel()` for both. What an edge leaves of a pixel is the
   area under a straight line, in 32 bits for edges up to 16 pixels wide. There is one for each
   blend mode and pixel format in the kernel sets, next to the coverage kernel.
-  It takes the place of going through rows for runs in SoftShapes where the tint of the
-  device is one color, which is kept for where it isn't and for kernel sets without it. For
+  It took the place of going through rows for runs in SoftShapes where the tint of the
+  device is one color, which was kept at first for where it isn't and for kernel sets without
+  it. For
   more than one color it is what rastermaps lacked: the wave of EdgemapCompareTests went from
   106 to 56 us, the landscape from 0.68 to 0.52 ms, the icons from 1.0 to 0.76. In one color
   the donut went from 64 to 47 us and the wires stayed at 0.25 ms.
@@ -727,6 +729,12 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   With these the mosaic takes 4.9 ms and most other tests got 10-20% faster as well, those
   that mostly blend 2-3%. Tried and left out, for no gain: adding up what each color has of a
   pixel before multiplying.
+- **Decided with Tord (2026-11-28): the kernels are the only way SoftBackend and
+  LinearBackend draw rastermaps.** `SoftShapes::rasterizeRastermap()` and what it needed are
+  removed, and SoftShapes is as it is on v4. Two things went with it: a tint on the device
+  that varies is now one color for a rastermap drawn as it is too, as it was when turned (see
+  KNOWN_ISSUES.md), and a kernel set without a rastermap strip kernel for the blend mode and
+  format draws nothing and reports a RenderFailure, as for other missing kernels.
 - **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
   pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
   straight across. Drawing it from its points took 26 us on `polylines`. gfxdevicetester's

@@ -2720,10 +2720,8 @@ namespace wax
 		Prepares the colors of a rastermap to be drawn at dest. Returns false if nothing should
 		be drawn.
 
-		For the rastermap strip kernel each color gets the tint of the device, which is one
-		color, or the color it has at the middle of the rastermap if it is turned or mirrored,
-		which can't be drawn in any other way. Without a kernel, or with a tint that varies, the
-		colors are prepared as segments of a shape.
+		Each color gets the tint of the device, as one color: the rastermap strip kernels take
+		no tint that varies. One that does is taken as it is at the middle of the rastermap.
 	*/
 
 	bool SoftBackend::_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip)
@@ -2735,70 +2733,11 @@ namespace wax
 
 		m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[(int)m_blendMode] : nullptr;
 
-		const int nColors = pRastermap->nbColors();
-
-		if (m_pRastermapOp && (m_softTint.isFlat() || flip != GfxFlip::None))
-		{
-			Color global;
-
-			if (m_softTint.isFlat())
-				global = m_softTint.flatColor();
-			else
-			{
-				const Transform& mtx = s_standardTransforms[int(flip)];
-				const SizeI size = pRastermap->pixelSize();
-
-				m_softTint.generate(dest.x + (mtx.xx != 0 ? size.w : size.h) / 2, dest.y + (mtx.yy != 0 ? size.h : size.w) / 2, 0, 0, 1, &global);
-			}
-
-			// A color that is transparent can be skipped where a transparent source has no effect,
-			// as for the segments of edgemaps. No color is always skipped: what a rastermap has no
-			// color for is left as it is.
-
-			const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
-			const bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
-										   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
-
-			m_rastermapColors.assign((nColors + 1) * 8, 0);
-			m_rastermapFlags.assign(nColors + 1, 0);
-			m_rastermapFlags[0] = c_rastermapTransparent;
-
-			for (int i = 0; i < nColors; i++)
-			{
-				const Color c = pRastermap->colors()[i].toLinear() * global;
-				int16_t* pColor = m_rastermapColors.data() + (i + 1) * 8;
-
-				pColor[0] = c.b;
-				pColor[1] = c.g;
-				pColor[2] = c.r;
-				pColor[3] = c.a;
-
-				pColor[4] = int16_t((c.b * c.a) >> 12);
-				pColor[5] = int16_t((c.g * c.a) >> 12);
-				pColor[6] = int16_t((c.r * c.a) >> 12);
-				pColor[7] = c.a;
-
-				uint8_t flags = 0;
-
-				if (bSkipTransparent && c.a == 0)
-					flags = c_rastermapTransparent;
-				else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096))
-					flags = c_rastermapOpaque;
-
-				m_rastermapFlags[i + 1] = flags;
-			}
-
-			return true;
-		}
-
-		m_pRastermapOp = nullptr;
-
-		if (flip != GfxFlip::None || !pKernels || !pKernels->pCoverageKernels[(int)m_blendMode] || !pKernels->pFillKernels[(int)TintMode::Flat][(int)m_blendMode])
+		if (!m_pRastermapOp)
 		{
 			char errorMsg[1024];
 
-			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel%s for BlendMode::%s onto surface of format %s.",
-				flip != GfxFlip::None ? "" : ", and fill or coverage kernel to do without it,",
+			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel for BlendMode::%s onto surface of format %s.",
 				toString(m_blendMode),
 				toString(m_canvasSoftFormat));
 
@@ -2806,16 +2745,55 @@ namespace wax
 			return false;
 		}
 
-		m_pShapeCoverageOp = pKernels->pCoverageKernels[(int)m_blendMode];
+		const int nColors = pRastermap->nbColors();
 
-		if ((int)m_shapeSegments.size() < nColors)
-			m_shapeSegments.resize(nColors);
+		Color global;
+
+		if (m_softTint.isFlat())
+			global = m_softTint.flatColor();
+		else
+		{
+			const Transform& mtx = s_standardTransforms[int(flip)];
+			const SizeI size = pRastermap->pixelSize();
+
+			m_softTint.generate(dest.x + (mtx.xx != 0 ? size.w : size.h) / 2, dest.y + (mtx.yy != 0 ? size.h : size.w) / 2, 0, 0, 1, &global);
+		}
+
+		// A color that is transparent can be skipped where a transparent source has no effect,
+		// as for the segments of edgemaps. No color is always skipped: what a rastermap has no
+		// color for is left as it is.
+
+		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
+		const bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+									   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
+
+		m_rastermapColors.assign((nColors + 1) * 8, 0);
+		m_rastermapFlags.assign(nColors + 1, 0);
+		m_rastermapFlags[0] = c_rastermapTransparent;
 
 		for (int i = 0; i < nColors; i++)
 		{
-			const uint16_t* pNoTint = nullptr;
-			const Color* pNoTintColors = nullptr;
-			_setupShapeSegment(m_shapeSegments[i], true, pRastermap->colors()[i], false, pNoTint, pNoTintColors);
+			const Color c = pRastermap->colors()[i].toLinear() * global;
+			int16_t* pColor = m_rastermapColors.data() + (i + 1) * 8;
+
+			pColor[0] = c.b;
+			pColor[1] = c.g;
+			pColor[2] = c.r;
+			pColor[3] = c.a;
+
+			pColor[4] = int16_t((c.b * c.a) >> 12);
+			pColor[5] = int16_t((c.g * c.a) >> 12);
+			pColor[6] = int16_t((c.r * c.a) >> 12);
+			pColor[7] = c.a;
+
+			uint8_t flags = 0;
+
+			if (bSkipTransparent && c.a == 0)
+				flags = c_rastermapTransparent;
+			else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096))
+				flags = c_rastermapOpaque;
+
+			m_rastermapFlags[i + 1] = flags;
 		}
 
 		return true;
@@ -2825,7 +2803,7 @@ namespace wax
 	/*
 		Draws what is within clip of a rastermap at dest.
 
-		With a kernel, each row of the rastermap is a strip of pixels on the canvas: along a row
+		Each row of the rastermap is a strip of pixels on the canvas: along a row
 		or a column and from either end, as flip has it. The transform of the flip tells how
 		far a step along x and along y of the canvas is in the rastermap, which is turned
 		around here to steps on the canvas for a column and a row of the rastermap. Rows the
@@ -2834,18 +2812,6 @@ namespace wax
 
 	void SoftBackend::_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
 	{
-		if (!m_pRastermapOp)
-		{
-			ShapeSink sink;
-			sink.pBackend = this;
-			sink.pOrigin = pOrigin;
-			sink.pitch = pitch;
-			sink.rowEnd = clip.y + clip.h;
-
-			m_shapes.rasterizeRastermap(pRastermap, dest, clip, &sink);
-			return;
-		}
-
 		const Transform& mtx = s_standardTransforms[int(flip)];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 

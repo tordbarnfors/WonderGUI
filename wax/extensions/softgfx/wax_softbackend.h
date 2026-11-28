@@ -372,10 +372,9 @@ namespace wax
 		// where pixel (x,y) of the canvas is at pOrigin + y * pitch + x * pixel bytes.
 		//
 		// They are drawn by the rastermap strip kernels, a row of the rastermap at a time,
-		// along rows or columns of the canvas as flip has it. Without such a kernel, or with a
-		// tint on the device that isn't one color, they are drawn as shapes with a segment for
-		// each of their colors, see SoftShapes::rasterizeRastermap(), which can't turn them:
-		// turned and mirrored rastermaps then get the tint as it is at their middle.
+		// along rows or columns of the canvas as flip has it, and nothing is drawn without one.
+		// The kernels take one color for the tint of the device: a tint that varies is taken
+		// as it is at the middle of the rastermap.
 
 		bool	_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip);
 		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
@@ -562,7 +561,7 @@ namespace wax
 
 		SoftShapes					m_shapes;
 
-		RastermapOp_p				m_pRastermapOp = nullptr;		// Kernel for the rastermap being drawn, null if it is drawn as a shape.
+		RastermapOp_p				m_pRastermapOp = nullptr;		// Kernel for the rastermap being drawn.
 		std::vector<int16_t>		m_rastermapColors;				// Eight values for each color, see the rastermap strip kernels, none first.
 		std::vector<uint8_t>		m_rastermapFlags;
 		std::vector<RastermapBand>	m_rastermapBands;

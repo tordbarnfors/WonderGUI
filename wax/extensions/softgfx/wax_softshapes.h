@@ -26,7 +26,6 @@
 #include <wax_geo.h>
 #include <wax_types.h>
 #include <wax_device.h>
-#include <wax_rastermap.h>
 
 #include <cstdint>
 #include <memory>
@@ -252,19 +251,6 @@ namespace wax
 
 		void	rasterizeLinePart(int part, const RectI& clip, RowSink* pSink);
 
-		//____ Rastermap ______________________________________________________
-
-		/**
-		 * Rasterizes a rastermap with its top-left corner at pixel dest into rows within
-		 * clip (pixels). A segment for each of its colors.
-		 *
-		 * Pixels get exactly what the rastermap has of each color. Rows are drawn straight
-		 * from the rastermap, in 32-bit math, and rows it keeps as one are done once and
-		 * given to the sink together.
-		 */
-
-		void	rasterizeRastermap(const Rastermap* pRastermap, CoordI dest, const RectI& clip, RowSink* pSink);
-
 		//.____ Buffers ___________________________________________________________
 
 		/**
@@ -489,30 +475,6 @@ namespace wax
 		std::vector<int32_t>		m_smallVertexY;
 		LinePart					m_lineParts[2];
 		bool						m_bLineAlongX = true;
-
-		// Rastermap
-
-		struct MapEdge						// Edge of a band of the row being done.
-		{
-			int			lo, hi;				// Range of x, spx from the left of the rastermap.
-			int			recip;				// 2^24 / (hi - lo), 0 until needed.
-			int			beg, end;			// Pixel columns partly right of the edge.
-			int			segment;			// Right of the edge, -1 for none.
-		};
-
-		struct MapBand
-		{
-			int			h;					// Height, spx.
-			int			end;				// Edge after its last.
-			int			next;				// Next edge not passed while going along the row...
-			int			segment;			// ...and the segment before it.
-		};
-
-		static inline int	_mapEdgeRight(MapEdge& edge, int column);
-		void				_rastermapRow(const uint16_t* pWords, int nBands, int nColors, int left, int columnBeg, int columnEnd);
-
-		std::vector<MapBand>		m_mapBands;
-		std::vector<MapEdge>		m_mapEdges;
 
 		void	_setupRingAngles(const Ring& ring);
 		int		_elementAt(int64_t x, int64_t y) const;

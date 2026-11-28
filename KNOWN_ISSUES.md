@@ -595,19 +595,18 @@ Shapes in one color and images of tens of shapes are not held back by either.
 
 `RastermapOutline::_addCrossingSplits()`, `_draw_rastermap_strip()` in `wax_softkernelstanza.impl.h`
 
-### Rastermaps: a tint that varies is one color when turned
+### Rastermaps: a tint that varies is one color
 
-SoftBackend and LinearBackend draw a rastermap turned or mirrored with the rastermap strip
-kernels, which take one color for the tint of the device. If that tint is a gradient, the
-rastermap gets the color it has at the middle of the rastermap. Drawn as it is, a rastermap
-gets the gradient, through the row rasterizer of shapes. ReferenceBackend gets it either way.
+SoftBackend and LinearBackend draw rastermaps with the rastermap strip kernels, which take one
+color for the tint of the device. If that tint is a gradient, all of the rastermap gets the
+color the tint has at its middle, turned or not. ReferenceBackend follows the gradient. For
+many small rastermaps over a gradient that is close (gfxdevicetester's "Tinted" is within 10
+levels of 255), for one large rastermap it is plain to see.
 
 RastermapPolyline and RastermapFigure have no way to be drawn flipped themselves: draw their
 `rastermap()` with `Device::flipDrawRastermap()`, at `offset()` as it is turned.
 
-`SoftBackend::_beginRastermap()`
-
-`wax/source/rastermap`, `SoftShapes::rasterizeRastermap()`
+`SoftBackend::_beginRastermap()`, `wax/source/rastermap`
 
 ### `Edgemap::exportSamples()` is not implemented
 
