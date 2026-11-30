@@ -597,7 +597,10 @@ above the one before it pushed down when drawn.
 For edges that don't cross, and for all edges imported in one call, the two are the same. For
 edges that cross and are imported in more than one call, the edge imported last wins in the
 rastermap where the earlier edge wins in the edgemap, and an edge that has given way stays
-where it was moved to until it is imported again. See "Rastermaps: samples" in ROADMAP.md.
+where it was moved to until it is imported again. This is as decided: edges are not allowed
+to cross and this is only what happens to those that do. What generates edges that may
+change places, as EdgemapWave does for the top and bottom of a wave, has to put them in
+order itself. See "Rastermaps: samples" in ROADMAP.md.
 
 `Rastermap::_importSamples()`
 
