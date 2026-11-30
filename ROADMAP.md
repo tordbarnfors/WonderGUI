@@ -144,9 +144,10 @@ In this order:
 
 1. **Done:** positions at the top and at the bottom of bands as separate lists, shared between
    bands and rows, see "Rastermaps: lists" under Decided.
-2. Changing part of the edge data of a simple rastermap, as `Edgemap::importSamples()` does: a
-   range of edges as well as of samples, and the existing tests for edgemaps run against it.
-   For complex ones only if a use for it turns up.
+2. **Done:** changing part of the edge data of a simple rastermap, as
+   `Edgemap::importSamples()` does: a range of edges as well as of samples, and the existing
+   tests for edgemaps that have flat colors and don't tile run against it, see "Rastermaps:
+   samples" under Decided. For complex ones only if a use for it turns up.
 3. All tinting and gradients: a tint for each color, and the tint of the device as it is where
    it varies, which is flattened now (see KNOWN_ISSUES.md).
 4. Not asked for yet, needed before the name can change: a GPU backend, the simple kind first.
@@ -165,9 +166,9 @@ What rastermaps lack to stand in for them:
   them for fills and outlines. SoftBackend has tints for the segments of shapes already.
 - **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
   none of them, tests and the plugin interface do.
-- **Changing part of the content.** An edgemap takes new samples for some of its columns and
-  edges. A simple rastermap takes them for some of its rows, all edges, a complex one is
-  written anew.
+- **`setRenderSegments()`,** which draws only the first segments of an edgemap, and
+  `exportSamples()`, which edgemaps declare and don't have. A sample origo other than the
+  top, which nothing in Wax or WonderGUI uses: a rastermap takes samples from its left side.
 - GPU backends, stream, C API and plugin, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
@@ -912,6 +913,58 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
 - **Not done:** rows of a simple rastermap that are the same are not drawn together, as each
   has a band of its own. `Rastermap::maxWidth()` is still 16383, which the lists no longer
   need.
+
+### Rastermaps: samples (2026-11-30)
+
+Step 2 towards rastermaps in place of edgemaps (see Planned).
+
+- **`Rastermap::importSamples()` takes a range of edges and a range of samples, with pitches
+  for the source, as spx or as float,** as `Edgemap::importSamples()` does and with the same
+  meaning of every parameter, so what imports into an edgemap today imports into a rastermap
+  by leaving out the origo. `exportBounds()` is that of Edgemap, with rows for its columns.
+  `setSamples()`, which took all edges of a range of samples, is gone.
+- **No sample origo.** Samples are spx from the left side of the rastermap, floats fractions
+  of its width. Nothing in Wax or WonderGUI imports from anything but the top of an edgemap.
+- **Samples may be outside the rastermap,** as those of an edgemap may be above and below it:
+  an edge that leaves between two samples keeps its slope to where it leaves. Kept in place
+  they were clamped to the rastermap at first, which bent such an edge in its last pixel, up
+  to 12 levels off in gfxdevicetester's "Edgemap global flat tint". They are kept within
+  `maxSamplePosition()`, a million pixels, which is what the kernels have room for in 24.8.
+- **Edges are kept in order when imported, not when drawn.** The lists of positions are in
+  order from the left for all rastermaps, which those that read them count on. An edgemap
+  keeps what it is given and has every backend push an edge that is above the one before it
+  down to it, for each pixel. A rastermap does it once:
+  - Among edges imported together, an edge left of the one before it is moved to it. That
+    is the rule of edgemaps, and all edges in one call gives the pixels of the edgemap.
+  - Edges not imported give way to those that are: one before them that is further right is
+    moved left to the first of them, one after them that is further left is moved right to
+    the last. So edges that are in order when all are in end up as given whatever order
+    and portions they come in, which unit tests hold to for four orders of five edges.
+    "Edges before win" instead, as edgemaps have it, would get that wrong: an edge imported
+    before the one before it, when both move left, would stop at where that one was.
+  - **Where this differs from edgemaps:** edges that cross, imported in more than one call.
+    The edgemap has the earlier edge win, the rastermap the one imported last, and an edge
+    that has given way doesn't come back when the other moves away, as its sample is gone.
+    EdgemapWave imports the edges of its top line and of its bottom line in two calls, so a
+    wave whose top crosses its bottom would have its lines the other way around there. In
+    one call it would not. To be decided with Tord: leave it, keep the samples as given
+    beside the positions (4 bytes a sample more, and all as edgemaps have it), or have
+    everything that reads a rastermap push edges, as backends do for edgemaps.
+- **Drawn as edgemaps.** A unit test imports the same samples into a SoftEdgemap and a
+  rastermap in the same portions and has SoftBackend draw both within 2 levels of each other
+  and of ReferenceBackend's edgemap: all twelve flips, new samples for some edges and
+  columns, edges that cross, edges that leave, and a first segment with a color.
+  gfxdevicetester has RastermapEdgemapTests, the tests of EdgemapTests with flat colors that
+  don't tile, drawn by rastermaps: the pictures are the same on ReferenceBackend and a level
+  apart at most on SoftBackend. In time: 663 us for 666 (SPX topdown), 381 for 367 (rot90),
+  14.5 for 13.6 (flat tint), and the wave with all samples new 211 for 199.
+- **The flip of a rastermap for a flip of the edgemap it stands in for,** rows for columns:
+  None is Rot90FlipX, FlipX is Rot90, FlipY is Rot270, Rot90 is FlipX, Rot90FlipX is None,
+  Rot90FlipY is Rot180, Rot180 is Rot90FlipY, Rot180FlipX is Rot270, Rot180FlipY is Rot90,
+  Rot270 is FlipY, Rot270FlipX is Rot180 and Rot270FlipY is None. Found by drawing both.
+- **The first segment of an edgemap,** above its first edge, is what a rastermap has left of
+  its first edge, where it has no color. An edgemap with a color there is a rastermap with
+  an edge more, at its left side.
 
 ### Build setup (2026-11)
 

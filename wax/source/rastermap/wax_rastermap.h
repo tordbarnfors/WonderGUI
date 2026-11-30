@@ -81,8 +81,8 @@ namespace wax
 	 *   in the order of the rows, so that the bottom of each row is the top of the next, and
 	 *   that all bands have the same list of colors. That makes its positions samples: one
 	 *   for each edge at the top of each row and at the bottom of the last. They are set
-	 *   with setSamples(), any of them at any time, and the color right of each edge with
-	 *   setEdgeColor(). Its rows and bands never change.
+	 *   with importSamples(), any edges of any samples at any time, and the color right of
+	 *   each edge with setEdgeColor(). Its rows and bands never change.
 	 *
 	 * The colors can be changed at any time, whatever the layout. Draws are rendered when the canvas
 	 * update ends and read the rastermap then.
@@ -172,20 +172,48 @@ namespace wax
 		static constexpr int	maxColorEntries() { return c_maxColorEntries; }
 		static constexpr int	maxKeptBands() { return c_maxKeptBands; }
 
-		// Writing with Layout::Simple. It has pixelSize().h + 1 samples: sample y is where its
-		// edges are at the top of row y, the last one where they are at the bottom of the last
-		// row. setSamples() takes rowEdges() positions for each of samples sampleBegin up to
-		// sampleEnd, from the left. They are kept within the rastermap and in order: an edge
-		// left of the one before it is moved to it. Until set all edges are at the right side,
-		// which is an empty rastermap.
+		// Writing with Layout::Simple. Each of its rowEdges() edges has nbSamples() samples:
+		// sample y is where the edge is at the top of row y, the last one where it is at the
+		// bottom of the last row, in spx from the left. Until imported all edges are at the
+		// right side, which is an empty rastermap.
+		//
+		// importSamples() takes samples sampleBegin up to sampleEnd of edges edgeBegin up to
+		// edgeEnd. pSource points at the first of them, sample sampleBegin of edge edgeBegin.
+		// samplePitch is the step in the source between samples of an edge (1 if 0) and
+		// edgePitch between edges (samplePitch times the number of samples if 0, which is all
+		// of an edge before the next). Float samples are fractions of the width.
+		//
+		// A sample may be outside the rastermap, left of it or right of it, as an edge may
+		// leave it between two samples: what is outside is not drawn. They are kept within
+		// maxSamplePosition() of its left side.
+		//
+		// Edges are kept in order from the left, at every sample. Among those imported
+		// together an edge left of the one before it is moved to it. The
+		// other edges give way to those imported: one before them that is further right is
+		// moved left to the first of them, one after them that is further left is moved right
+		// to the last. So edges that are in order when all are imported end up as given,
+		// in whatever order and portions they come.
+		//
+		// exportBounds() gives, for each of nSections sections of sectionWidth rows, the least
+		// position of edge firstEdge and the greatest of edge lastEdge among the samples of the
+		// section, as two values minMaxPitch apart. The first section begins mapOffset rows
+		// before the rastermap, which may be negative. Sections with no samples get INT_MAX
+		// and INT_MIN.
 		//
 		// Edge i has color i + 1 right of it to begin with, none if there is no such color.
-		// These return false with another layout.
+		// These return false, and exportBounds() does nothing, with another layout.
 
 		int			rowEdges() const { return m_simpleEdges; }							// 0 unless Layout::Simple.
+		int			nbSamples() const { return m_layout == Layout::Simple ? m_size.h + 1 : 0; }
 
-		bool		setSamples(int sampleBegin, int sampleEnd, const spx* pPositions);
-		const spx*	samples(int sample) const { return m_positions.data() + sample * m_simpleEdges; }
+		static constexpr spx	maxSamplePosition() { return c_maxSamplePosition; }
+
+		bool		importSamples(const spx* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch = 0, int samplePitch = 0);
+		bool		importSamples(const float* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch = 0, int samplePitch = 0);
+
+		const spx*	samples(int sample) const { return m_positions.data() + sample * m_simpleEdges; }	// The edges at a sample, from the left.
+
+		void		exportBounds(spx* pMinMaxOutput, int nSections, int sectionWidth, int firstEdge, int lastEdge, int mapOffset = 0, int minMaxPitch = 2) const;
 
 		bool		setEdgeColor(int edge, int color);
 
@@ -244,6 +272,9 @@ namespace wax
 
 		void		_endBand();
 		void		_endRow();
+
+		template<typename T>
+		bool		_importSamples(const T* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
 		bool		_sameBand(const BandData& a, const BandData& b) const;
 
 		static constexpr int	c_maxWidth = 16383;
@@ -252,6 +283,7 @@ namespace wax
 		static constexpr int	c_maxBandEdges = 255;
 		static constexpr int	c_maxColorEntries = 1 << 18;
 		static constexpr int	c_maxKeptBands = 1 << 24;
+		static constexpr spx	c_maxSamplePosition = 1 << 26;		// A million pixels. Kernels have positions in 24.8 and add two up.
 
 		SizeI					m_size;
 		std::vector<Color>		m_colors;

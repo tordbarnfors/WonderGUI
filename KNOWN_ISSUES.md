@@ -587,6 +587,20 @@ ROADMAP.md for what is left.
 - **Rows of a simple rastermap that are the same are drawn one by one,** where a complex one
   has them drawn together.
 
+### Rastermaps: edges that cross are not as in edgemaps when imported in portions
+
+A rastermap with Layout::Simple keeps its edges in order when they are imported: among those
+imported together an edge left of the one before it is moved to it, and the edges not
+imported give way to those that are. An edgemap keeps its samples as given and has an edge
+above the one before it pushed down when drawn.
+
+For edges that don't cross, and for all edges imported in one call, the two are the same. For
+edges that cross and are imported in more than one call, the edge imported last wins in the
+rastermap where the earlier edge wins in the edgemap, and an edge that has given way stays
+where it was moved to until it is imported again. See "Rastermaps: samples" in ROADMAP.md.
+
+`Rastermap::_importSamples()`
+
 ### Rastermaps: figures of many shapes are slow
 
 Timed with gfxdevicetester's RastermapFigureTests on SoftBackend (Core i5-12500T), 300 triangles

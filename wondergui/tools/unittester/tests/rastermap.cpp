@@ -7,6 +7,7 @@
 #include <wax_linearbackend.h>
 #include <wax_referencebackend.h>
 #include <wax_softsurface.h>
+#include <wax_softedgemap.h>
 #include <wax_softkernels_default.h>
 #include <wax_rastermap.h>
 #include <wax_rastermappolyline.h>
@@ -284,6 +285,10 @@ RastermapTest::RastermapTest()
 	ADD_TEST(sharedListsTest);
 	ADD_TEST(limitsTest);
 	ADD_TEST(simpleTest);
+	ADD_TEST(importSamplesTest);
+	ADD_TEST(importOrderTest);
+	ADD_TEST(edgemapBoundsTest);
+	ADD_TEST(edgemapDrawTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -595,7 +600,7 @@ bool RastermapTest::simpleTest(std::ostream& output)
 
 	spx one[c_edges] = { 0, 0, 0, 0 };
 
-	TEST_ASSERT(!pComplex->setSamples(0, 1, one) && !pComplex->setEdgeColor(0, 1));
+	TEST_ASSERT(!pComplex->importSamples(one, 0, 1, 0, 1) && !pComplex->setEdgeColor(0, 1) && pComplex->nbSamples() == 0 && pSimple->nbSamples() == c_rows + 1);
 
 	// Edges are for Layout::Simple, which needs them: 1 to 255.
 
@@ -613,7 +618,7 @@ bool RastermapTest::simpleTest(std::ostream& output)
 
 		TEST_ASSERT(!pNone && !pMany && !pStray && pMost && nErrors == 3);
 	}
-	TEST_ASSERT(!pSimple->setSamples(0, c_rows + 2, one) && !pSimple->setSamples(-1, 1, one) && !pSimple->setEdgeColor(c_edges, 1));
+	TEST_ASSERT(!pSimple->importSamples(one, 0, c_edges, 0, c_rows + 2, 1, c_edges) && !pSimple->importSamples(one, 0, c_edges, -1, 1, 1, c_edges) && !pSimple->importSamples(one, 0, c_edges + 1, 0, 1, 1, c_edges) && !pSimple->setEdgeColor(c_edges, 1));
 
 	pSimple->beginContent();
 	pSimple->beginRow();
@@ -669,7 +674,7 @@ bool RastermapTest::simpleTest(std::ostream& output)
 	};
 
 	fill(0);
-	TEST_ASSERT(pSimple->setSamples(0, c_rows + 1, samples.data()));
+	TEST_ASSERT(pSimple->importSamples(samples.data(), 0, c_edges, 0, c_rows + 1, 1, c_edges));
 	writeComplex();
 
 	// The same edges written row by row end up laid out the same, and take the same room.
@@ -695,7 +700,7 @@ bool RastermapTest::simpleTest(std::ostream& output)
 	// Some of the samples set again.
 
 	fill(11);
-	TEST_ASSERT(pSimple->setSamples(20, 41, samples.data() + 20 * c_edges));
+	TEST_ASSERT(pSimple->importSamples(samples.data() + 20 * c_edges, 0, c_edges, 20, 41, 1, c_edges));
 	TEST_ASSERT(pSimple->samples(19)[0] != samples[19 * c_edges] && pSimple->samples(20)[0] == samples[20 * c_edges] && pSimple->samples(41)[0] != samples[41 * c_edges]);
 
 	writeComplex();
@@ -707,15 +712,502 @@ bool RastermapTest::simpleTest(std::ostream& output)
 	if (!compare(output, "Simple, changed", changed, "simple", render(TestBackend::Soft, background, complexScene), "complex", 0))
 		return false;
 
-	// Edges out of order and outside are moved: to the one before, and into the rastermap.
+	// Edges out of order are moved to the one before.
 
-	const spx unruly[c_edges] = { 64 * 50, 64 * 20, -500, 64 * 500 };
-	TEST_ASSERT(pSimple->setSamples(5, 6, unruly));
-	TEST_ASSERT(pSimple->samples(5)[0] == 64 * 50 && pSimple->samples(5)[1] == 64 * 50 && pSimple->samples(5)[2] == 64 * 50 && pSimple->samples(5)[3] == 64 * 120);
+	const spx unruly[c_edges] = { 64 * 50, 64 * 20, -500, 64 * 110 };
+	TEST_ASSERT(pSimple->importSamples(unruly, 0, c_edges, 5, 6, 1, c_edges));
+	TEST_ASSERT(pSimple->samples(5)[0] == 64 * 50 && pSimple->samples(5)[1] == 64 * 50 && pSimple->samples(5)[2] == 64 * 50 && pSimple->samples(5)[3] == 64 * 110);
 
 	writeComplex();
 
 	return compare(output, "Simple, moved", render(TestBackend::Soft, background, simpleScene), "simple", render(TestBackend::Soft, background, complexScene), "complex", 0);
+}
+
+//____ importSamplesTest() ____________________________________________________
+// As the tests of Edgemap::importSamples(): part of the edges and samples, the source starting
+// with sample sampleBegin of edge edgeBegin, as spx and as float, with and without pitches.
+// Samples outside the range are left as they were, but for edges that have to give way.
+
+namespace
+{
+	const SizeI c_importSize = { 40, 9 };			// 10 samples.
+	const int c_importEdges = 5;
+
+	spx importValue(int edge, int sample) { return 64 * 4 + edge * 320 + sample * 17; }
+
+	Rastermap_p importMap()
+	{
+		return Rastermap::create(WGBP(Rastermap, _.size = c_importSize, _.colors = 3, _.edges = c_importEdges, _.layout = Rastermap::Layout::Simple));
+	}
+}
+
+bool RastermapTest::importSamplesTest(std::ostream& output)
+{
+	const int edgeBegin = 1, edgeEnd = 3, sampleBegin = 2, sampleEnd = 5;
+	const spx width = c_importSize.w * 64;
+
+	std::vector<spx> spxSource;
+	std::vector<float> floatSource;
+
+	for (int edge = edgeBegin; edge < edgeEnd; edge++)
+		for (int sample = sampleBegin; sample < sampleEnd; sample++)
+		{
+			spxSource.push_back(importValue(edge, sample));
+			floatSource.push_back(importValue(edge, sample) / float(width));
+		}
+
+	auto pSpx = importMap(), pFloat = importMap();
+
+	TEST_ASSERT(pSpx->nbSamples() == 10 && pSpx->rowEdges() == c_importEdges);
+	TEST_ASSERT(pSpx->importSamples(spxSource.data(), edgeBegin, edgeEnd, sampleBegin, sampleEnd));
+	TEST_ASSERT(pFloat->importSamples(floatSource.data(), edgeBegin, edgeEnd, sampleBegin, sampleEnd));
+
+	for (int edge = 0; edge < c_importEdges; edge++)
+		for (int sample = 0; sample < pSpx->nbSamples(); sample++)
+		{
+			const bool bSample = sample >= sampleBegin && sample < sampleEnd;
+
+			// Edges start at the right side. Edge 0 was right of those imported and comes
+			// before them, so it is moved to the first of them. Those after stay.
+
+			spx expected = width;
+
+			if (bSample && edge >= edgeBegin && edge < edgeEnd)
+				expected = importValue(edge, sample);
+			else if (bSample && edge < edgeBegin)
+				expected = importValue(edgeBegin, sample);
+
+			TEST_ASSERT(pSpx->samples(sample)[edge] == expected);
+			TEST_ASSERT(std::abs(pFloat->samples(sample)[edge] - expected) <= 1);
+		}
+
+	// Interleaved, all edges of a sample before the next sample: an edge pitch of 1 and a
+	// sample pitch of the number of edges in the source.
+
+	const int nEdges = edgeEnd - edgeBegin;
+
+	std::vector<spx> interleaved;
+	std::vector<float> interleavedFloat;
+
+	for (int sample = sampleBegin; sample < sampleEnd; sample++)
+		for (int edge = edgeBegin; edge < edgeEnd; edge++)
+		{
+			interleaved.push_back(importValue(edge, sample));
+			interleavedFloat.push_back(importValue(edge, sample) / float(width));
+		}
+
+	auto pPitch = importMap(), pPitchFloat = importMap();
+
+	TEST_ASSERT(pPitch->importSamples(interleaved.data(), edgeBegin, edgeEnd, sampleBegin, sampleEnd, 1, nEdges));
+	TEST_ASSERT(pPitchFloat->importSamples(interleavedFloat.data(), edgeBegin, edgeEnd, sampleBegin, sampleEnd, 1, nEdges));
+
+	for (int sample = 0; sample < pSpx->nbSamples(); sample++)
+		for (int edge = 0; edge < c_importEdges; edge++)
+		{
+			TEST_ASSERT(pPitch->samples(sample)[edge] == pSpx->samples(sample)[edge]);
+			TEST_ASSERT(pPitchFloat->samples(sample)[edge] == pFloat->samples(sample)[edge]);
+		}
+
+	// Nothing imported is fine, outside the edges and samples there are is not.
+
+	TEST_ASSERT(pSpx->importSamples(spxSource.data(), 2, 2, 0, 10) && pSpx->importSamples(spxSource.data(), 0, 2, 4, 4));
+	TEST_ASSERT(!pSpx->importSamples(spxSource.data(), 0, 6, 0, 1) && !pSpx->importSamples(spxSource.data(), 3, 2, 0, 1));
+	TEST_ASSERT(!pSpx->importSamples(spxSource.data(), 0, 1, 0, 11) && !pSpx->importSamples((const spx*)nullptr, 0, 1, 0, 1));
+
+	return true;
+}
+
+//____ importOrderTest() ______________________________________________________
+// Edges are kept in order at every sample. Edges that are in order when all of them are in
+// end up as given, whichever order and portions they are imported in, as those not imported
+// give way to those that are. Among edges imported together an edge left of the one before it
+// is moved to it, and all are kept within the rastermap.
+
+bool RastermapTest::importOrderTest(std::ostream& output)
+{
+	const int nSamples = c_importSize.h + 1;
+	const spx width = c_importSize.w * 64;
+
+	// Two sets of edges, each in order, the second mostly left of the first so that every
+	// edge passes where others were.
+
+	auto first = [](int edge, int sample) { return spx(900 + edge * 300 + sample * 23); };
+	auto second = [](int edge, int sample) { return spx(100 + edge * 110 + ((sample * 37) % 90)); };
+
+	auto source = [&](int edge, bool bSecond)
+	{
+		std::vector<spx> v(nSamples);
+		for (int i = 0; i < nSamples; i++)
+			v[i] = bSecond ? second(edge, i) : first(edge, i);
+		return v;
+	};
+
+	auto check = [&](Rastermap* pMap, bool bSecond)
+	{
+		for (int sample = 0; sample < nSamples; sample++)
+			for (int edge = 0; edge < c_importEdges; edge++)
+				if (pMap->samples(sample)[edge] != (bSecond ? second(edge, sample) : first(edge, sample)))
+					return false;
+		return true;
+	};
+
+	const int orders[4][c_importEdges] = { { 0, 1, 2, 3, 4 }, { 4, 3, 2, 1, 0 }, { 2, 0, 4, 1, 3 }, { 3, 4, 0, 2, 1 } };
+
+	for (int order = 0; order < 4; order++)
+	{
+		auto pMap = importMap();
+
+		// From empty, an edge at a time.
+
+		for (int i = 0; i < c_importEdges; i++)
+		{
+			const int edge = orders[order][i];
+			TEST_ASSERT(pMap->importSamples(source(edge, false).data(), edge, edge + 1, 0, nSamples));
+
+			for (int sample = 0; sample < nSamples; sample++)
+				for (int e = 1; e < c_importEdges; e++)
+					TEST_ASSERT(pMap->samples(sample)[e] >= pMap->samples(sample)[e - 1]);
+		}
+
+		TEST_ASSERT(check(pMap, false));
+
+		// To the second set, an edge at a time and in two portions of samples each, the later
+		// samples first.
+
+		for (int i = 0; i < c_importEdges; i++)
+		{
+			const int edge = orders[order][i];
+			const std::vector<spx> v = source(edge, true);
+
+			TEST_ASSERT(pMap->importSamples(v.data() + 6, edge, edge + 1, 6, nSamples));
+			TEST_ASSERT(pMap->importSamples(v.data(), edge, edge + 1, 0, 6));
+		}
+
+		TEST_ASSERT(check(pMap, true));
+
+		// And back, two edges at a time.
+
+		for (int i = 0; i < c_importEdges; i++)
+		{
+			const int edge = std::min(orders[order][i], c_importEdges - 2);
+			std::vector<spx> v = source(edge, false), w = source(edge + 1, false);
+			v.insert(v.end(), w.begin(), w.end());
+
+			TEST_ASSERT(pMap->importSamples(v.data(), edge, edge + 2, 0, nSamples));
+		}
+
+		TEST_ASSERT(check(pMap, false));
+	}
+
+	// Out of order among those imported together: moved to the one before. Samples may be
+	// outside the rastermap, up to maxSamplePosition() from its left side. Then one edge in
+	// the middle, which the others give way to.
+
+	auto pMap = importMap();
+
+	const spx unruly[c_importEdges] = { 800, 500, -70, width + 300, 1200 };
+	TEST_ASSERT(pMap->importSamples(unruly, 0, c_importEdges, 3, 4, 1, c_importEdges));
+
+	const spx* p = pMap->samples(3);
+	TEST_ASSERT(p[0] == 800 && p[1] == 800 && p[2] == 800 && p[3] == width + 300 && p[4] == width + 300);
+
+	const spx outside[c_importEdges] = { -2000000000, -900, -900, 5000, 2000000000 };
+	const float outsideFloat[c_importEdges] = { -1e12f, -0.25f, -0.25f, 1.5f, 1e12f };
+	const spx most = Rastermap::maxSamplePosition();
+
+	TEST_ASSERT(most == 64 * 1048576);
+	TEST_ASSERT(pMap->importSamples(outside, 0, c_importEdges, 3, 4, 1, c_importEdges));
+	TEST_ASSERT(p[0] == -most && p[1] == -900 && p[2] == -900 && p[3] == 5000 && p[4] == most);
+
+	TEST_ASSERT(pMap->importSamples(outsideFloat, 0, c_importEdges, 3, 4, 1, c_importEdges));
+	TEST_ASSERT(p[0] == -most && p[1] == -width / 4 && p[2] == -width / 4 && p[3] == width * 3 / 2 && p[4] == most);
+
+	const spx ordered[c_importEdges] = { 100, 300, 500, 700, 900 };
+	const spx middle = 400, further = 800;
+
+	TEST_ASSERT(pMap->importSamples(ordered, 0, c_importEdges, 3, 4, 1, c_importEdges));
+	TEST_ASSERT(pMap->importSamples(&middle, 1, 2, 3, 4));
+	TEST_ASSERT(p[0] == 100 && p[1] == 400 && p[2] == 500 && p[3] == 700 && p[4] == 900);
+
+	TEST_ASSERT(pMap->importSamples(&further, 1, 2, 3, 4));
+	TEST_ASSERT(p[0] == 100 && p[1] == 800 && p[2] == 800 && p[3] == 800 && p[4] == 900);
+
+	const spx back = 50;
+	TEST_ASSERT(pMap->importSamples(&back, 3, 4, 3, 4));
+	TEST_ASSERT(p[0] == 50 && p[1] == 50 && p[2] == 50 && p[3] == 50 && p[4] == 900);
+
+	// Other samples were not touched.
+
+	TEST_ASSERT(pMap->samples(2)[0] == width && pMap->samples(4)[4] == width);
+
+	return true;
+}
+
+//____ edgemapBoundsTest() ____________________________________________________
+// Rastermap::exportBounds() gives what Edgemap::exportBounds() gives for the same samples,
+// with its rows for the columns of the edgemap.
+
+bool RastermapTest::edgemapBoundsTest(std::ostream& output)
+{
+	const int c_length = 57, c_across = 30, c_edges = 4;
+	const int nSamples = c_length + 1;
+
+	std::vector<spx> samples(c_edges * nSamples);
+
+	for (int e = 0; e < c_edges; e++)
+		for (int i = 0; i < nSamples; i++)
+			samples[e * nSamples + i] = spx(64 * 3 + e * 64 * 6 + std::sin(i * 0.37 + e) * 150 + ((i * 53) % 61));
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color::Red, Color::Green, Color::Blue, Color::Transparent };
+
+	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }), SampleOrigo::Top, samples.data(), c_edges);
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+	TEST_ASSERT(pEdgemap && pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples));
+
+	const int sections[6] = { 1, 3, 4, 7, 12, 20 };
+	const int widths[5] = { 1, 4, 5, 16, 80 };
+	const int offsets[7] = { 0, 3, 16, -1, -9, 60, -100 };
+
+	for (int nSections : sections)
+		for (int width : widths)
+			for (int offset : offsets)
+				for (int first = 0; first < c_edges; first++)
+				{
+					const int last = (first * 3 + 1) % c_edges;
+
+					std::vector<spx> a(nSections * 3, 12345), b(nSections * 3, 12345);
+
+					pEdgemap->exportBounds(a.data(), nSections, width, first, last, offset, 3);
+					pMap->exportBounds(b.data(), nSections, width, first, last, offset, 3);
+
+					TEST_ASSERT(a == b);
+				}
+
+	// Not for other layouts, and not for edges there are not.
+
+	auto pComplex = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }));
+
+	spx untouched[2] = { 7, 7 };
+	pComplex->exportBounds(untouched, 1, 4, 0, 0);
+	pMap->exportBounds(untouched, 1, 4, 0, c_edges);
+	TEST_ASSERT(untouched[0] == 7 && untouched[1] == 7);
+
+	return true;
+}
+
+//____ edgemapDrawTest() ______________________________________________________
+// A rastermap with Layout::Simple given the samples of an edgemap is drawn as that edgemap,
+// when turned so that its rows are the columns of the edgemap: SoftBackend draws the two
+// within 2 levels of each other and of ReferenceBackend, for each of the twelve flips of the
+// edgemap with the flip of the rastermap that goes with it. Also after new samples for some of
+// the edges and columns, imported into both in the same portions, and with a first segment
+// that has a color, which for the rastermap is an edge at its left side.
+
+bool RastermapTest::edgemapDrawTest(std::ostream& output)
+{
+	const int c_length = 70, c_across = 50, c_edges = 4;
+	const int nSamples = c_length + 1;
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color(600, 4096, 900, 4096), Color::Transparent };
+
+	auto makeSamples = [&](int phase, int edge)
+	{
+		std::vector<spx> v(nSamples);
+
+		for (int i = 0; i < nSamples; i++)
+		{
+			const double top = 14 + std::sin((i + phase * 3) / 9.0) * 9 + std::sin(i / 2.3 + phase) * 2;
+			const double bottom = 36 + std::sin((i + phase) / 14.0) * 8;
+			const double at[c_edges] = { top - 2.3, top + 1.1, bottom - 0.6, bottom + 3.7 };
+
+			v[i] = spx(at[edge] * 64);
+		}
+
+		return v;
+	};
+
+	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+	pMap->setColors(0, c_edges, colors + 1);
+
+	for (int e = 0; e < c_edges; e++)
+	{
+		const std::vector<spx> v = makeSamples(0, e);
+		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, v.data(), e, e + 1, 0, nSamples) && pMap->importSamples(v.data(), e, e + 1, 0, nSamples));
+	}
+
+	const Color background = Color(800, 1500, 2600, 4096);
+	const CoordSPX dest = { 64 * 20, 64 * 30 };
+
+	// The flip of the rastermap for each flip of the edgemap.
+
+	const GfxFlip flips[GfxFlip_size] = {
+		GfxFlip::Rot90FlipX,	// None
+		GfxFlip::Rot90,			// FlipX
+		GfxFlip::Rot270,		// FlipY
+		GfxFlip::FlipX,			// Rot90
+		GfxFlip::None,			// Rot90FlipX
+		GfxFlip::Rot180,		// Rot90FlipY
+		GfxFlip::Rot90FlipY,	// Rot180
+		GfxFlip::Rot270,		// Rot180FlipX
+		GfxFlip::Rot90,			// Rot180FlipY
+		GfxFlip::FlipY,			// Rot270
+		GfxFlip::Rot180,		// Rot270FlipX
+		GfxFlip::None			// Rot270FlipY
+	};
+
+	for (int i = 0; i < GfxFlip_size; i++)
+	{
+		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawEdgemap(dest, pEdgemap, GfxFlip(i)); });
+
+		int found = -1;
+
+		for (int k = 0; k < GfxFlip_size && found < 0; k++)
+		{
+			auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip(k)); });
+
+			int worst = 0;
+			for (size_t at = 0; at < byMap.size(); at++)
+				worst = std::max(worst, std::abs(int(byMap[at]) - int(byEdgemap[at])));
+
+			if (worst <= 2)
+				found = k;
+		}
+
+		if (found < 0 || GfxFlip(found) != flips[i])
+		{
+			// One of the other flips that turn it the same way is as good, the table has the first.
+
+			auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, flips[i]); });
+
+			output << "Edgemap flip " << toString(GfxFlip(i)) << ": first rastermap flip that draws it is " << (found < 0 ? "none" : toString(GfxFlip(found))) << std::endl;
+
+			if (!compare(output, toString(GfxFlip(i)), byMap, "rastermap", byEdgemap, "edgemap", 2))
+				return false;
+		}
+
+		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, flips[i]); });
+
+		if (!compare(output, toString(GfxFlip(i)), byMap, "rastermap", render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pDevice->flipDrawEdgemap(dest, pEdgemap, GfxFlip(i)); }), "edgemap by ReferenceBackend", 2))
+			return false;
+	}
+
+	// New samples for some edges and columns, in the portions a chart imports them in.
+
+	auto drawBoth = [&](const char* pWhat)
+	{
+		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap); });
+		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
+
+		return compare(output, pWhat, byMap, "rastermap", byEdgemap, "edgemap", 2);
+	};
+
+	auto before = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
+
+	{
+		std::vector<spx> top = makeSamples(5, 0), topInner = makeSamples(5, 1);
+		top.insert(top.end(), topInner.begin(), topInner.end());
+
+		// Edges 0 and 1, samples 20 to 50, interleaved source with pitches.
+
+		std::vector<spx> part;
+		for (int i = 20; i < 50; i++)
+		{
+			part.push_back(top[i]);
+			part.push_back(top[nSamples + i]);
+		}
+
+		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, part.data(), 0, 2, 20, 50, 1, 2) && pMap->importSamples(part.data(), 0, 2, 20, 50, 1, 2));
+
+		// Edge 3, the last samples.
+
+		const std::vector<spx> bottom = makeSamples(1, 3);
+		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, bottom.data() + 40, 3, 4, 40, nSamples) && pMap->importSamples(bottom.data() + 40, 3, 4, 40, nSamples));
+	}
+
+	TEST_ASSERT(before != render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }));
+
+	if (!drawBoth("New samples"))
+		return false;
+
+	// Edges that cross. In an edgemap an edge above the one before it is pushed down to it,
+	// when drawn. A rastermap does that when the edges are imported, among those that come
+	// together, so all of them in one call gives the edgemap.
+
+	{
+		std::vector<spx> all;
+
+		for (int e = 0; e < c_edges; e++)
+		{
+			std::vector<spx> v = makeSamples(3, e);
+
+			if (e == 2)
+				for (int i = 25; i < 45; i++)
+					v[i] -= spx(64 * 26 * std::sin((i - 25) * 3.14159 / 20));			// Dips above edges 0 and 1.
+
+			all.insert(all.end(), v.begin(), v.end());
+		}
+
+		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, all.data(), 0, c_edges, 0, nSamples) && pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
+
+		if (!drawBoth("Crossing edges"))
+			return false;
+	}
+
+	// Edges that leave the edgemap, above and below, between two samples and for a stretch.
+
+	{
+		std::vector<spx> all;
+
+		for (int e = 0; e < c_edges; e++)
+		{
+			std::vector<spx> v = makeSamples(4, e);
+
+			for (int i = 0; i < nSamples; i++)
+				v[i] = spx((v[i] - 64 * 25) * 2.3 + 64 * 25 + (e - 1.5) * 300);			// Spread out from the middle.
+
+			all.insert(all.end(), v.begin(), v.end());
+		}
+
+		TEST_ASSERT(*std::min_element(all.begin(), all.end()) < -64 * 5 && *std::max_element(all.begin(), all.end()) > 64 * (c_across + 5));
+		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, all.data(), 0, c_edges, 0, nSamples) && pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
+
+		if (!drawBoth("Edges leaving"))
+			return false;
+
+		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
+
+		if (!compare(output, "Edges leaving", byMap, "SoftBackend", render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }), "ReferenceBackend", 2))
+			return false;
+
+		if (!compare(output, "Edges leaving", render(TestBackend::Linear, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }), "LinearBackend", byMap, "SoftBackend", 0))
+			return false;
+	}
+
+	// A first segment with a color: an edge more, at the left side of the rastermap.
+
+	const Color allColors[c_edges + 1] = { Color(2000, 2000, 300, 3000), colors[1], colors[2], colors[3], Color::Transparent };
+
+	auto pEdgemap2 = SoftEdgemap::create(WGBP(Edgemap, _.colors = allColors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
+	auto pMap2 = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges + 1, _.layout = Rastermap::Layout::Simple));
+
+	pMap2->setColors(0, c_edges, allColors);
+
+	const std::vector<spx> zeros(nSamples, 0);
+	TEST_ASSERT(pMap2->importSamples(zeros.data(), 0, 1, 0, nSamples));
+
+	for (int e = 0; e < c_edges; e++)
+	{
+		const std::vector<spx> v = makeSamples(2, e);
+		TEST_ASSERT(pEdgemap2->importSamples(SampleOrigo::Top, v.data(), e, e + 1, 0, nSamples) && pMap2->importSamples(v.data(), e + 1, e + 2, 0, nSamples));
+	}
+
+	auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap2); });
+	auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap2, GfxFlip::Rot90FlipX); });
+
+	return compare(output, "First segment", byMap, "rastermap", byEdgemap, "edgemap", 2);
 }
 
 //____ colorsTest() ___________________________________________________________

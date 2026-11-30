@@ -23,6 +23,8 @@
 #include <wax_base.h>
 
 #include <algorithm>
+#include <climits>
+#include <type_traits>
 
 namespace wax
 {
@@ -116,29 +118,158 @@ namespace wax
 		return true;
 	}
 
-	//____ setSamples() _______________________________________________________
+	//____ importSamples() ____________________________________________________
 
-	bool Rastermap::setSamples(int sampleBegin, int sampleEnd, const spx* pPositions)
+	bool Rastermap::importSamples(const spx* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
 	{
-		if (m_layout != Layout::Simple || sampleBegin < 0 || sampleEnd > m_size.h + 1 || sampleBegin > sampleEnd || !pPositions)
+		return _importSamples(pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	}
+
+	bool Rastermap::importSamples(const float* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
+	{
+		return _importSamples(pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	}
+
+	//____ _importSamples() ___________________________________________________
+	/*
+		The lists of positions are in order from the left, which those that read them count
+		on, so it is seen to here, for each sample that gets new edges: among the new ones an
+		edge is not left of the one before it, and the edges that are not new give way. As
+		the list was in order, giving way ends at the first edge that needs not move.
+	*/
+
+	template<typename T>
+	bool Rastermap::_importSamples(const T* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
+	{
+		const int nEdges = m_simpleEdges;
+
+		if (m_layout != Layout::Simple || !pSource || edgeBegin < 0 || edgeBegin > edgeEnd || edgeEnd > nEdges ||
+			sampleBegin < 0 || sampleBegin > sampleEnd || sampleEnd > m_size.h + 1)
 			return false;
 
-		const spx limit = spx(m_size.w) * 64;
+		if (edgeBegin == edgeEnd)
+			return true;
 
-		spx* pDest = m_positions.data() + size_t(sampleBegin) * m_simpleEdges;
+		if (samplePitch == 0)
+			samplePitch = 1;
+
+		if (edgePitch == 0)
+			edgePitch = samplePitch * (sampleEnd - sampleBegin);
+
+		const spx width = spx(m_size.w) * 64;
 
 		for (int sample = sampleBegin; sample < sampleEnd; sample++)
 		{
-			spx previous = 0;
+			spx* pEdges = m_positions.data() + size_t(sample) * nEdges;
+			const T* pSrc = pSource + (sample - sampleBegin) * samplePitch;
 
-			for (int i = 0; i < m_simpleEdges; i++)
+			spx previous = -c_maxSamplePosition;
+
+			for (int i = edgeBegin; i < edgeEnd; i++)
 			{
-				previous = std::min(std::max(*pPositions++, previous), limit);
-				*pDest++ = previous;
+				spx position;
+
+				if constexpr (std::is_floating_point_v<T>)
+					position = spx(std::min(std::max(*pSrc * width, T(-c_maxSamplePosition)), T(c_maxSamplePosition)));
+				else
+					position = *pSrc;
+
+				previous = std::min(std::max(position, previous), c_maxSamplePosition);
+				pEdges[i] = previous;
+
+				pSrc += edgePitch;
 			}
+
+			const spx first = pEdges[edgeBegin];
+
+			for (int i = edgeBegin - 1; i >= 0 && pEdges[i] > first; i--)
+				pEdges[i] = first;
+
+			for (int i = edgeEnd; i < nEdges && pEdges[i] < previous; i++)
+				pEdges[i] = previous;
 		}
 
 		return true;
+	}
+
+	//____ exportBounds() _____________________________________________________
+	// As Edgemap::exportBounds(), with rows for its columns.
+
+	void Rastermap::exportBounds(spx* pMinMaxOutput, int nSections, int sectionWidth, int firstEdge, int lastEdge, int mapOffset, int minMaxPitch) const
+	{
+		if (m_layout != Layout::Simple || !pMinMaxOutput || firstEdge < 0 || firstEdge >= m_simpleEdges || lastEdge < 0 || lastEdge >= m_simpleEdges || sectionWidth < 1)
+			return;
+
+		const int nEdges = m_simpleEdges;
+
+		int section = 0;
+		int sectionSamples = sectionWidth + 1;
+
+		int startSample = -mapOffset;
+
+		while (startSample < -sectionWidth && section < nSections)
+		{
+			pMinMaxOutput[0] = INT_MAX;
+			pMinMaxOutput[1] = INT_MIN;
+			pMinMaxOutput += minMaxPitch;
+
+			startSample += sectionWidth;
+			section++;
+		}
+
+		if (startSample < 0)
+		{
+			sectionSamples -= (-startSample);
+			startSample = 0;
+		}
+
+		const spx* pFirstEdge = m_positions.data() + firstEdge;
+		const spx* pLastEdge = m_positions.data() + lastEdge;
+
+		while (section < nSections)
+		{
+			// Running out of samples in this section.
+
+			if (startSample + sectionSamples > m_size.h)
+			{
+				sectionSamples = (m_size.h - startSample) + 1;
+
+				if (sectionSamples <= 1)
+				{
+					while (section < nSections)
+					{
+						pMinMaxOutput[0] = INT_MAX;
+						pMinMaxOutput[1] = INT_MIN;
+						pMinMaxOutput += minMaxPitch;
+						section++;
+					}
+
+					return;
+				}
+			}
+
+			size_t sampleOfs = size_t(startSample) * nEdges;
+
+			spx minSample = INT_MAX;
+			spx maxSample = INT_MIN;
+
+			for (int i = 0; i < sectionSamples; i++)
+			{
+				minSample = std::min(minSample, pFirstEdge[sampleOfs]);
+				maxSample = std::max(maxSample, pLastEdge[sampleOfs]);
+
+				sampleOfs += nEdges;
+			}
+
+			pMinMaxOutput[0] = minSample;
+			pMinMaxOutput[1] = maxSample;
+			pMinMaxOutput += minMaxPitch;
+
+			section++;
+			startSample += sectionSamples - 1;
+
+			sectionSamples = sectionWidth + 1;
+		}
 	}
 
 	//____ setEdgeColor() _____________________________________________________

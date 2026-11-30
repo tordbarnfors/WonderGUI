@@ -210,17 +210,11 @@ private:
 		m_pRastermap->endContent();
 	}
 
-	// The samples as those of a simple rastermap, which has them sample by sample.
+	// The samples as those of a simple rastermap, imported as the edgemap gets them.
 
 	void writeSimple()
 	{
-		m_simpleSamples.resize(c_edges * c_samples);
-
-		for (int i = 0; i < c_samples; i++)
-			for (int e = 0; e < c_edges; e++)
-				m_simpleSamples[i * c_edges + e] = m_samples[e * c_samples + i];
-
-		m_pSimple->setSamples(0, c_samples, m_simpleSamples.data());
+		m_pSimple->importSamples(m_samples.data(), 0, c_edges, 0, c_samples);
 	}
 
 	// The wave as three shapes, each what is between two of the edges.
@@ -250,6 +244,5 @@ private:
 	RastermapFigure_p	m_pFigure;
 
 	std::vector<spx>	m_samples;
-	std::vector<spx>	m_simpleSamples;
 	int					m_phase = 0;
 };
