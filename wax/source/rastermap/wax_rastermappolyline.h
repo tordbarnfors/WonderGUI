@@ -24,6 +24,7 @@
 #pragma once
 
 #include <wax_rastermap.h>
+#include <wax_rastermapfactory.h>
 #include <wax_device.h>
 
 #include <vector>
@@ -77,6 +78,7 @@ namespace wax
 		{
 			LineCaps		caps;
 			Color			color = Color::Black;
+			RastermapFactory_p	factory;					// Makes the rastermap. The default rastermap factory of Base if not set.
 			Finalizer_p		finalizer = nullptr;
 			spx				thickness = 64;
 			spx				tolerance = 4;				// 1/16 pixel.
@@ -136,6 +138,7 @@ namespace wax
 		bool					m_bDirty = true;
 
 		Rastermap_p				m_pRastermap;
+		RastermapFactory_p	m_pFactory;
 		CoordSPX				m_offset;
 
 		Outline*				m_pOutline = nullptr;			// Kept between calls for its buffers.

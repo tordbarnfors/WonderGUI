@@ -228,6 +228,16 @@ namespace wax
 		return m_pBackend->edgemapFactory();
 	}
 
+	//____ rastermapFactory() ____________________________________________________
+
+	RastermapFactory_p StreamTrimBackend::rastermapFactory()
+	{
+		if( !m_pBackend)
+			return nullptr;
+
+		return m_pBackend->rastermapFactory();
+	}
+
 	//____ warpmapFactory() ______________________________________________________
 
 	WarpmapFactory_p StreamTrimBackend::warpmapFactory()

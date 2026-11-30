@@ -161,6 +161,12 @@ namespace wg
 	using wax::Rastermap_wp;
 	using wax::Rastermap;
 
+	//____ wax_rastermapfactory.h __________________________________________________
+
+	using wax::RastermapFactory_p;
+	using wax::RastermapFactory_wp;
+	using wax::RastermapFactory;
+
 	//____ wax_rastermapfigure.h ___________________________________________________
 
 	using wax::RastermapFigure_p;

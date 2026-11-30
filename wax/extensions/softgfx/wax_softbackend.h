@@ -110,6 +110,7 @@ namespace wax
 
 		SurfaceFactory_p	surfaceFactory() override;
 		EdgemapFactory_p	edgemapFactory() override;
+		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 
@@ -540,6 +541,7 @@ namespace wax
 
 		SurfaceFactory_p	m_pSurfaceFactory;
 		EdgemapFactory_p	m_pEdgemapFactory;
+		RastermapFactory_p	m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Object * const *	m_pObjectsBeg = nullptr;		// Object table, commands refer to objects by index.
@@ -594,7 +596,9 @@ namespace wax
 		std::vector<uint8_t>		m_rastermapFlags;
 		std::vector<uint8_t>		m_rastermapKinds;				// c_rastermapFixed etc for each color.
 		std::vector<Color>			m_rastermapBase;				// Flat colors, linear.
-		std::vector<SoftTint>		m_rastermapTints;				// Of the colors that have one.
+		const SoftTint*				m_pRastermapTints = nullptr;	// Those of the rastermap being drawn, for the colors that have one.
+		Color						m_rastermapDeviceColor;			// The tint of the device where it is one color, which colors made from a Tint are multiplied by...
+		bool						m_bRastermapDeviceColor = false;	// ...if it is not white.
 		std::vector<int>			m_rastermapSlots;				// Which row of m_rastermapRowBuffer a color with a row has, or which column of m_rastermapColumnBuffer.
 		std::vector<int>			m_rastermapStamps;				// Row of the rastermap each color was last made for.
 		std::vector<int>			m_rastermapSpans;				// First pixel and the one after the last that each color has in the row being set up.

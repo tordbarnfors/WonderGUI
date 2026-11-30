@@ -123,6 +123,7 @@ namespace wax
 
 		SurfaceFactory_p	surfaceFactory() override;
 		EdgemapFactory_p	edgemapFactory() override;
+		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		int		maxEdges() const override;
@@ -249,6 +250,7 @@ namespace wax
 
 		SurfaceFactory_p	m_pSurfaceFactory;
 		EdgemapFactory_p	m_pEdgemapFactory;
+		RastermapFactory_p	m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Object * const *	m_pObjectsBeg = nullptr;		// Object table, commands refer to objects by index.

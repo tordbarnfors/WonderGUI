@@ -27,6 +27,7 @@
 #include <wax_softkernels_default.h>
 #include <wax_softsurfacefactory.h>
 #include <wax_softedgemapfactory.h>
+#include <wax_softrastermapfactory.h>
 #include <wax_softbackend.h>
 
 using namespace wg;
@@ -47,6 +48,7 @@ void initGfxBackend()
 
 	auto pEdgemapFactory = wax::SoftEdgemapFactory::create();
 	Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	Base::setDefaultRastermapFactory(wax::SoftRastermapFactory::create());
 
 	Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 }

@@ -31,25 +31,25 @@ namespace wax
 
 	const TypeInfo Rastermap::TYPEINFO = { "Rastermap", &Object::TYPEINFO };
 
-	//____ create() ____________________________________________________________
+	//____ _validateBlueprint() ________________________________________________
 
-	Rastermap_p	Rastermap::create(const Blueprint& blueprint)
+	bool Rastermap::_validateBlueprint(const Blueprint& blueprint)
 	{
 		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors)
 		{
 			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap needs a size of at least one pixel, at most maxWidth() wide, and 1 to maxColors() colors.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
-			return nullptr;
+			return false;
 		}
 
 		if (blueprint.layout == Layout::Simple ? (blueprint.edges < 1 || blueprint.edges > c_maxBandEdges || blueprint.size.h > c_maxKeptBands) : blueprint.edges != 0)
 		{
 			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap with Layout::Simple needs 1 to maxBandEdges() edges and at most maxKeptBands() rows, other layouts take no edges in the blueprint.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
-			return nullptr;
+			return false;
 		}
 
-		return Rastermap_p(new Rastermap(blueprint));
+		return true;
 	}
 
 	//____ constructor _________________________________________________________
@@ -127,6 +127,7 @@ namespace wax
 			}
 		}
 
+		_colorsUpdated(begin, end);
 		return true;
 	}
 
@@ -150,6 +151,7 @@ namespace wax
 			m_tints[i] = pTint;
 		}
 
+		_colorsUpdated(begin, end);
 		return true;
 	}
 

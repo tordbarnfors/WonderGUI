@@ -94,8 +94,10 @@ namespace wax
 	 *
 	 * A rastermap can be drawn turned and mirrored, see Device::flipDrawRastermap().
 	 *
-	 * This is a first version for the software backends, which keeps its content in main
-	 * memory.
+	 * Rastermaps are made by the rastermap factory of the backend that is to draw them, see
+	 * Backend::rastermapFactory(), which makes them of a class of its own built on this one,
+	 * as SoftRastermap. The content is in main memory whichever class it is. So far only the
+	 * software backends have one.
 	 */
 
 	class Rastermap : public Object
@@ -123,10 +125,6 @@ namespace wax
 			SizeI			size;						// Mandatory, pixels. At most maxWidth() wide.
 			bool			tiling = false;				// Layout::Simple only: its edges go on from its last row into its first, see nbSamples().
 		};
-
-		//.____ Creation __________________________________________________________
-
-		static Rastermap_p	create(const Blueprint& blueprint);
 
 		//.____ Identification __________________________________________
 
@@ -275,6 +273,14 @@ namespace wax
 
 		Rastermap(const Blueprint& bp);
 		virtual ~Rastermap() {}
+
+		// For the classes built on this one: if a blueprint can be made a rastermap of, with
+		// an error reported if not, and what is called when colors begin up to end have been
+		// set, to a color or to a Tint.
+
+		static bool		_validateBlueprint(const Blueprint& blueprint);
+
+		virtual void	_colorsUpdated(int begin, int end) {}
 
 		// A band, 8 bytes: where its top list is in m_positions, with its
 		// bottom list right after, and in one word where its colors are in m_edgeColors (18

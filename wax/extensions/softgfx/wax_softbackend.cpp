@@ -24,6 +24,8 @@
 #include <wax_softbackend.h>
 #include <wax_softsurfacefactory.h>
 #include <wax_softedgemapfactory.h>
+#include <wax_softrastermapfactory.h>
+#include <wax_softrastermap.h>
 #include <wax_softedgemap.h>
 #include <wax_softwarpmapfactory.h>
 #include <wax_softwarpmap.h>
@@ -1236,6 +1238,16 @@ namespace wax
 			m_pEdgemapFactory = SoftEdgemapFactory::create();
 
 		return m_pEdgemapFactory;
+	}
+
+	//____ rastermapFactory() _________________________________________________
+
+	RastermapFactory_p SoftBackend::rastermapFactory()
+	{
+		if (!m_pRastermapFactory)
+			m_pRastermapFactory = SoftRastermapFactory::create();
+
+		return m_pRastermapFactory;
 	}
 
 	//____ warpmapFactory() ___________________________________________________
@@ -2784,6 +2796,20 @@ namespace wax
 
 		const Color deviceFlat = bDeviceFlat ? device.flatColor() : Color::White;
 
+		m_rastermapDeviceColor = deviceFlat;
+		m_bRastermapDeviceColor = (deviceFlat.b != 4096 || deviceFlat.g != 4096 || deviceFlat.r != 4096 || deviceFlat.a != 4096);
+
+		// Rastermaps of this backend are SoftRastermaps, which keep their Tints prepared.
+
+		if (&pRastermap->typeInfo() != &SoftRastermap::TYPEINFO)
+		{
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Failed drawRastermap operation. The rastermap is not a SoftRastermap, as those made by the rastermap factory of the backend are.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
+
+		m_pRastermapTints = static_cast<SoftRastermap*>(pRastermap)->m_softTints.data();
+
 		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
 
 		m_bRastermapSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
@@ -2821,12 +2847,7 @@ namespace wax
 		m_rastermapBase.assign(nColors + 1, Color::Transparent);
 		m_rastermapSlots.assign(nColors + 1, -1);
 
-		if (pRastermap->hasTints() && (int)m_rastermapTints.size() < nColors + 1)
-			m_rastermapTints.resize(nColors + 1);
-
 		// The kind of each color, by its own tint.
-
-		const RectSPX mapRect(0, 0, size.w * 64, size.h * 64);
 
 		bool bAnyRow = false, bAnyRowPerStrip = false, bAnyPerStrip = false;
 
@@ -2843,12 +2864,14 @@ namespace wax
 				continue;
 			}
 
-			SoftTint& tint = m_rastermapTints[i];
-			tint.set(pTint, mapRect, deviceFlat);
+			// The Tint is kept prepared by the rastermap, without the color of the device,
+			// which the colors made from it are multiplied by.
+
+			const SoftTint& tint = m_pRastermapTints[i - 1];
 
 			if (tint.isFlat())
-				m_rastermapBase[i] = tint.flatColor();
-			else if (m_bRastermapSkipTransparent && tint.isTransparent())
+				m_rastermapBase[i] = tint.flatColor() * deviceFlat;
+			else if (m_bRastermapSkipTransparent && (tint.isTransparent() || deviceFlat.a == 0))
 				m_rastermapBase[i] = Color::Transparent;
 			else if (tint.variesAlongX())
 			{
@@ -2903,8 +2926,8 @@ namespace wax
 				_setRastermapColor(i, m_rastermapBase[i]);
 			else if (kind != c_rastermapPerStrip)
 			{
-				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_rastermapTints[i].isOpaque() &&
-					(!m_bRastermapDeviceRow || device.isOpaque())))
+				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_pRastermapTints[i - 1].isOpaque() &&
+					deviceFlat.a == 4096 && (!m_bRastermapDeviceRow || device.isOpaque())))
 					m_rastermapFlags[i] = c_rastermapOpaque;
 			}
 		}
@@ -3047,6 +3070,21 @@ namespace wax
 			return { dest.x + (column - originX) * xx + (row - originY) * xy, dest.y + (column - originX) * yx + (row - originY) * yy };
 		};
 
+		// Colors made from a Tint, by the color of the device.
+
+		auto multiply = [this](Color* pColors, int n)
+		{
+			const int b = m_rastermapDeviceColor.b, g = m_rastermapDeviceColor.g, r = m_rastermapDeviceColor.r, a = m_rastermapDeviceColor.a;
+
+			for (int i = 0; i < n; i++)
+			{
+				pColors[i].b = int16_t((pColors[i].b * b) >> 12);
+				pColors[i].g = int16_t((pColors[i].g * g) >> 12);
+				pColors[i].r = int16_t((pColors[i].r * r) >> 12);
+				pColors[i].a = int16_t((pColors[i].a * a) >> 12);
+			}
+		};
+
 		// Colors that are the same along a strip and not from one to the next, by a Tint of
 		// their own or by that of the device: what they are for each row to be drawn, made
 		// here in one go for each.
@@ -3063,7 +3101,14 @@ namespace wax
 			for (int i = 1; i <= nColors; i++)
 			{
 				if (m_rastermapKinds[i] == c_rastermapPerStrip && m_rastermapSlots[i] >= 0)
-					m_rastermapTints[i].generate(0, rowBeg, 0, 1, nRowsDrawn, m_rastermapColumnBuffer.data() + m_rastermapSlots[i] * nRowsDrawn);
+				{
+					Color* pColumn = m_rastermapColumnBuffer.data() + m_rastermapSlots[i] * nRowsDrawn;
+
+					m_pRastermapTints[i - 1].generate(0, rowBeg, 0, 1, nRowsDrawn, pColumn);
+
+					if (m_bRastermapDeviceColor)
+						multiply(pColumn, nRowsDrawn);
+				}
 			}
 
 			if (m_bRastermapDevicePerStrip)
@@ -3127,7 +3172,14 @@ namespace wax
 				}
 
 				if (end > begin)
-					m_rastermapTints[color].generate(begin, row, 1, 0, end - begin, pRow + (begin - columnBeg));
+				{
+					Color* pSpan = pRow + (begin - columnBeg);
+
+					m_pRastermapTints[color - 1].generate(begin, row, 1, 0, end - begin, pSpan);
+
+					if (m_bRastermapDeviceColor)
+						multiply(pSpan, end - begin);
+				}
 
 				m_rastermapRows[color] = pRow - columnBeg;
 			}

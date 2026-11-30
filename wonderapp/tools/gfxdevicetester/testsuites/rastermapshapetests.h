@@ -35,8 +35,17 @@ public:
 		addTest("Triangle, generated each time", &RastermapShapeTests::triangleEachTime);
 	}
 
+	// Figures make their rastermaps with the factory of the device the suite is for.
+
+	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
+	{
+		m_pFactory = pDevice->rastermapFactory();
+		return true;
+	}
+
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
 	{
+		m_pFactory = nullptr;
 		m_figures.clear();
 		return true;
 	}
@@ -147,7 +156,7 @@ private:
 
 		if (!pFigure)
 		{
-			pFigure = RastermapFigure::create();
+			pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 			maker(pFigure);
 		}
 
@@ -157,11 +166,12 @@ private:
 
 	bool drawNew(GfxDevice * pDevice, const Maker& maker)
 	{
-		auto pFigure = RastermapFigure::create();
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 		maker(pFigure);
 		pFigure->draw(pDevice, { 0, 0 });
 		return true;
 	}
 
+	RastermapFactory_p					m_pFactory;
 	std::map<int, RastermapFigure_p>	m_figures;
 };

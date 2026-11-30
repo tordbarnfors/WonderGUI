@@ -39,6 +39,7 @@
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
 #include <wax_edgemapfactory.h>
+#include <wax_rastermapfactory.h>
 #include <wax_canvaslayers.h>
 
 #include <vector>
@@ -379,6 +380,11 @@ namespace wax
 
 		virtual SurfaceFactory_p	surfaceFactory() = 0;
 		virtual EdgemapFactory_p	edgemapFactory() = 0;
+
+		// The factory of the rastermaps this backend draws, null if it draws none: so far only
+		// the software backends do.
+
+		virtual RastermapFactory_p	rastermapFactory() { return nullptr; }
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
 		virtual int		maxEdges() const = 0;

@@ -8,6 +8,8 @@
 #include <wax_referencebackend.h>
 #include <wax_softsurface.h>
 #include <wax_softedgemap.h>
+#include <wax_softrastermap.h>
+#include <wax_softrastermapfactory.h>
 #include <wax_softkernels_default.h>
 #include <wax_rastermap.h>
 #include <wax_rastermappolyline.h>
@@ -281,6 +283,11 @@ namespace
 
 RastermapTest::RastermapTest()
 {
+	// What makes rastermaps of its own, as RastermapPolyline and RastermapFigure, makes those the
+	// software backends draw, unless given another factory.
+
+	wax::Base::setDefaultRastermapFactory(SoftRastermapFactory::create());
+
 	ADD_TEST(contentTest);
 	ADD_TEST(sharedListsTest);
 	ADD_TEST(limitsTest);
@@ -314,7 +321,7 @@ RastermapTest::~RastermapTest()
 
 bool RastermapTest::contentTest(std::ostream& output)
 {
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 10000, 4 }, _.colors = 3));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 10000, 4 }, _.colors = 3));
 
 	TEST_ASSERT(pMap->pixelSize() == SizeI(10000, 4));
 	TEST_ASSERT(pMap->nbColors() == 3);
@@ -411,7 +418,7 @@ bool RastermapTest::contentTest(std::ostream& output)
 
 bool RastermapTest::sharedListsTest(std::ostream& output)
 {
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 100, 6 }, _.colors = 3));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 100, 6 }, _.colors = 3));
 
 	pMap->beginContent();
 
@@ -505,7 +512,7 @@ bool RastermapTest::limitsTest(std::ostream& output)
 
 	TEST_ASSERT(c_edges == 255 && Rastermap::maxColorEntries() == 262144 && Rastermap::maxKeptBands() == 16777216);
 
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 2000, 1100 }, _.colors = 2));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 2000, 1100 }, _.colors = 2));
 
 	int nErrors = 0;
 
@@ -576,8 +583,8 @@ bool RastermapTest::simpleTest(std::ostream& output)
 {
 	const int c_rows = 60, c_edges = 4;
 
-	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
-	auto pComplex = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2));
+	auto pSimple = SoftRastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+	auto pComplex = SoftRastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2));
 
 	TEST_ASSERT(pSimple->layout() == Rastermap::Layout::Simple && pSimple->rowEdges() == c_edges && pComplex->layout() == Rastermap::Layout::Complex);
 	TEST_ASSERT(pSimple->contentBytes() == (c_rows + 1) * c_edges * 4 + c_edges + c_rows * (8 + 4));
@@ -612,10 +619,10 @@ bool RastermapTest::simpleTest(std::ostream& output)
 		auto pOldHandler = wax::Base::errorHandler();
 		wax::Base::setErrorHandler([&nErrors](wax::Error& error) { nErrors++; });
 
-		auto pNone = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.layout = Rastermap::Layout::Simple));
-		auto pMany = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 256, _.layout = Rastermap::Layout::Simple));
-		auto pStray = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 2));
-		auto pMost = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 255, _.layout = Rastermap::Layout::Simple));
+		auto pNone = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.layout = Rastermap::Layout::Simple));
+		auto pMany = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 256, _.layout = Rastermap::Layout::Simple));
+		auto pStray = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 2));
+		auto pMost = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 255, _.layout = Rastermap::Layout::Simple));
 
 		wax::Base::setErrorHandler(pOldHandler);
 
@@ -740,7 +747,7 @@ namespace
 
 	Rastermap_p importMap()
 	{
-		return Rastermap::create(WGBP(Rastermap, _.size = c_importSize, _.colors = 3, _.edges = c_importEdges, _.layout = Rastermap::Layout::Simple));
+		return SoftRastermap::create(WGBP(Rastermap, _.size = c_importSize, _.colors = 3, _.edges = c_importEdges, _.layout = Rastermap::Layout::Simple));
 	}
 }
 
@@ -964,7 +971,7 @@ bool RastermapTest::edgemapBoundsTest(std::ostream& output)
 	const Color colors[c_edges + 1] = { Color::Transparent, Color::Red, Color::Green, Color::Blue, Color::Transparent };
 
 	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }), SampleOrigo::Top, samples.data(), c_edges);
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 	TEST_ASSERT(pEdgemap && pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples));
 
@@ -989,7 +996,7 @@ bool RastermapTest::edgemapBoundsTest(std::ostream& output)
 
 	// Not for other layouts, and not for edges there are not.
 
-	auto pComplex = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }));
+	auto pComplex = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }));
 
 	spx untouched[2] = { 7, 7 };
 	pComplex->exportBounds(untouched, 1, 4, 0, 0);
@@ -1031,7 +1038,7 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	};
 
 	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 	pMap->setColors(0, c_edges, colors + 1);
 
@@ -1194,7 +1201,7 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	const Color allColors[c_edges + 1] = { Color(2000, 2000, 300, 3000), colors[1], colors[2], colors[3], Color::Transparent };
 
 	auto pEdgemap2 = SoftEdgemap::create(WGBP(Edgemap, _.colors = allColors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
-	auto pMap2 = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges + 1, _.layout = Rastermap::Layout::Simple));
+	auto pMap2 = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges + 1, _.layout = Rastermap::Layout::Simple));
 
 	pMap2->setColors(0, c_edges, allColors);
 
@@ -1223,7 +1230,7 @@ bool RastermapTest::tintsTest(std::ostream& output)
 {
 	// A map with bands, edges that lean and runs in every color, 5 colors.
 
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 70, 44 }, _.colors = 5));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 70, 44 }, _.colors = 5));
 
 	pMap->beginContent();
 
@@ -1418,7 +1425,7 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 		tints(directions[d][0], directions[d][1], forEdgemap, forMap);
 
 		auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tints = forEdgemap), SampleOrigo::Top, samples.data(), c_edges);
-		auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 		pMap->setColors(0, 3, colors + 1);
 		pMap->setTints(0, 3, forMap);
@@ -1528,7 +1535,7 @@ bool RastermapTest::tileTest(std::ostream& output)
 	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color::Transparent };
 
 	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tiling = true), SampleOrigo::Top, samples.data(), c_edges);
-	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+	auto pSimple = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple, _.tiling = true));
 
 	TEST_ASSERT(pSimple->isTiling() && pSimple->nbSamples() == c_length && pEdgemap->samples() == c_length);
 
@@ -1563,7 +1570,7 @@ bool RastermapTest::tileTest(std::ostream& output)
 
 	// Not for other layouts.
 
-	auto pNot = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.tiling = true));
+	auto pNot = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.tiling = true));
 	TEST_ASSERT(pNot && !pNot->isTiling());
 
 	return true;
@@ -1577,7 +1584,7 @@ bool RastermapTest::tileTest(std::ostream& output)
 
 bool RastermapTest::colorsTest(std::ostream& output)
 {
-	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 900, 40 }, _.colors = 3));
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 900, 40 }, _.colors = 3));
 
 	const Color colors[3] = { Color(4096, 1000, 500, 4096), Color(500, 4096, 1000, 2600), Color(800, 900, 4096, 1500) };
 	pMap->setColors(0, 3, colors);

@@ -37,8 +37,17 @@ public:
 		addTest("Mosaic, generated each time", &RastermapFigureTests::mosaicEachTime);
 	}
 
+	// Figures make their rastermaps with the factory of the device the suite is for.
+
+	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
+	{
+		m_pFactory = pDevice->rastermapFactory();
+		return true;
+	}
+
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
 	{
+		m_pFactory = nullptr;
 		m_figures.clear();
 		return true;
 	}
@@ -62,7 +71,7 @@ public:
 
 		if (!pFigure)
 		{
-			pFigure = RastermapFigure::create();
+			pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 			makeChart(pFigure);
 		}
 
@@ -80,7 +89,7 @@ public:
 
 		if (!pFigure)
 		{
-			pFigure = RastermapFigure::create();
+			pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 
 			pFigure->addRect(box(0, 0, 100, 120), rgb(900, 1300, 2800));
 			polygon(pFigure, { 16.3, 12.6,  84.5, 12.6,  84.5, 34.2,  40.7, 34.2,  40.7, 52.4,  70.2, 52.4,  70.2, 72.8,  40.7, 72.8,  40.7, 108.3,  16.3, 108.3 }, rgb(4096, 3600, 600));
@@ -119,7 +128,7 @@ private:
 
 		if (!pFigure)
 		{
-			pFigure = RastermapFigure::create();
+			pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 			maker(pFigure);
 		}
 
@@ -129,7 +138,7 @@ private:
 
 	bool drawNew(GfxDevice * pDevice, const Maker& maker)
 	{
-		auto pFigure = RastermapFigure::create();
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 		maker(pFigure);
 		pFigure->draw(pDevice, { 0, 0 });
 		return true;
@@ -514,5 +523,6 @@ private:
 		}
 	}
 
+	RastermapFactory_p					m_pFactory;
 	std::map<int, RastermapFigure_p>	m_figures;
 };

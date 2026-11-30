@@ -571,8 +571,10 @@ ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **A Rastermap keeps its rows in main memory** and is made by `Rastermap::create()`, not by a
-  factory of the backend as other resources are.
+- **Only the software backends have a rastermap factory.** `Backend::rastermapFactory()` is
+  null for the others, so RastermapPolyline and RastermapFigure have nothing to make their
+  rastermap with there and report an error. WonderApp sets the default rastermap factory of
+  Base where it sets up a software backend.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 - **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144
@@ -623,12 +625,7 @@ Shapes in one color and images of tens of shapes are not held back by either.
 
 `RastermapOutline::_addCrossingSplits()`, `_draw_rastermap_strip()` in `wax_softkernelstanza.impl.h`
 
-### Rastermaps: tints are prepared for every draw
-
-SoftBackend and LinearBackend turn each Tint of a rastermap into a SoftTint, with its table of
-colors, every time the rastermap is drawn: about 4 us for each, 5% of drawing a rastermap of
-512 x 512 pixels with eight of them. Edgemaps have theirs prepared once, when their colors are
-set, in SoftEdgemap. Rastermaps have no object of the backend to keep them in yet.
+### Rastermaps: colors of a tint depend a little on how much is drawn
 
 Colors of a tint are taken from a table, the nearest entry to a position that is stepped along
 from where what is drawn begins. So a pixel can get the entry next to the one it gets when

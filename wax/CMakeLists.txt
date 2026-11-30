@@ -123,6 +123,8 @@ set( SOURCES
 	source/surface/wax_surfacewriter.h
 	source/rastermap/wax_rastermap.cpp
 	source/rastermap/wax_rastermap.h
+	source/rastermap/wax_rastermapfactory.cpp
+	source/rastermap/wax_rastermapfactory.h
 	source/rastermap/wax_rastermapfigure.cpp
 	source/rastermap/wax_rastermapfigure.h
 	source/rastermap/wax_rastermapoutline.cpp

@@ -683,6 +683,21 @@ namespace wax
 		return pFactory;
 	}
 
+	//____ rastermapFactory() _________________________________________________
+
+	RastermapFactory_p BackendLogger::rastermapFactory()
+	{
+		RastermapFactory_p pFactory = nullptr;
+
+		if (m_pBackend)
+			pFactory = m_pBackend->rastermapFactory();
+
+		if( m_pOStream )
+			*m_pOStream << "Called rastermapFactory(). Returned: " << pFactory.rawPtr() << std::endl;
+
+		return pFactory;
+	}
+
 	//____ warpmapFactory() ___________________________________________________
 
 	WarpmapFactory_p BackendLogger::warpmapFactory()

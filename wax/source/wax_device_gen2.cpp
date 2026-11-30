@@ -157,6 +157,13 @@ EdgemapFactory_p DeviceGen2::edgemapFactory()
 	return m_pBackend ? m_pBackend->edgemapFactory() : nullptr;
 }
 
+//____ rastermapFactory() _____________________________________________________
+
+RastermapFactory_p DeviceGen2::rastermapFactory()
+{
+	return m_pBackend ? m_pBackend->rastermapFactory() : nullptr;
+}
+
 //____ warpmapFactory() _______________________________________________________
 
 WarpmapFactory_p DeviceGen2::warpmapFactory()

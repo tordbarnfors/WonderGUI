@@ -23,6 +23,8 @@
 #include <wax_referencebackend.h>
 #include <wax_softsurfacefactory.h>
 #include <wax_softedgemapfactory.h>
+#include <wax_softrastermapfactory.h>
+#include <wax_softrastermap.h>
 #include <wax_softwarpmapfactory.h>
 #include <wax_softwarpmap.h>
 #include <wax_util.h>
@@ -3259,6 +3261,16 @@ namespace wax
 			m_pEdgemapFactory = SoftEdgemapFactory::create();
 
 		return m_pEdgemapFactory;
+	}
+
+	//____ rastermapFactory() _________________________________________________
+
+	RastermapFactory_p ReferenceBackend::rastermapFactory()
+	{
+		if (!m_pRastermapFactory)
+			m_pRastermapFactory = SoftRastermapFactory::create();
+
+		return m_pRastermapFactory;
 	}
 
 	//____ warpmapFactory() ___________________________________________________

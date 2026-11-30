@@ -70,7 +70,9 @@ public:
 
 		const SizeI size = canvas.size() / 64;
 
-		m_pMap = Rastermap::create(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
+		auto pFactory = pDevice->rastermapFactory();
+
+		m_pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
 		m_pMap->setColors(0, 8, m_rainbowColors);
 		m_pMap->importSamples(leftSide.data(), 0, 1, 0, size.w + 1);
 		m_pMap->importSamples(samples.data(), 1, 8, 0, size.w + 1, c_samples);
@@ -87,7 +89,7 @@ public:
 			for (int k = 0; k < 8; k++)
 				tints[k] = Tint::create(m_rainbowColors[k], Color::Black, { 0, 0 }, ends[i]);
 
-			m_pGradientMaps[i] = Rastermap::create(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
+			m_pGradientMaps[i] = pFactory->createRastermap(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
 			m_pGradientMaps[i]->setTints(0, 8, tints);
 			m_pGradientMaps[i]->importSamples(leftSide.data(), 0, 1, 0, size.w + 1);
 			m_pGradientMaps[i]->importSamples(samples.data(), 1, 8, 0, size.w + 1, c_samples);
@@ -117,7 +119,7 @@ public:
 
 		for (int i = 0; i < 2; i++)
 		{
-			auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { tileH, tileW }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+			auto pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { tileH, tileW }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple, _.tiling = true));
 
 			if (i == 0)
 				pMap->setColors(0, 4, m_rainbowColors);
@@ -130,7 +132,7 @@ public:
 			(i == 0 ? m_pTilingMap : m_pTilingGradientMap) = pMap;
 		}
 
-		m_pSmallMap = Rastermap::create(WGBP(Rastermap, _.size = { 50, 100 }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple));
+		m_pSmallMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { 50, 100 }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple));
 		m_pSmallMap->setColors(0, 4, m_rainbowColors);
 		m_pSmallMap->importSamples(leftSide.data(), 0, 1, 0, 101);
 		m_pSmallMap->importSamples(samples.data(), 1, 4, 0, 101, c_samples);

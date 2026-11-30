@@ -78,6 +78,7 @@ namespace wax
 
 		SurfaceFactory_p	pDefaultSurfaceFactory;
 		EdgemapFactory_p	pDefaultEdgemapFactory;
+		RastermapFactory_p	pDefaultRastermapFactory;
 		WarpmapFactory_p	pDefaultWarpmapFactory;
 		DeviceFactory_p	pDefaultDeviceFactory;
 		Device_p			pDefaultDevice;
@@ -128,6 +129,9 @@ namespace wax
 
 		static void					setDefaultEdgemapFactory(EdgemapFactory* pFactory);
 		static inline EdgemapFactory_p	defaultEdgemapFactory() { return s_pContext->pDefaultEdgemapFactory; };
+
+		static void					setDefaultRastermapFactory(RastermapFactory* pFactory);
+		static inline RastermapFactory_p	defaultRastermapFactory() { return s_pContext->pDefaultRastermapFactory; };
 
 		static void					setDefaultWarpmapFactory(WarpmapFactory* pFactory);
 		static inline WarpmapFactory_p	defaultWarpmapFactory() { return s_pContext->pDefaultWarpmapFactory; };

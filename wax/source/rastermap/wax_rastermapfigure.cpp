@@ -42,6 +42,7 @@ namespace wax
 	RastermapFigure::RastermapFigure(const Blueprint& bp)
 	{
 		m_tolerance = std::max(bp.tolerance, spx(0));
+		m_pFactory = bp.factory;
 
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
@@ -300,7 +301,21 @@ namespace wax
 		const int nColors = int(m_colors.size());
 
 		if (!m_pRastermap || m_pRastermap->pixelSize() != size || m_pRastermap->nbColors() != nColors || m_pRastermap->refcount() > 1)
-			m_pRastermap = Rastermap::create(WAXBP(Rastermap, _.size = size, _.colors = nColors));
+		{
+			// Made by the factory given, or the default one, as a backend only draws the
+			// rastermaps of its own factory.
+
+			RastermapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultRastermapFactory();
+
+			m_pRastermap = pFactory ? pFactory->createRastermap(WAXBP(Rastermap, _.size = size, _.colors = nColors)) : nullptr;
+
+			if (!m_pRastermap)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "RastermapFigure has no rastermap factory to make its rastermap with: none in its blueprint and no default one in Base, or the factory failed.",
+					this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				return;
+			}
+		}
 
 		m_pRastermap->setColors(0, nColors, m_colors.data());
 		m_offset = { spx(left * 64), spx(top * 64) };

@@ -1011,10 +1011,9 @@ Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tor
   tint 14.6 / 16.4, global flat tint 13.5 / 14.4. So 2 to 11% slower, 12% on the smallest.
   Flat rastermaps are within 3% of before tints. The pictures are the same on
   ReferenceBackend and within 2 levels on SoftBackend, all 14 tests that don't tile.
-- **Tints are prepared for each draw,** `SoftTint::set()` with its table of colors, about 5%
-  of the time of a draw with eight of them. An edgemap has them prepared once, in
-  SoftEdgemap. That waits for rastermaps to have objects of the backends, with the GPU
-  backends, see KNOWN_ISSUES.md.
+- **Tints were prepared for each draw at first,** `SoftTint::set()` with its table of colors,
+  about 5% of the time of a draw with eight of them, until rastermaps got objects of the
+  backends, see "Rastermaps: factories".
 - **For what draws an edgemap today:** the Tint of a segment is turned over with the
   rastermap, x and y of where its gradient begins and ends changing places.
 
@@ -1042,6 +1041,27 @@ Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tor
   that was decided to differ, see "Rastermaps: samples". A unit test with edges that don't
   cross has a tiling rastermap within 2 levels of the tiling edgemap. SoftBackend is within
   1 level of ReferenceBackend for the rastermaps, 7 for the edgemaps.
+
+### Rastermaps: factories (2026-11-30)
+
+- **Rastermaps are made by a factory of the backend that draws them,** as surfaces and
+  edgemaps are: `RastermapFactory`, `Backend::rastermapFactory()` and
+  `Device::rastermapFactory()`. `Rastermap::create()` is gone. Not asked of Tord: it is how
+  every other resource is made, and what a backend needs to keep data of its own with a
+  rastermap, which the GPU backends will.
+- **SoftRastermap,** made by SoftRastermapFactory, is that of SoftBackend, LinearBackend and
+  ReferenceBackend. It keeps a SoftTint for each color that has a Tint, prepared when colors
+  are set (`Rastermap::_colorsUpdated()`), where they were prepared for each draw. With that
+  the gradient tests of RastermapEdgemapTests are 3% faster to 6% slower than the edgemaps
+  of EdgemapTests (they were 2 to 11% slower). SoftBackend reports an error for a rastermap
+  that is not a SoftRastermap. ReferenceBackend draws any, as it only reads what Rastermap
+  has.
+- **`Backend::rastermapFactory()` is null unless a backend has one,** so the backends that
+  don't draw rastermaps yet are as they were. `Base::defaultRastermapFactory()` is what
+  RastermapPolyline and RastermapFigure make their rastermap with, unless given one in their
+  blueprint, as EdgemapWave has it. WonderApp sets it where it sets up a software backend.
+- **The color of the device is no longer part of a prepared tint,** as that is kept. Colors
+  made from a Tint are multiplied by it when it is not white.
 
 ### Build setup (2026-11)
 

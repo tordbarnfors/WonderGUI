@@ -44,18 +44,20 @@ public:
 
 		m_pEdgemap = pDevice->edgemapFactory()->createEdgemap( WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_width, c_height } ) );
 
-		m_pRastermap = Rastermap::create(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2));
+		m_pFactory = pDevice->rastermapFactory();
+
+		m_pRastermap = m_pFactory->createRastermap(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2));
 		m_pRastermap->setColor(0, c_outline);
 		m_pRastermap->setColor(1, c_fill);
 
-		m_pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+		m_pSimple = m_pFactory->createRastermap(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 		m_pSimple->setColor(0, c_outline);
 		m_pSimple->setColor(1, c_fill);
 
 		for (int e = 0; e < c_edges; e++)
 			m_pSimple->setEdgeColor(e, c_edgeColors[e]);
 
-		m_pFigure = RastermapFigure::create();
+		m_pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 
 		m_phase = 0;
 		makeSamples(0);
@@ -70,6 +72,7 @@ public:
 	{
 		m_pEdgemap = nullptr;
 		m_pRastermap = nullptr;
+		m_pFactory = nullptr;
 		m_pSimple = nullptr;
 		m_pFigure = nullptr;
 		return true;
@@ -149,7 +152,7 @@ public:
 	{
 		makeSamples(++m_phase);
 
-		auto pFigure = RastermapFigure::create();
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = m_pFactory));
 		writeFigure(pFigure);
 		pFigure->draw(pDevice, { 64 * 16, 64 * 16 });
 		return true;
@@ -239,6 +242,7 @@ private:
 	}
 
 	Edgemap_p			m_pEdgemap;
+	RastermapFactory_p	m_pFactory;				// That of the device the suite is for.
 	Rastermap_p			m_pRastermap;
 	Rastermap_p			m_pSimple;
 	RastermapFigure_p	m_pFigure;

@@ -38,6 +38,7 @@
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
 #include <wax_edgemapfactory.h>
+#include <wax_rastermapfactory.h>
 #include <wax_warpmap.h>
 #include <wax_warpmapfactory.h>
 #include <wax_canvaslayers.h>
@@ -249,6 +250,7 @@ namespace wax
 
 		virtual SurfaceFactory_p	surfaceFactory() = 0;
 		virtual EdgemapFactory_p	edgemapFactory() = 0;
+		virtual RastermapFactory_p	rastermapFactory() { return nullptr; }		// Null if the device draws no rastermaps.
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
 		static constexpr int		maxSegments() { return c_maxSegments; }

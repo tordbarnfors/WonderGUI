@@ -54,6 +54,7 @@ namespace wax
 		m_thickness = bp.thickness;
 		m_caps = bp.caps;
 		m_tolerance = std::max(bp.tolerance, spx(0));
+		m_pFactory = bp.factory;
 
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
@@ -196,7 +197,21 @@ namespace wax
 		const SizeI size = { int(right - left), int(bottom - top) };
 
 		if (!m_pRastermap || m_pRastermap->pixelSize() != size || m_pRastermap->refcount() > 1)
-			m_pRastermap = Rastermap::create(WAXBP(Rastermap, _.size = size));
+		{
+			// Made by the factory given, or the default one, as a backend only draws the
+			// rastermaps of its own factory.
+
+			RastermapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultRastermapFactory();
+
+			m_pRastermap = pFactory ? pFactory->createRastermap(WAXBP(Rastermap, _.size = size)) : nullptr;
+
+			if (!m_pRastermap)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "RastermapPolyline has no rastermap factory to make its rastermap with: none in its blueprint and no default one in Base, or the factory failed.",
+					this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				return;
+			}
+		}
 
 		m_pRastermap->setColor(0, m_color);
 		m_offset = { spx(left * 64), spx(top * 64) };

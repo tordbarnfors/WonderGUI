@@ -59,6 +59,10 @@ set(SOURCES
 	wax_softedgemap.h
 	wax_softedgemapfactory.cpp
 	wax_softedgemapfactory.h
+	wax_softrastermap.cpp
+	wax_softrastermap.h
+	wax_softrastermapfactory.cpp
+	wax_softrastermapfactory.h
 	wax_softwarpmap.cpp
 	wax_softwarpmap.h
 	wax_softwarpmapfactory.cpp

@@ -115,6 +115,7 @@ namespace wax
 
 		s_pContext->pDefaultSurfaceFactory = nullptr;
 		s_pContext->pDefaultEdgemapFactory = nullptr;
+		s_pContext->pDefaultRastermapFactory = nullptr;
 		s_pContext->pDefaultWarpmapFactory = nullptr;
 		s_pContext->pDefaultDevice = nullptr;
 		s_pContext->pDefaultBitmapCache = nullptr;
@@ -312,6 +313,13 @@ namespace wax
 	void Base::setDefaultEdgemapFactory(EdgemapFactory* pFactory)
 	{
 		s_pContext->pDefaultEdgemapFactory = pFactory;
+	}
+
+	//____ setDefaultRastermapFactory() __________________________________________
+
+	void Base::setDefaultRastermapFactory(RastermapFactory* pFactory)
+	{
+		s_pContext->pDefaultRastermapFactory = pFactory;
 	}
 
 	//____ setDefaultWarpmapFactory() ____________________________________________

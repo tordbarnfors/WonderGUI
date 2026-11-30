@@ -40,12 +40,14 @@ public:
 
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
 	{
+		m_pFactory = pDevice->rastermapFactory();
 		m_pTint = Tint::create( { {0.f, Color(4096, 1000, 1000, 4096)}, {0.5f, Color(4096, 4096, 1000, 4096)}, {1.f, Color(1000, 1000, 4096, 2500)} }, {0.f, 0.f}, {1.f, 1.f} );
 		return true;
 	}
 
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
 	{
+		m_pFactory = nullptr;
 		m_pTint = nullptr;
 		m_sets.clear();
 		return true;
@@ -408,7 +410,7 @@ private:
 		for (size_t i = 0; i + 1 < coords.size(); i += 2)
 			points.push_back({ spx(std::lround(coords[i] * 64)), spx(std::lround(coords[i + 1] * 64)) });
 
-		auto pPolyline = RastermapPolyline::create({ .caps = caps, .color = color, .thickness = spx(std::lround(thickness * 64)) });
+		auto pPolyline = RastermapPolyline::create({ .caps = caps, .color = color, .factory = m_pFactory, .thickness = spx(std::lround(thickness * 64)) });
 		pPolyline->setPoints(int(points.size()), points.data());
 		set.push_back(pPolyline);
 	}
@@ -456,5 +458,6 @@ private:
 	}
 
 	Tint_p				m_pTint;
+	RastermapFactory_p	m_pFactory;					// That of the device the suite is for.
 	std::map<int, Set>	m_sets;
 };
