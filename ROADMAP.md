@@ -836,9 +836,11 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
   A band is 16 bytes and a row 5, where they were 4 and 6, and an edge is 4 bytes where its
   positions and color are shared (one new position), 5 where the colors are not and 9 where
   nothing is, where it was 6. So figures with two edges in a row grew by a third and figures
-  of many edges shrank by a tenth: less than hoped for those, as 6 bytes was already tight
-  and colors change from band to band where shapes cross. Only the simple kind is clearly
-  smaller.
+  of many edges shrank by a tenth: less than hoped for those, as 6 bytes was already tight.
+  Measured on the mosaic: 1.2 positions are kept for each edge, 1.61 of its 1.83 MB, as
+  nothing is shared where the number of edges changes. Colors are shared far more than
+  positions: 67 KB there, 1780 different lists for 9088 bands, and 2 bytes for a triangle.
+  Only the simple kind is clearly smaller.
 - **What it cost in time,** SoftBackend, same session: drawing is within 3% either way for all
   47 tests. Writing is slower, by about 20 ns a band for collecting and comparing its lists: a
   donut generated and drawn 106 us where it took 93, a triangle 64 for 55, the wave written
