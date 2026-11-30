@@ -27,6 +27,7 @@
 #include <wax_types.h>
 #include <wax_geo.h>
 #include <wax_color.h>
+#include <wax_tint.h>
 
 #include <vector>
 
@@ -83,6 +84,10 @@ namespace wax
 	 *   for each edge at the top of each row and at the bottom of the last. They are set
 	 *   with importSamples(), any edges of any samples at any time, and the color right of
 	 *   each edge with setEdgeColor(). Its rows and bands never change.
+	 *
+	 * A color is a flat color or a Tint, a gradient placed over the rectangle of the rastermap
+	 * as it is before it is turned or mirrored, so it follows the rastermap when it is. The
+	 * tint of the device is applied on top of either, where the rastermap is drawn.
 	 *
 	 * The colors can be changed at any time, whatever the layout. Draws are rendered when the canvas
 	 * update ends and read the rastermap then.
@@ -141,6 +146,15 @@ namespace wax
 
 		bool			setColors(int begin, int end, const Color* pColors);
 		bool			setColor(int index, Color color) { return setColors(index, index + 1, &color); }
+
+		// A color is flat, as set by setColors(), or a Tint, as set by setTints(), whichever
+		// was set last. A null among the tints leaves that color as it is.
+
+		bool			setTints(int begin, int end, const Tint_p* pTints);
+		bool			setTint(int index, Tint* pTint) { Tint_p p = pTint; return setTints(index, index + 1, &p); }
+
+		const Tint_p*	tints() const { return m_tints.data(); }				// For each color, null if it is flat.
+		bool			hasTints() const { return m_nbTints > 0; }
 
 		//.____ Content __________________________________________________
 
@@ -287,6 +301,8 @@ namespace wax
 
 		SizeI					m_size;
 		std::vector<Color>		m_colors;
+		std::vector<Tint_p>		m_tints;					// For each color, null if it is flat.
+		int						m_nbTints = 0;
 
 		Layout					m_layout = Layout::Complex;
 		int						m_simpleEdges = 0;			// Edges of each row with Layout::Simple, otherwise 0.

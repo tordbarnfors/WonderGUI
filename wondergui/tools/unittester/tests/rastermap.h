@@ -18,6 +18,8 @@ private:
 	bool importOrderTest(std::ostream& output);
 	bool edgemapBoundsTest(std::ostream& output);
 	bool edgemapDrawTest(std::ostream& output);
+	bool tintsTest(std::ostream& output);
+	bool edgemapTintsTest(std::ostream& output);
 	bool colorsTest(std::ostream& output);
 	bool coverageTest(std::ostream& output);
 	bool toleranceTest(std::ostream& output);

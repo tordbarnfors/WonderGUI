@@ -58,6 +58,7 @@ namespace wax
 	{
 		m_size = bp.size;
 		m_colors.assign(bp.colors, Color::Black);
+		m_tints.resize(bp.colors);
 		m_layout = bp.layout;
 		m_simpleEdges = bp.layout == Layout::Simple ? bp.edges : 0;
 
@@ -115,6 +116,39 @@ namespace wax
 			return false;
 
 		std::copy(pColors, pColors + (end - begin), m_colors.begin() + begin);
+
+		for (int i = begin; i < end; i++)
+		{
+			if (m_tints[i])
+			{
+				m_tints[i] = nullptr;
+				m_nbTints--;
+			}
+		}
+
+		return true;
+	}
+
+	//____ setTints() _________________________________________________________
+
+	bool Rastermap::setTints(int begin, int end, const Tint_p* pTints)
+	{
+		if (begin < 0 || end > int(m_colors.size()) || begin > end || !pTints)
+			return false;
+
+		for (int i = begin; i < end; i++)
+		{
+			const Tint_p& pTint = pTints[i - begin];
+
+			if (!pTint)
+				continue;
+
+			if (!m_tints[i])
+				m_nbTints++;
+
+			m_tints[i] = pTint;
+		}
+
 		return true;
 	}
 

@@ -2945,6 +2945,27 @@ namespace wax
 		std::vector<LinearColor> sources;
 		std::vector<double> sourceAreas;
 
+		// Tints of the colors, placed over the rastermap.
+
+		m_segmentTints.resize(nColors);
+
+		for (int i = 0; i < nColors; i++)
+		{
+			m_segmentTints[i].nLayers = 0;
+
+			if (Tint* pTint = pRastermap->tints()[i].rawPtr())
+			{
+				uint16_t	words[TintTools::c_maxEncodedTintWords];
+				Color		colors[TintTools::c_maxEncodedTintColors];
+				int			nTintColors;
+
+				TintTools::encodeTint(pTint, RectSPX(0, 0, mapSize.w * 64, mapSize.h * 64), words, colors, nTintColors);
+
+				const Color* pTintColors = colors;
+				TintTools::decodeTint(words, pTintColors, m_segmentTints[i]);
+			}
+		}
+
 		for (int rect = 0; rect < nRects; rect++)
 		{
 			RectI clip = _pixelRect(pRects[rect]);
@@ -3002,7 +3023,12 @@ namespace wax
 						if (coverage[i] <= 0.0)
 							continue;
 
-						sources.push_back(_toLinear(pRastermap->colors()[i]) * _deviceTint(x, y));
+						// A color with a Tint has it as it is at the center of the pixel of the
+						// rastermap, the tint of the device as it is at that of the canvas.
+
+						const LinearColor color = pRastermap->tints()[i] ? _tintColorAt(m_segmentTints[i], column + 0.5, row + 0.5) : _toLinear(pRastermap->colors()[i]);
+
+						sources.push_back(color * _deviceTint(x, y));
 						sourceAreas.push_back(std::min(coverage[i], 1.0));
 					}
 

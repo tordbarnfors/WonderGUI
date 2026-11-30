@@ -148,8 +148,8 @@ In this order:
    `Edgemap::importSamples()` does: a range of edges as well as of samples, and the existing
    tests for edgemaps that have flat colors and don't tile run against it, see "Rastermaps:
    samples" under Decided. For complex ones only if a use for it turns up.
-3. All tinting and gradients: a tint for each color, and the tint of the device as it is where
-   it varies, which is flattened now (see KNOWN_ISSUES.md).
+3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
+   is where it varies, see "Rastermaps: tints" under Decided.
 4. Not asked for yet, needed before the name can change: a GPU backend, the simple kind first.
    Then stream, C API and plugin, tiling, `renderSegments` and being drawn through a Warpmap.
 
@@ -162,8 +162,6 @@ and EdgemapBox turn and mirror several.
 
 What rastermaps lack to stand in for them:
 
-- **Tints for colors.** Segments of edgemaps have them, and AreaChart and AreaScrollChart use
-  them for fills and outlines. SoftBackend has tints for the segments of shapes already.
 - **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
   none of them, tests and the plugin interface do.
 - **`setRenderSegments()`,** which draws only the first segments of an edgemap, and
@@ -760,8 +758,8 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
 - **Decided with Tord (2026-11-28): the kernels are the only way SoftBackend and
   LinearBackend draw rastermaps.** `SoftShapes::rasterizeRastermap()` and what it needed are
   removed, and SoftShapes is as it is on v4. Two things went with it: a tint on the device
-  that varies is now one color for a rastermap drawn as it is too, as it was when turned (see
-  KNOWN_ISSUES.md), and a kernel set without a rastermap strip kernel for the blend mode and
+  that varies is now one color for a rastermap drawn as it is too, as it was when turned
+  (until 2026-11-30, when the kernels got tints, see "Rastermaps: tints"), and a kernel set without a rastermap strip kernel for the blend mode and
   format draws nothing and reports a RenderFailure, as for other missing kernels.
 - **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
   pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
@@ -970,6 +968,54 @@ Step 2 towards rastermaps in place of edgemaps (see Planned).
 - **The first segment of an edgemap,** above its first edge, is what a rastermap has left of
   its first edge, where it has no color. An edgemap with a color there is a rastermap with
   an edge more, at its left side.
+
+### Rastermaps: tints (2026-11-30)
+
+Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tord and agreed.
+
+- **A color of a rastermap is a flat color or a Tint,** `setTints()`, whichever was set last.
+  The Tint is over the rectangle of the rastermap as it is before any flip, as that of a
+  segment is over its edgemap, so it follows the rastermap when turned. The tint of the
+  device is on top, over the canvas, and is no longer made one color.
+- **For a figure of many shapes the rectangle is that of the figure,** not of a shape. A
+  gradient over one shape is for what builds the figure to express, later, in RastermapFigure.
+  Not in the format.
+- **ReferenceBackend has the definition:** the Tint of the color at the center of the pixel of
+  the rastermap, times the tint of the device at the center of the pixel of the canvas.
+- **SoftBackend and LinearBackend sort each color into a kind for the draw,** by how it comes
+  out along the strips, and do no more for it than that needs:
+  - Fixed, the same for all strips: as before. A rastermap with nothing but those, which is
+    most, goes a short way through the setup and is as fast as before tints.
+  - PerStrip, the same along a strip and not from one to the next: what it is for each row
+    drawn is made in one go, and its eight values set for each strip that has it. The same
+    kernel as for Fixed.
+  - Row, different along a strip and the same for all: a row of colors, made once.
+  - RowPerStrip, different both ways: a row of colors made for each strip, and only for the
+    pixels the color has in it, from the first edge it is after to the end of the edge after
+    the last. Making all of the row was 2.2 ms for "gradients XY" where it is 1.05 now.
+  - The tint of the device, where it varies: a row of its own if it varies along the strips
+    or a color has a row, multiplied in once for each pixel after its colors are added up,
+    as all of them get the same. Otherwise part of each color, which are PerStrip then.
+  Only colors that are in the row being drawn are made for it, as there can be 255.
+- **A second kernel, for colors for each pixel,** `_draw_rastermap_strip<true, ...>`, used when
+  a color has a row or the tint of the device has. What is the same for a run (where the
+  color is from, written or blended) is settled before its pixels are gone through: with it
+  asked for each pixel "grad Y rot90" took 696 us where it now takes 548.
+- **What is the same for all rows of a draw goes to the kernels in a struct,**
+  `SoftBackend::RastermapStrips`, and what differs as arguments. The two pointers more for
+  rows of colors cost every call about 3 ns as arguments, 6% of drawing a small polyline.
+- **Timed against the edgemaps of EdgemapTests,** the same tests drawn by rastermaps in
+  RastermapEdgemapTests, SoftBackend, edgemap / rastermap in us: gradients X 761 / 802, Y
+  742 / 775, XY 948 / 1050, X rot90 395 / 433, Y rot90 535 / 548, XY rot90 748 / 786, global
+  tint 14.6 / 16.4, global flat tint 13.5 / 14.4. So 2 to 11% slower, 12% on the smallest.
+  Flat rastermaps are within 3% of before tints. The pictures are the same on
+  ReferenceBackend and within 2 levels on SoftBackend, all 14 tests that don't tile.
+- **Tints are prepared for each draw,** `SoftTint::set()` with its table of colors, about 5%
+  of the time of a draw with eight of them. An edgemap has them prepared once, in
+  SoftEdgemap. That waits for rastermaps to have objects of the backends, with the GPU
+  backends, see KNOWN_ISSUES.md.
+- **For what draws an edgemap today:** the Tint of a segment is turned over with the
+  rastermap, x and y of where its gradient begins and ends changing places.
 
 ### Build setup (2026-11)
 

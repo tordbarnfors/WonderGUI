@@ -223,7 +223,20 @@ namespace wax
 		typedef	void(*TransformBlitOp_p)(const SoftSurface* pSrcSurf, BinalCoord pos, const binalInt matrix[2][2], uint8_t* pDst, int dstPitchX, int dstPitchY, int nLines, int lineLength, const ColTrans& tint, CoordI patchPos);
 		typedef void(*SegmentOp_p)(int clipBeg, int clipEnd, uint8_t* pStripStart, int pixelPitch, int nEdges, SegmentEdge* pEdges, const int16_t* pSegmentColors, const Color * pSegmentTintmap, int segmentTintmapPitch, const bool* pTransparentSegments, const bool* pOpaqueSegments, const ColTrans& tint);
 		typedef void(*CoverageOp_p)(uint8_t* pDst, int pixelPitch, int length, const CoveragePixel* pPixels, const ColTrans& tint);
-		typedef void(*RastermapOp_p)(int colBeg, int colEnd, uint8_t* pStripStart, int pixelPitch, int nStrips, int stripPitch, int nBands, RastermapBand* pBands, const int16_t* pColors, const uint8_t* pColorFlags, const ColTrans& tint);
+		// What is the same for all rows of a rastermap being drawn, for the rastermap strip kernels.
+
+		struct RastermapStrips
+		{
+			int						colBeg, colEnd;			// Pixels of each strip to draw.
+			int						pixelPitch;				// Bytes from a pixel of a strip to the next...
+			int						stripPitch;				// ...and from a strip to the next, where rows that are the same are drawn together.
+			const int16_t*			pColors;				// Eight values for each color, none first.
+			const uint8_t*			pColorFlags;			// c_rastermapTransparent, c_rastermapOpaque.
+			const Color* const*		pColorRows;				// For each color its row of colors for each pixel, or null. Null if no color has.
+			const Color*			pDeviceRow;				// The tint of the device for each pixel, or null.
+		};
+
+		typedef void(*RastermapOp_p)(const RastermapStrips& strips, uint8_t* pStripStart, int nStrips, int nBands, RastermapBand* pBands, const ColTrans& tint);
 
 		alignas(kCacheLineSize) static const int16_t s_channel_5_linear[32];
 		alignas(kCacheLineSize) static const int16_t s_channel_6_linear[64];
@@ -258,7 +271,7 @@ namespace wax
 		bool	setClipLineKernel(BlendMode blendMode, SoftFormat destFormat, ClipLineOp_p pKernel);
 
 		bool	setSegmentStripKernel(SoftBackend::StripSource, BlendMode blendMode, SoftFormat destFormat, SegmentOp_p pKernel);
-		bool	setRastermapStripKernel(BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel);
+		bool	setRastermapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel);		// bPerPixel for the kernel that takes colors for each pixel, see _draw_rastermap_strip().
 
 		bool	setCoverageKernel(BlendMode blendMode, SoftFormat destFormat, CoverageOp_p pKernel);
 
@@ -373,9 +386,23 @@ namespace wax
 		//
 		// They are drawn by the rastermap strip kernels, a row of the rastermap at a time,
 		// along rows or columns of the canvas as flip has it, and nothing is drawn without one.
-		// The kernels take one color for the tint of the device: a tint that varies is taken
-		// as it is at the middle of the rastermap.
+		//
+		// A color of the rastermap is flat or a Tint over the rastermap, and the tint of the
+		// device is over the canvas. Each color is of one kind for a draw, by how it comes out
+		// along the strips: the same for all of them (Fixed), the same along a strip but not
+		// from one to the next (PerStrip), or different along a strip, as a row of colors that
+		// is the same for all strips (Row) or made for each (RowPerStrip). Only colors that
+		// are in the row being drawn are made for it. The tint of the device, where it is not
+		// one color, is a row of its own if it varies along the strips or any color has a
+		// row, and otherwise part of each color, which are PerStrip then.
 
+		static constexpr uint8_t	c_rastermapFixed = 0;
+		static constexpr uint8_t	c_rastermapPerStrip = 1;
+		static constexpr uint8_t	c_rastermapRow = 2;
+		static constexpr uint8_t	c_rastermapRowPerStrip = 3;
+
+		void	_setRastermapColor(int index, Color color);
+		bool	_missingRastermapKernel();
 		bool	_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip);
 		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_drawShapeRuns(uint8_t* pOrigin, int pitch, int yBeg, int yEnd, int nRuns, const SoftShapes::Run* pRuns, const CoveragePixel* pPixels, int prefetchRow);
@@ -564,6 +591,25 @@ namespace wax
 		RastermapOp_p				m_pRastermapOp = nullptr;		// Kernel for the rastermap being drawn.
 		std::vector<int16_t>		m_rastermapColors;				// Eight values for each color, see the rastermap strip kernels, none first.
 		std::vector<uint8_t>		m_rastermapFlags;
+		std::vector<uint8_t>		m_rastermapKinds;				// c_rastermapFixed etc for each color.
+		std::vector<Color>			m_rastermapBase;				// Flat colors, linear.
+		std::vector<SoftTint>		m_rastermapTints;				// Of the colors that have one.
+		std::vector<int>			m_rastermapSlots;				// Which row of m_rastermapRowBuffer a color with a row has, or which column of m_rastermapColumnBuffer.
+		std::vector<int>			m_rastermapStamps;				// Row of the rastermap each color was last made for.
+		std::vector<int>			m_rastermapSpans;				// First pixel and the one after the last that each color has in the row being set up.
+		std::vector<int>			m_rastermapTouched;				// Colors to make for the row being set up.
+		std::vector<const Color*>	m_rastermapRows;				// For the kernel: the row of each color, null if it has none.
+		std::vector<Color>			m_rastermapRowBuffer;			// The rows, and last that of the tint of the device.
+		std::vector<Color>			m_rastermapColumnBuffer;		// For colors that are the same along a strip: what each is for each row drawn, and last the tint of the device.
+		int							m_nRastermapColumnSlots = 0;
+		int							m_nRastermapRowSlots = 0;
+		bool						m_bRastermapSkipTransparent = false;
+		bool						m_bRastermapPerPixel = false;			// Drawn by the kernel for colors for each pixel.
+		bool						m_bRastermapDynamic = false;			// Some color is not Fixed.
+		bool						m_bRastermapPerStrip = false;			// Something is made for each strip, so rows are drawn one at a time.
+		bool						m_bRastermapDeviceRow = false;			// The tint of the device as a row...
+		bool						m_bRastermapDeviceRowPerStrip = false;	// ...made for each strip.
+		bool						m_bRastermapDevicePerStrip = false;		// The tint of the device as part of each color, for each strip.
 		std::vector<RastermapBand>	m_rastermapBands;
 		std::vector<RastermapEdge>	m_rastermapEdges;
 		SoftShapes::RoundedBox		m_roundedBox;
@@ -665,7 +711,7 @@ namespace wax
 			FillOp_p				pFillKernels[TintMode_size][BlendMode_size];
 			SegmentOp_p				pSegmentKernels[3][BlendMode_size];
 			CoverageOp_p			pCoverageKernels[BlendMode_size];
-			RastermapOp_p			pRastermapKernels[BlendMode_size];
+			RastermapOp_p			pRastermapKernels[2][BlendMode_size];		// Colors that are the same along a strip, and for each pixel.
 
 			StraightBlitOp_p		pStraightBlitFromHiColorKernels[TintMode_size][BlendMode_size];
 			StraightBlitOp_p		pStraightBlitFromBGRA8Kernels[TintMode_size][BlendMode_size];

@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <wax_base.h>
 #include <cstring>
+#include <climits>
 
 // Prefetches memory about to be written, nothing where not supported. Keep it in code doing
 // more than prefetching, compilers may drop calls to functions that don't.
@@ -1414,12 +1415,12 @@ namespace wax
 
 	//____ setRastermapStripKernel() __________________________________________
 
-	bool SoftBackend::setRastermapStripKernel(BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel)
+	bool SoftBackend::setRastermapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel)
 	{
 		if (!_setupDestFormatKernels(destFormat))
 			return false;
 
-		m_pKernels[(int)destFormat]->pRastermapKernels[(int)blendMode] = pKernel;
+		m_pKernels[(int)destFormat]->pRastermapKernels[bPerPixel ? 1 : 0][(int)blendMode] = pKernel;
 		return true;
 	}
 
@@ -2715,13 +2716,47 @@ namespace wax
 		constexpr const int* s_recip24 = c_recip24Table.v;
 	}
 
+	//____ _setRastermapColor() ________________________________________________
+	// The values the kernels have for a color that is the same along a strip, and whether it
+	// can be skipped or written. color is linear, with all tints in it.
+
+	void SoftBackend::_setRastermapColor(int index, Color c)
+	{
+		int16_t* pColor = m_rastermapColors.data() + index * 8;
+
+		pColor[0] = c.b;
+		pColor[1] = c.g;
+		pColor[2] = c.r;
+		pColor[3] = c.a;
+
+		pColor[4] = int16_t((c.b * c.a) >> 12);
+		pColor[5] = int16_t((c.g * c.a) >> 12);
+		pColor[6] = int16_t((c.r * c.a) >> 12);
+		pColor[7] = c.a;
+
+		// A color that is transparent can be skipped where a transparent source has no effect,
+		// as for the segments of edgemaps. One that covers what was there can be written, unless
+		// it gets a tint for each pixel that might not.
+
+		uint8_t flags = 0;
+
+		if (m_bRastermapSkipTransparent && c.a == 0)
+			flags = c_rastermapTransparent;
+		else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096 &&
+				 (!m_bRastermapDeviceRow || m_softTint.isOpaque())))
+			flags = c_rastermapOpaque;
+
+		m_rastermapFlags[index] = flags;
+	}
+
 	//____ _beginRastermap() ___________________________________________________
 	/*
-		Prepares the colors of a rastermap to be drawn at dest. Returns false if nothing should
-		be drawn.
+		Prepares the colors of a rastermap to be drawn at dest: which kind each is of, see
+		the header, and what it is if it is the same for all strips. Returns false if nothing
+		should be drawn.
 
-		Each color gets the tint of the device, as one color: the rastermap strip kernels take
-		no tint that varies. One that does is taken as it is at the middle of the rastermap.
+		A Tint of a color is over the rastermap, where a strip goes along x. The tint of the
+		device is over the canvas, where a strip goes the way the flip has it.
 	*/
 
 	bool SoftBackend::_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip)
@@ -2729,74 +2764,161 @@ namespace wax
 		if (m_blendMode == BlendMode::Ignore)
 			return false;
 
-		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
-
-		m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[(int)m_blendMode] : nullptr;
-
-		if (!m_pRastermapOp)
-		{
-			char errorMsg[1024];
-
-			snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel for BlendMode::%s onto surface of format %s.",
-				toString(m_blendMode),
-				toString(m_canvasSoftFormat));
-
-			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
-			return false;
-		}
-
 		const int nColors = pRastermap->nbColors();
+		const SizeI size = pRastermap->pixelSize();
 
-		Color global;
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 
-		if (m_softTint.isFlat())
-			global = m_softTint.flatColor();
-		else
-		{
-			const Transform& mtx = s_standardTransforms[int(flip)];
-			const SizeI size = pRastermap->pixelSize();
+		const SoftTint& device = m_softTint;
 
-			m_softTint.generate(dest.x + (mtx.xx != 0 ? size.w : size.h) / 2, dest.y + (mtx.yy != 0 ? size.h : size.w) / 2, 0, 0, 1, &global);
-		}
+		const bool bDeviceFlat = device.isFlat();
+		const bool bDeviceAlong = !bDeviceFlat && ((xx != 0 && device.variesAlongX()) || (yx != 0 && device.variesAlongY()));
+		const bool bDeviceAcross = !bDeviceFlat && ((xy != 0 && device.variesAlongX()) || (yy != 0 && device.variesAlongY()));
 
-		// A color that is transparent can be skipped where a transparent source has no effect,
-		// as for the segments of edgemaps. No color is always skipped: what a rastermap has no
-		// color for is left as it is.
+		const Color deviceFlat = bDeviceFlat ? device.flatColor() : Color::White;
 
 		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
-		const bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+
+		m_bRastermapSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
 									   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
 
 		m_rastermapColors.assign((nColors + 1) * 8, 0);
 		m_rastermapFlags.assign(nColors + 1, 0);
 		m_rastermapFlags[0] = c_rastermapTransparent;
 
-		for (int i = 0; i < nColors; i++)
+		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
+
+		// Nothing that varies, as for most rastermaps: all colors are the same for all strips.
+
+		if (!pRastermap->hasTints() && bDeviceFlat)
 		{
-			const Color c = pRastermap->colors()[i].toLinear() * global;
-			int16_t* pColor = m_rastermapColors.data() + (i + 1) * 8;
+			m_bRastermapPerPixel = false;
+			m_bRastermapDynamic = false;
+			m_bRastermapPerStrip = false;
+			m_bRastermapDeviceRow = false;
+			m_bRastermapDeviceRowPerStrip = false;
+			m_bRastermapDevicePerStrip = false;
 
-			pColor[0] = c.b;
-			pColor[1] = c.g;
-			pColor[2] = c.r;
-			pColor[3] = c.a;
+			m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[0][(int)m_blendMode] : nullptr;
 
-			pColor[4] = int16_t((c.b * c.a) >> 12);
-			pColor[5] = int16_t((c.g * c.a) >> 12);
-			pColor[6] = int16_t((c.r * c.a) >> 12);
-			pColor[7] = c.a;
+			if (!m_pRastermapOp)
+				return _missingRastermapKernel();
 
-			uint8_t flags = 0;
+			for (int i = 1; i <= nColors; i++)
+				_setRastermapColor(i, pRastermap->colors()[i - 1].toLinear() * deviceFlat);
 
-			if (bSkipTransparent && c.a == 0)
-				flags = c_rastermapTransparent;
-			else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096))
-				flags = c_rastermapOpaque;
+			return true;
+		}
 
-			m_rastermapFlags[i + 1] = flags;
+		m_rastermapKinds.assign(nColors + 1, c_rastermapFixed);
+		m_rastermapBase.assign(nColors + 1, Color::Transparent);
+		m_rastermapSlots.assign(nColors + 1, -1);
+
+		if (pRastermap->hasTints() && (int)m_rastermapTints.size() < nColors + 1)
+			m_rastermapTints.resize(nColors + 1);
+
+		// The kind of each color, by its own tint.
+
+		const RectSPX mapRect(0, 0, size.w * 64, size.h * 64);
+
+		bool bAnyRow = false, bAnyRowPerStrip = false, bAnyPerStrip = false;
+
+		m_nRastermapRowSlots = 0;
+		m_nRastermapColumnSlots = 0;
+
+		for (int i = 1; i <= nColors; i++)
+		{
+			Tint* pTint = pRastermap->tints()[i - 1];
+
+			if (!pTint)
+			{
+				m_rastermapBase[i] = pRastermap->colors()[i - 1].toLinear() * deviceFlat;
+				continue;
+			}
+
+			SoftTint& tint = m_rastermapTints[i];
+			tint.set(pTint, mapRect, deviceFlat);
+
+			if (tint.isFlat())
+				m_rastermapBase[i] = tint.flatColor();
+			else if (m_bRastermapSkipTransparent && tint.isTransparent())
+				m_rastermapBase[i] = Color::Transparent;
+			else if (tint.variesAlongX())
+			{
+				m_rastermapKinds[i] = tint.variesAlongY() ? c_rastermapRowPerStrip : c_rastermapRow;
+				m_rastermapSlots[i] = m_nRastermapRowSlots++;
+
+				bAnyRow = true;
+				bAnyRowPerStrip = bAnyRowPerStrip || tint.variesAlongY();
+			}
+			else
+			{
+				m_rastermapKinds[i] = c_rastermapPerStrip;
+				m_rastermapSlots[i] = m_nRastermapColumnSlots++;
+				bAnyPerStrip = true;
+			}
+		}
+
+		// The tint of the device: a row of its own if colors are for each pixel anyway or it
+		// varies along the strips, otherwise part of each color, for each strip.
+
+		m_bRastermapPerPixel = bAnyRow || bDeviceAlong;
+		m_bRastermapDeviceRow = !bDeviceFlat && m_bRastermapPerPixel;
+		m_bRastermapDeviceRowPerStrip = m_bRastermapDeviceRow && bDeviceAcross;
+		m_bRastermapDevicePerStrip = !bDeviceFlat && !m_bRastermapPerPixel;
+
+		if (m_bRastermapDevicePerStrip)
+		{
+			for (int i = 1; i <= nColors; i++)
+				m_rastermapKinds[i] = c_rastermapPerStrip;			// Those that were Fixed have no slot, their color is their flat one.
+
+			bAnyPerStrip = true;
+		}
+
+		m_bRastermapDynamic = bAnyRow || bAnyPerStrip;
+		m_bRastermapPerStrip = bAnyPerStrip || bAnyRowPerStrip || m_bRastermapDeviceRowPerStrip;
+
+		// The kernel.
+
+		m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[m_bRastermapPerPixel ? 1 : 0][(int)m_blendMode] : nullptr;
+
+		if (!m_pRastermapOp)
+			return _missingRastermapKernel();
+
+		// Colors that are the same for all strips, and what can be said beforehand of those
+		// with a row: one that covers what was there all along can be written.
+
+		for (int i = 1; i <= nColors; i++)
+		{
+			const uint8_t kind = m_rastermapKinds[i];
+
+			if (kind == c_rastermapFixed)
+				_setRastermapColor(i, m_rastermapBase[i]);
+			else if (kind != c_rastermapPerStrip)
+			{
+				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_rastermapTints[i].isOpaque() &&
+					(!m_bRastermapDeviceRow || device.isOpaque())))
+					m_rastermapFlags[i] = c_rastermapOpaque;
+			}
 		}
 
 		return true;
+	}
+
+	//____ _missingRastermapKernel() ___________________________________________
+
+	bool SoftBackend::_missingRastermapKernel()
+	{
+		char errorMsg[1024];
+
+		snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel%s for BlendMode::%s onto surface of format %s.",
+			m_bRastermapPerPixel ? " for colors for each pixel" : "",
+			toString(m_blendMode),
+			toString(m_canvasSoftFormat));
+
+		Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		return false;
 	}
 
 	//____ _drawRastermap() ____________________________________________________
@@ -2860,9 +2982,140 @@ namespace wax
 
 		const int nColors = pRastermap->nbColors();
 
+		// Colors that are not the same for all strips are made for the row being drawn, when
+		// it has them. Rows of colors are for the columns drawn, and pointed at so that they
+		// are indexed by column. A row that is made for each strip is only made for the
+		// pixels the color has in it, from the first edge it is after to the edge after the
+		// last: m_rastermapSpans has that for the colors in m_rastermapTouched.
+
+		const int width = columnEnd - columnBeg;
+		const bool bDynamic = m_bRastermapDynamic;
+
+		const Color** pColorRows = nullptr;
+		bool bDeviceRowMade = false;
+
+		if (bDynamic)
+		{
+			m_rastermapStamps.assign(nColors + 1, -1);
+
+			if ((int)m_rastermapSpans.size() < (nColors + 1) * 2)
+				m_rastermapSpans.resize((nColors + 1) * 2);
+		}
+
+		if (m_bRastermapPerPixel)
+		{
+			m_rastermapRows.assign(nColors + 1, nullptr);
+			pColorRows = m_rastermapRows.data();
+
+			if ((int)m_rastermapRowBuffer.size() < (m_nRastermapRowSlots + 1) * width)
+				m_rastermapRowBuffer.resize((m_nRastermapRowSlots + 1) * width);
+		}
+
+		auto canvasOf = [&](int column, int row) -> CoordI
+		{
+			return { dest.x + (column - originX) * xx + (row - originY) * xy, dest.y + (column - originX) * yx + (row - originY) * yy };
+		};
+
+		// Colors that are the same along a strip and not from one to the next, by a Tint of
+		// their own or by that of the device: what they are for each row to be drawn, made
+		// here in one go for each.
+
+		const int nRowsDrawn = rowEnd - rowBeg;
+
+		const Color* pDeviceColumn = nullptr;
+
+		if (m_nRastermapColumnSlots > 0 || m_bRastermapDevicePerStrip)
+		{
+			if ((int)m_rastermapColumnBuffer.size() < (m_nRastermapColumnSlots + 1) * nRowsDrawn)
+				m_rastermapColumnBuffer.resize((m_nRastermapColumnSlots + 1) * nRowsDrawn);
+
+			for (int i = 1; i <= nColors; i++)
+			{
+				if (m_rastermapKinds[i] == c_rastermapPerStrip && m_rastermapSlots[i] >= 0)
+					m_rastermapTints[i].generate(0, rowBeg, 0, 1, nRowsDrawn, m_rastermapColumnBuffer.data() + m_rastermapSlots[i] * nRowsDrawn);
+			}
+
+			if (m_bRastermapDevicePerStrip)
+			{
+				Color* pColumn = m_rastermapColumnBuffer.data() + m_nRastermapColumnSlots * nRowsDrawn;
+				const CoordI at = canvasOf(columnBeg, rowBeg);
+
+				m_softTint.generate(at.x, at.y, xy, yy, nRowsDrawn, pColumn);
+				pDeviceColumn = pColumn;
+			}
+		}
+
+		// Color has pixels begin up to end of the row being set up.
+
+		auto touch = [&](int color, int row, int begin, int end)
+		{
+			int* pSpan = m_rastermapSpans.data() + color * 2;
+
+			if (m_rastermapStamps[color] != row)
+			{
+				m_rastermapStamps[color] = row;
+				m_rastermapTouched.push_back(color);
+
+				pSpan[0] = begin;
+				pSpan[1] = end;
+			}
+			else
+			{
+				pSpan[0] = std::min(pSpan[0], begin);
+				pSpan[1] = std::max(pSpan[1], end);
+			}
+		};
+
+		auto makeColor = [&](int color, int row)
+		{
+			const uint8_t kind = m_rastermapKinds[color];
+
+			if (kind == c_rastermapPerStrip)
+			{
+				const int slot = m_rastermapSlots[color];
+
+				Color c = slot >= 0 ? m_rastermapColumnBuffer[slot * nRowsDrawn + (row - rowBeg)] : m_rastermapBase[color];
+
+				if (pDeviceColumn)
+					c = c * pDeviceColumn[row - rowBeg];
+
+				_setRastermapColor(color, c);
+			}
+			else
+			{
+				Color* pRow = m_rastermapRowBuffer.data() + m_rastermapSlots[color] * width;
+
+				int begin = columnBeg, end = columnEnd;
+
+				if (kind == c_rastermapRow)
+					m_rastermapStamps[color] = INT_MAX;					// Made once, for all strips.
+				else
+				{
+					begin = std::max(m_rastermapSpans[color * 2], columnBeg);
+					end = std::min(m_rastermapSpans[color * 2 + 1], columnEnd);
+				}
+
+				if (end > begin)
+					m_rastermapTints[color].generate(begin, row, 1, 0, end - begin, pRow + (begin - columnBeg));
+
+				m_rastermapRows[color] = pRow - columnBeg;
+			}
+		};
+
+		RastermapStrips strips;
+
+		strips.colBeg = columnBeg;
+		strips.colEnd = columnEnd;
+		strips.pixelPitch = columnPitch;
+		strips.stripPitch = rowPitch;
+		strips.pColors = m_rastermapColors.data();
+		strips.pColorFlags = m_rastermapFlags.data();
+		strips.pColorRows = pColorRows;
+		strips.pDeviceRow = m_bRastermapDeviceRow ? m_rastermapRowBuffer.data() + m_nRastermapRowSlots * width - columnBeg : nullptr;
+
 		for (int row = rowBeg; row < rowEnd; )
 		{
-			const int nRows = std::min(pRastermap->sameRows(row), rowEnd - row);
+			const int nRows = m_bRastermapPerStrip ? 1 : std::min(pRastermap->sameRows(row), rowEnd - row);
 
 			const int nBands = pRastermap->rowBands(row);
 
@@ -2900,10 +3153,37 @@ namespace wax
 					}
 
 					band.pEdgesEnd = pEdges + nEdges;
+
+					// The colors of the band that are to be made for this row, each with the
+					// pixels from its edge to the end of the next one.
+
+					if (bDynamic)
+					{
+						for (const RastermapEdge* pEdge = band.pEdges; pEdge < band.pEdgesEnd; pEdge++)
+						{
+							if (m_rastermapKinds[pEdge->color] != c_rastermapFixed && m_rastermapStamps[pEdge->color] != INT_MAX)
+								touch(pEdge->color, row, pEdge->pixelBegin, pEdge + 1 < band.pEdgesEnd ? pEdge[1].pixelEnd : columnEnd);
+						}
+					}
 				}
 
-				m_pRastermapOp(columnBeg, columnEnd, pFirst + ptrdiff_t(row) * rowPitch, columnPitch, nRows, rowPitch, nBands, pBands,
-							   m_rastermapColors.data(), m_rastermapFlags.data(), m_colTrans);
+				if (bDynamic)
+				{
+					for (int color : m_rastermapTouched)
+						makeColor(color, row);
+
+					m_rastermapTouched.clear();
+				}
+
+				if (m_bRastermapDeviceRow && (!bDeviceRowMade || m_bRastermapDeviceRowPerStrip))
+				{
+					const CoordI at = canvasOf(columnBeg, row);
+
+					m_softTint.generate(at.x, at.y, xx, yx, width, m_rastermapRowBuffer.data() + m_nRastermapRowSlots * width);
+					bDeviceRowMade = true;
+				}
+
+				m_pRastermapOp(strips, pFirst + ptrdiff_t(row) * rowPitch, nRows, nBands, pBands, m_colTrans);
 			}
 
 			row += nRows;

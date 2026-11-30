@@ -3334,7 +3334,8 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 //
 // Draws pixels colBeg up to colEnd of a row of a rastermap, pixelPitch bytes apart, so along a
 // row or a column of the canvas and either way. And of the nStrips - 1 rows after it that are the
-// same, stripPitch bytes from each other. See SoftBackend::RastermapBand for how the row is given.
+// same, stripPitch bytes from each other. See SoftBackend::RastermapBand for how the row is given,
+// and SoftBackend::RastermapStrips for what is the same for all rows of a draw.
 //
 // The bands of the row are gone through together. Where no edge passes through pixels each band
 // has one color, or none. If that is one color for all of the pixel it is a run of that color:
@@ -3345,13 +3346,27 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 // after it is exact, as the edge is straight: the area under a line, clipped by the pixel.
 //
 // Colors are eight values each: blue, green, red and alpha as they are, for runs, and the same
-// multiplied by alpha, for partly covered pixels, all linear and with the tint of the device.
+// multiplied by alpha, for partly covered pixels, all linear and with the tint of the device
+// if that is one color.
+//
+// With PERPIXEL, colors can also be different for each pixel along the strip. A color that is
+// has a row of colors in pColorRows, indexed as the pixels of the strip are, where the others
+// have null. And if pDeviceRow is not null it has the tint of the device for each pixel, which
+// all colors are multiplied by. As every color of a pixel is multiplied by the same tint, the
+// pixel is: once, after its colors are added up. Without PERPIXEL neither is looked at.
 
-template<BlendMode BLEND, SoftFormat DSTFORMAT>
-void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripStart, int pixelPitch, int nStrips, int stripPitch,
-						   int nBands, SoftBackend::RastermapBand* WAX_RESTRICT pBands, const int16_t* WAX_RESTRICT pColors,
-						   const uint8_t* WAX_RESTRICT pColorFlags, const SoftBackend::ColTrans& tint)
+template<bool PERPIXEL, BlendMode BLEND, SoftFormat DSTFORMAT>
+void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* WAX_RESTRICT pStripStart, int nStrips,
+						   int nBands, SoftBackend::RastermapBand* WAX_RESTRICT pBands, const SoftBackend::ColTrans& tint)
 {
+	const int colBeg = strips.colBeg, colEnd = strips.colEnd;
+	const int pixelPitch = strips.pixelPitch, stripPitch = strips.stripPitch;
+
+	const int16_t* const WAX_RESTRICT pColors = strips.pColors;
+	const uint8_t* const WAX_RESTRICT pColorFlags = strips.pColorFlags;
+	const Color* const* const WAX_RESTRICT pColorRows = strips.pColorRows;
+	const Color* const WAX_RESTRICT pDeviceRow = strips.pDeviceRow;
+
 	constexpr bool bFast8 = SoftFormatInfo::isLinear(DSTFORMAT);
 	constexpr int pixelBytes = SoftFormatInfo::bytesPerPixel(DSTFORMAT);
 
@@ -3374,9 +3389,59 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 		fixedA = tint.fixedBlendColor.a;
 	}
 
-	// A run of n pixels in one color.
+	// A pixel in a color of 12 bits a channel, written or blended.
 
-	auto run = [&](uint8_t* WAX_RESTRICT pDst, int n, int color)
+	auto plot = [&](uint8_t* WAX_RESTRICT pDst, int b, int g, int r, int a, bool bWrite)
+	{
+		int16_t inB, inG, inR, inA;
+
+		if constexpr(bFast8)
+		{
+			inB = Color::packLinearTab[b];
+			inG = Color::packLinearTab[g];
+			inR = Color::packLinearTab[r];
+			inA = Color::packLinearTab[a];
+		}
+		else
+		{
+			inB = int16_t(b);
+			inG = int16_t(g);
+			inR = int16_t(r);
+			inA = int16_t(a);
+		}
+
+		if (bWrite)
+		{
+			if constexpr(bFast8)
+				_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
+			else
+				_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
+
+			return;
+		}
+
+		int16_t backB, backG, backR, backA;
+		int16_t outB, outG, outR, outA;
+
+		if constexpr(bFast8)
+		{
+			_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+			_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+												  outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+			_write_pixel_fast8<DSTFORMAT>(pDst, outB, outG, outR, outA);
+		}
+		else
+		{
+			_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+			_blend_pixels<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+											outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+			_write_pixel<DSTFORMAT>(pDst, outB, outG, outR, outA);
+		}
+	};
+
+	// A run of n pixels in one color, the first of them pixel x of the strip.
+
+	auto run = [&](uint8_t* WAX_RESTRICT pDst, int x, int n, int color)
 	{
 		const uint8_t flags = pColorFlags[color];
 
@@ -3384,6 +3449,73 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 			return;
 
 		const int16_t* WAX_RESTRICT pColor = pColors + color * 8;
+
+		if constexpr (PERPIXEL)
+		{
+			const Color* WAX_RESTRICT pRow = pColorRows[color];
+			const Color* WAX_RESTRICT pDevice = pDeviceRow;
+
+			if (pRow || pDevice)
+			{
+				// What is the same for all of the run is settled here, not for each pixel:
+				// where the color comes from, and if it is written or blended.
+
+				struct BGRA { int b, g, r, a; };
+
+				const bool bWrite = (flags & SoftBackend::c_rastermapOpaque) != 0;
+
+				auto each = [&](auto&& colorOf)
+				{
+					if (bWrite)
+					{
+						for (int i = 0; i < n; i++, pDst += pixelPitch)
+						{
+							const BGRA c = colorOf(i);
+							plot(pDst, c.b, c.g, c.r, c.a, true);
+						}
+					}
+					else
+					{
+						for (int i = 0; i < n; i++, pDst += pixelPitch)
+						{
+							const BGRA c = colorOf(i);
+							plot(pDst, c.b, c.g, c.r, c.a, false);
+						}
+					}
+				};
+
+				if (pRow && !pDevice)
+				{
+					pRow += x;
+					each([&](int i) -> BGRA { const Color c = pRow[i]; return { c.b, c.g, c.r, c.a }; });
+				}
+				else if (pRow)
+				{
+					pRow += x;
+					pDevice += x;
+
+					each([&](int i) -> BGRA
+					{
+						const Color c = pRow[i], d = pDevice[i];
+						return { (c.b * d.b) >> 12, (c.g * d.g) >> 12, (c.r * d.r) >> 12, (c.a * d.a) >> 12 };
+					});
+				}
+				else
+				{
+					pDevice += x;
+
+					const int b = pColor[0], g = pColor[1], r = pColor[2], a = pColor[3];
+
+					each([&](int i) -> BGRA
+					{
+						const Color d = pDevice[i];
+						return { (b * d.b) >> 12, (g * d.g) >> 12, (r * d.r) >> 12, (a * d.a) >> 12 };
+					});
+				}
+
+				return;
+			}
+		}
 
 		int16_t inB, inG, inR, inA;
 
@@ -3528,6 +3660,56 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 		return (area + 8) >> 4;
 	};
 
+	// What a color has of pixel x, part of 4096, added to what the pixel has so far: its color
+	// multiplied by its alpha and by that part.
+
+	auto add = [&](int color, int part, int x, int& accB, int& accG, int& accR, int& accA)
+	{
+		if constexpr (PERPIXEL)
+		{
+			if (const Color* WAX_RESTRICT pRow = pColorRows[color])
+			{
+				const Color c = pRow[x];
+
+				accB += ((c.b * c.a) >> 12) * part;
+				accG += ((c.g * c.a) >> 12) * part;
+				accR += ((c.r * c.a) >> 12) * part;
+				accA += c.a * part;
+				return;
+			}
+		}
+
+		const int16_t* WAX_RESTRICT pMix = pColors + color * 8 + 4;
+
+		accB += pMix[0] * part;
+		accG += pMix[1] * part;
+		accR += pMix[2] * part;
+		accA += pMix[3] * part;
+	};
+
+	// Pixel x from what its colors added up to, with the tint of the device where it has one
+	// for each pixel.
+
+	auto mixed = [&](int x, int accB, int accG, int accR, int accA, int coverage) -> SoftBackend::CoveragePixel
+	{
+		int b = accB >> 12, g = accG >> 12, r = accR >> 12, a = accA >> 12;
+
+		if constexpr (PERPIXEL)
+		{
+			if (pDeviceRow)
+			{
+				const Color d = pDeviceRow[x];
+
+				b = (((b * d.b) >> 12) * d.a) >> 12;
+				g = (((g * d.g) >> 12) * d.a) >> 12;
+				r = (((r * d.r) >> 12) * d.a) >> 12;
+				a = (a * d.a) >> 12;
+			}
+		}
+
+		return { int16_t(b), int16_t(g), int16_t(r), int16_t(a), int16_t(std::min(coverage, 4096)), 0 };
+	};
+
 	for (int strip = 0; strip < nStrips; strip++)
 	{
 		for (int b = 0; b < nBands; b++)
@@ -3592,33 +3774,50 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 				}
 
 				if (color >= 0 && height >= 64)
-					run(pDst, n, color);
+					run(pDst, x, n, color);
 				else
 				{
-					int accB = 0, accG = 0, accR = 0, accA = 0, coverage = 0;
+					// The same for all of the pixels, unless a color or the tint of the device
+					// is not: then each pixel is added up.
+
+					int coverage = 0;
+					bool bEach = false;
 
 					for (int b = 0; b < nBands; b++)
 					{
 						if (pBands[b].color == 0)
 							continue;
 
-						const int16_t* WAX_RESTRICT pMix = pColors + pBands[b].color * 8 + 4;
-						const int part = pBands[b].weight * 64;
+						coverage += pBands[b].weight * 64;
 
-						accB += pMix[0] * part;
-						accG += pMix[1] * part;
-						accR += pMix[2] * part;
-						accA += pMix[3] * part;
-						coverage += part;
+						if constexpr (PERPIXEL)
+							bEach = bEach || pColorRows[pBands[b].color] != nullptr;
 					}
+
+					if constexpr (PERPIXEL)
+						bEach = bEach || pDeviceRow != nullptr;
 
 					if (coverage > 0)
 					{
-						const SoftBackend::CoveragePixel px = { int16_t(accB >> 12), int16_t(accG >> 12), int16_t(accR >> 12), int16_t(accA >> 12), int16_t(std::min(coverage, 4096)), 0 };
+						const int nDifferent = bEach ? n : 1;
 
 						uint8_t* WAX_RESTRICT p = pDst;
-						for (int i = 0; i < n; i++, p += pixelPitch)
-							_blend_coverage_pixel<BLEND, DSTFORMAT>(p, px, tint);
+
+						for (int i = 0; i < nDifferent; i++)
+						{
+							int accB = 0, accG = 0, accR = 0, accA = 0;
+
+							for (int b = 0; b < nBands; b++)
+							{
+								if (pBands[b].color != 0)
+									add(pBands[b].color, pBands[b].weight * 64, x + i, accB, accG, accR, accA);
+							}
+
+							const SoftBackend::CoveragePixel px = mixed(x + i, accB, accG, accR, accA, coverage);
+
+							for (int j = 0; j < (bEach ? 1 : n); j++, p += pixelPitch)
+								_blend_coverage_pixel<BLEND, DSTFORMAT>(p, px, tint);
+						}
 					}
 				}
 
@@ -3649,12 +3848,7 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 
 					if (color != 0 && part > 0)
 					{
-						const int16_t* WAX_RESTRICT pMix = pColors + color * 8 + 4;
-
-						accB += pMix[0] * part;
-						accG += pMix[1] * part;
-						accR += pMix[2] * part;
-						accA += pMix[3] * part;
+						add(color, part, x, accB, accG, accR, accA);
 						coverage += part;
 					}
 
@@ -3664,21 +3858,13 @@ void _draw_rastermap_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripS
 
 				if (color != 0 && left > 0)
 				{
-					const int16_t* WAX_RESTRICT pMix = pColors + color * 8 + 4;
-
-					accB += pMix[0] * left;
-					accG += pMix[1] * left;
-					accR += pMix[2] * left;
-					accA += pMix[3] * left;
+					add(color, left, x, accB, accG, accR, accA);
 					coverage += left;
 				}
 			}
 
 			if (coverage > 0)
-			{
-				const SoftBackend::CoveragePixel px = { int16_t(accB >> 12), int16_t(accG >> 12), int16_t(accR >> 12), int16_t(accA >> 12), int16_t(std::min(coverage, 4096)), 0 };
-				_blend_coverage_pixel<BLEND, DSTFORMAT>(pDst, px, tint);
-			}
+				_blend_coverage_pixel<BLEND, DSTFORMAT>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
 
 			pDst += pixelPitch;
 			x++;

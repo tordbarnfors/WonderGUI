@@ -289,6 +289,8 @@ RastermapTest::RastermapTest()
 	ADD_TEST(importOrderTest);
 	ADD_TEST(edgemapBoundsTest);
 	ADD_TEST(edgemapDrawTest);
+	ADD_TEST(tintsTest);
+	ADD_TEST(edgemapTintsTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -1208,6 +1210,250 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap2, GfxFlip::Rot90FlipX); });
 
 	return compare(output, "First segment", byMap, "rastermap", byEdgemap, "edgemap", 2);
+}
+
+//____ tintsTest() ___________________________________________________________
+// Colors that are Tints, over the rastermap, and the tint of the device, over the canvas:
+// gradients along x, along y, both ways and radial, flat ones among them, in all twelve flips
+// and with a device tint that is none, one color, a gradient either way and both. SoftBackend
+// draws them within 3 levels of ReferenceBackend, and LinearBackend within 2 of SoftBackend.
+
+bool RastermapTest::tintsTest(std::ostream& output)
+{
+	// A map with bands, edges that lean and runs in every color, 5 colors.
+
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 70, 44 }, _.colors = 5));
+
+	pMap->beginContent();
+
+	for (int row = 0; row < 44; row++)
+	{
+		pMap->beginRow();
+
+		if (row < 3 || row >= 41)
+			continue;
+
+		if (row == 3)
+		{
+			pMap->addBand(40);						// Begins inside the row.
+			pMap->addEdge(64 * 4, 64 * 4, 1);
+			pMap->addEdge(64 * 66, 64 * 66, 0);
+			continue;
+		}
+
+		pMap->addBand(64);
+		pMap->addEdge(64 * 4, 64 * 4, 1);
+		pMap->addEdge(64 * 14 + row * 20, 64 * 14 + row * 20 + 20, 2);
+		pMap->addEdge(64 * 30 + 13, 64 * 30 + 13, row >= 20 && row < 30 ? 5 : 3);
+		pMap->addEdge(64 * 44 - row * 9, 64 * 44 - row * 9 - 9, 4);
+		pMap->addEdge(64 * 58 + 40, 64 * 58 + 40, 1);
+		pMap->addEdge(64 * 66, 64 * 66, 0);
+	}
+
+	TEST_ASSERT(pMap->endContent());
+
+	const Color flat[5] = { Color(4096, 900, 400, 4096), Color(400, 4096, 900, 3000), Color(900, 400, 4096, 4096), Color(4096, 4096, 500, 2000), Color(300, 300, 300, 4096) };
+
+	const Tint_p alongX = Tint::create(Color(4096, 600, 600, 4096), Color(600, 600, 4096, 4096), { 0, 0 }, { 1, 0 });
+	const Tint_p alongY = Tint::create(Color(4096, 4096, 300, 4096), Color(300, 2000, 300, 1200), { 0, 0 }, { 0, 1 });
+	const Tint_p both = Tint::create({ { 0.f, Color(4096, 4096, 4096, 4096) }, { 0.5f, Color(4096, 500, 3000, 2500) }, { 1.f, Color(200, 200, 1500, 4096) } }, { 0, 0 }, { 1, 1 });
+	const Tint_p radial = Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.stops = { { 0.f, Color(4096, 4096, 4096, 4096) }, { 1.f, Color(4096, 1000, 200, 800) } }));
+	const Tint_p oneStop = Tint::create(Color(1000, 3000, 2000, 3500));
+
+	TEST_ASSERT(!pMap->hasTints() && pMap->tints()[0] == nullptr);
+
+	// Sets of colors: which of the five are tints, and of which kind.
+
+	struct ColorSet { const char* pName; Tint_p tints[5]; };
+
+	const ColorSet sets[6] = {
+		{ "flat",				{ nullptr, nullptr, nullptr, nullptr, nullptr } },
+		{ "along x",			{ alongX, nullptr, alongX, nullptr, nullptr } },
+		{ "along y",			{ nullptr, alongY, nullptr, alongY, nullptr } },
+		{ "along x and y",		{ alongX, alongY, nullptr, nullptr, oneStop } },
+		{ "both ways",			{ both, nullptr, alongY, both, nullptr } },
+		{ "radial and others",	{ radial, alongX, both, oneStop, alongY } } };
+
+	// Tints of the device.
+
+	const Tint_p deviceX = Tint::create(Color(4096, 4096, 4096, 4096), Color(1500, 4096, 2500, 1500), { 0, 0 }, { 1, 0 });
+	const Tint_p deviceY = Tint::create(Color(4096, 2000, 2000, 4096), Color(4096, 4096, 4096, 800), { 0, 0 }, { 0, 1 });
+	const Tint_p deviceBoth = Tint::create(Color(4096, 4096, 4096, 4096), Color(2000, 2000, 4096, 2000), { 0, 0 }, { 1, 1 });
+
+	struct DeviceTint { const char* pName; Tint_p pTint; Color color; };
+
+	const DeviceTint deviceTints[5] = {
+		{ "no device tint",		nullptr,	Color::White },
+		{ "device color",		nullptr,	Color(3000, 4096, 3500, 2800) },
+		{ "device tint x",		deviceX,	Color::White },
+		{ "device tint y",		deviceY,	Color(4096, 4096, 4096, 3600) },
+		{ "device tint both",	deviceBoth,	Color::White } };
+
+	const Color background = Color(800, 1500, 2600, 4096);
+	const CoordSPX dest = { 64 * 20, 64 * 24 };
+
+	for (const ColorSet& set : sets)
+	{
+		pMap->setColors(0, 5, flat);
+		TEST_ASSERT(pMap->setTints(0, 5, set.tints));
+
+		int nTints = 0;
+		for (int i = 0; i < 5; i++)
+		{
+			TEST_ASSERT(pMap->tints()[i] == set.tints[i]);
+			nTints += set.tints[i] ? 1 : 0;
+		}
+
+		TEST_ASSERT(pMap->hasTints() == (nTints > 0));
+
+		for (const DeviceTint& deviceTint : deviceTints)
+		{
+			for (int i = 0; i < GfxFlip_size; i++)
+			{
+				auto scene = [&](GfxDevice* pDevice)
+				{
+					if (deviceTint.pTint)
+						pDevice->setTint({ 64 * 10, 64 * 10, 64 * 100, 64 * 100 }, deviceTint.pTint);
+
+					pDevice->setTintColor(deviceTint.color);
+					pDevice->flipDrawRastermap(dest, pMap, GfxFlip(i));
+					pDevice->setTintColor(Color::White);
+
+					if (deviceTint.pTint)
+						pDevice->clearTint();
+				};
+
+				char what[200];
+				snprintf(what, 200, "Tints %s, %s, %s", set.pName, deviceTint.pName, toString(GfxFlip(i)));
+
+				auto soft = render(TestBackend::Soft, background, scene);
+
+				if (!compare(output, what, soft, "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 3))
+					return false;
+
+				// LinearBackend draws in two parts. Colors of a tint are taken from a table, the
+				// nearest entry to a position that is stepped along from where the part being
+				// drawn begins, so the same pixel can get the entry next to the one it gets when
+				// stepped from elsewhere: 2 levels apart at most for these gradients.
+
+				if (i % 5 == 0 && !compare(output, what, render(TestBackend::Linear, background, scene), "LinearBackend", soft, "SoftBackend", 2))
+					return false;
+			}
+		}
+	}
+
+	// A flat color set over a tint takes its place, and a null among tints leaves what was.
+
+	pMap->setTints(0, 5, sets[5].tints);
+	TEST_ASSERT(pMap->setColor(1, Color::Red) && pMap->tints()[1] == nullptr && pMap->tints()[0] == radial && pMap->hasTints());
+
+	const Tint_p some[2] = { nullptr, alongY };
+	TEST_ASSERT(pMap->setTints(0, 2, some) && pMap->tints()[0] == radial && pMap->tints()[1] == alongY);
+	TEST_ASSERT(!pMap->setTints(4, 6, some) && !pMap->setTints(0, 1, nullptr));
+
+	pMap->setColors(0, 5, flat);
+	TEST_ASSERT(!pMap->hasTints());
+
+	return true;
+}
+
+//____ edgemapTintsTest() _____________________________________________________
+// A rastermap with Layout::Simple and the tints of an edgemap, turned over as its rows are the
+// columns of the edgemap, is drawn as that edgemap: SoftBackend draws the two within 2 levels
+// of each other, with tints along the edgemap, across it and both ways, a segment with a flat
+// color among them, in four flips and with a tint on the device.
+
+bool RastermapTest::edgemapTintsTest(std::ostream& output)
+{
+	const int c_length = 70, c_across = 50, c_edges = 4;
+	const int nSamples = c_length + 1;
+
+	std::vector<spx> samples;
+
+	for (int e = 0; e < c_edges; e++)
+		for (int i = 0; i < nSamples; i++)
+		{
+			const double top = 14 + std::sin(i / 9.0) * 9 + std::sin(i / 2.3) * 2;
+			const double bottom = 36 + std::sin(i / 14.0) * 8;
+			const double at[c_edges] = { top - 2.3, top + 1.1, bottom - 0.6, bottom + 3.7 };
+
+			samples.push_back(spx(at[e] * 64));
+		}
+
+	// For the edgemap begin and end of a gradient, for the rastermap the same with x and y
+	// changing places.
+
+	auto tints = [&](CoordF begin, CoordF end, Tint_p* pForEdgemap, Tint_p* pForMap)
+	{
+		const Color from[3] = { Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 4096), Color(600, 4096, 900, 4096) };
+		const Color to[3] = { Color(1000, 200, 200, 1000), Color(4096, 4096, 4096, 2500), Color(100, 100, 100, 4096) };
+
+		pForEdgemap[0] = nullptr;
+		pForEdgemap[4] = nullptr;
+
+		for (int i = 0; i < 3; i++)
+		{
+			pForEdgemap[i + 1] = (i == 1) ? nullptr : Tint::create(from[i], to[i], begin, end);
+			pForMap[i] = (i == 1) ? nullptr : Tint::create(from[i], to[i], { begin.y, begin.x }, { end.y, end.x });
+		}
+	};
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color::Black, Color(300, 1900, 4096, 2500), Color::Black, Color::Transparent };
+
+	const CoordF directions[3][2] = { { { 0, 0 }, { 1, 0 } }, { { 0, 0 }, { 0, 1 } }, { { 0.1f, 0 }, { 0.8f, 1 } } };
+	const char* names[3] = { "along the edgemap", "across the edgemap", "both ways" };
+
+	const GfxFlip edgemapFlips[4] = { GfxFlip::None, GfxFlip::Rot90, GfxFlip::FlipY, GfxFlip::Rot270FlipX };
+	const GfxFlip mapFlips[4] = { GfxFlip::Rot90FlipX, GfxFlip::FlipX, GfxFlip::Rot270, GfxFlip::Rot180 };
+
+	const Tint_p deviceTint = Tint::create(Color(4096, 4096, 4096, 4096), Color(2000, 3000, 4096, 1500), { 0, 0 }, { 1, 1 });
+
+	const Color background = Color(800, 1500, 2600, 4096);
+	const CoordSPX dest = { 64 * 20, 64 * 30 };
+
+	for (int d = 0; d < 3; d++)
+	{
+		Tint_p forEdgemap[c_edges + 1], forMap[3];
+		tints(directions[d][0], directions[d][1], forEdgemap, forMap);
+
+		auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tints = forEdgemap), SampleOrigo::Top, samples.data(), c_edges);
+		auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+		pMap->setColors(0, 3, colors + 1);
+		pMap->setTints(0, 3, forMap);
+		pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples);
+
+		for (int f = 0; f < 4; f++)
+			for (int withDeviceTint = 0; withDeviceTint < 2; withDeviceTint++)
+			{
+				auto scene = [&](GfxDevice* pDevice, bool bEdgemap)
+				{
+					if (withDeviceTint)
+						pDevice->setTint({ 64 * 10, 64 * 10, 64 * 100, 64 * 100 }, deviceTint);
+
+					if (bEdgemap)
+						pDevice->flipDrawEdgemap(dest, pEdgemap, edgemapFlips[f]);
+					else
+						pDevice->flipDrawRastermap(dest, pMap, mapFlips[f]);
+
+					if (withDeviceTint)
+						pDevice->clearTint();
+				};
+
+				char what[200];
+				snprintf(what, 200, "Edgemap tints %s, %s%s", names[d], toString(edgemapFlips[f]), withDeviceTint ? ", device tint" : "");
+
+				auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
+				auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
+
+				TEST_ASSERT(byMap != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+				if (!compare(output, what, byMap, "rastermap", byEdgemap, "edgemap", 2))
+					return false;
+			}
+	}
+
+	return true;
 }
 
 //____ colorsTest() ___________________________________________________________
