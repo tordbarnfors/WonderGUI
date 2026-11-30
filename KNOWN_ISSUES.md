@@ -575,6 +575,11 @@ ROADMAP.md for what is left.
   factory of the backend as other resources are.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
+- **A complex rastermap with few edges in a row takes about a third more memory than before
+  its edges were kept as lists** (a donut 480 pixels across 16.9 KB for 14.2), as a band is
+  16 bytes and a row 5. See "Rastermaps: lists" in ROADMAP.md for the numbers.
+- **Rows of a simple rastermap that are the same are drawn one by one,** where a complex one
+  has them drawn together.
 
 ### Rastermaps: figures of many shapes are slow
 

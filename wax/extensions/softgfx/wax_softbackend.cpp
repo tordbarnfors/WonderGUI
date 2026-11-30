@@ -2864,8 +2864,7 @@ namespace wax
 		{
 			const int nRows = std::min(pRastermap->sameRows(row), rowEnd - row);
 
-			const uint16_t* pWords = pRastermap->row(row);
-			const int nBands = *pWords++;
+			const int nBands = pRastermap->rowBands(row);
 
 			if (nBands > 0)
 			{
@@ -2873,20 +2872,21 @@ namespace wax
 
 				for (int b = 0; b < nBands; b++)
 				{
+					const Rastermap::Band from = pRastermap->band(row, b);
 					RastermapBand& band = pBands[b];
 
-					band.weight = *pWords++;
+					band.weight = from.height;
 					band.pEdges = pEdges + nEdges;
 
-					const int n = *pWords++;
+					const int n = from.nEdges;
 
 					for (int i = 0; i < n; i++)
 					{
-						const Rastermap::Edge from = Rastermap::readEdge(pWords);
+						const spx xTop = from.pTop[i], xBottom = from.pBottom[i];
 						RastermapEdge& edge = pEdges[nEdges++];
 
-						edge.begin = std::min(from.xTop, from.xBottom) * 4;
-						edge.end = std::max(from.xTop, from.xBottom) * 4;
+						edge.begin = std::min(xTop, xBottom) * 4;
+						edge.end = std::max(xTop, xBottom) * 4;
 						edge.pixelBegin = edge.begin >> 8;
 						edge.pixelEnd = (edge.end + 255) >> 8;
 
@@ -2896,7 +2896,7 @@ namespace wax
 						const int width = edge.end - edge.begin;
 
 						edge.inc = width < 1024 ? int(s_recip24[width]) : width <= 4096 ? (1 << 24) / width : 0;
-						edge.color = from.color <= nColors ? from.color : 0;
+						edge.color = from.pColors[i] <= nColors ? from.pColors[i] : 0;
 					}
 
 					band.pEdgesEnd = pEdges + nEdges;

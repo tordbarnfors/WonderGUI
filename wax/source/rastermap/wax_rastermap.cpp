@@ -33,9 +33,10 @@ namespace wax
 
 	Rastermap_p	Rastermap::create(const Blueprint& blueprint)
 	{
-		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors)
+		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors ||
+			blueprint.edges < 0 || blueprint.edges > 0xFFFF)
 		{
-			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap needs a size of at least one pixel, at most maxWidth() wide, and 1 to maxColors() colors.",
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap needs a size of at least one pixel, at most maxWidth() wide, 1 to maxColors() colors and at most 65535 edges in a row.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
 			return nullptr;
 		}
@@ -49,12 +50,32 @@ namespace wax
 	{
 		m_size = bp.size;
 		m_colors.assign(bp.colors, Color::Black);
+		m_simpleEdges = bp.edges;
 
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
 
-		beginContent();
-		endContent();
+		if (m_simpleEdges > 0)
+		{
+			// All edges at the right side, so nothing of any color.
+
+			m_positions.assign(size_t(m_size.h + 1) * m_simpleEdges, spx(m_size.w) * 64);
+			m_edgeColors.resize(m_simpleEdges);
+
+			for (int i = 0; i < m_simpleEdges; i++)
+				m_edgeColors[i] = uint8_t(i < bp.colors ? i + 1 : 0);
+
+			m_row = m_size.h;
+			m_nbBands = m_size.h;
+			m_nbEdges = m_size.h * m_simpleEdges;
+			m_maxBands = 1;
+			m_maxEdges = m_simpleEdges;
+		}
+		else
+		{
+			beginContent();
+			endContent();
+		}
 	}
 
 	//____ typeInfo() _________________________________________________________
@@ -75,18 +96,68 @@ namespace wax
 		return true;
 	}
 
+	//____ setSamples() _______________________________________________________
+
+	bool Rastermap::setSamples(int sampleBegin, int sampleEnd, const spx* pPositions)
+	{
+		if (m_simpleEdges == 0 || sampleBegin < 0 || sampleEnd > m_size.h + 1 || sampleBegin > sampleEnd || !pPositions)
+			return false;
+
+		const spx limit = spx(m_size.w) * 64;
+
+		spx* pDest = m_positions.data() + size_t(sampleBegin) * m_simpleEdges;
+
+		for (int sample = sampleBegin; sample < sampleEnd; sample++)
+		{
+			spx previous = 0;
+
+			for (int i = 0; i < m_simpleEdges; i++)
+			{
+				previous = std::min(std::max(*pPositions++, previous), limit);
+				*pDest++ = previous;
+			}
+		}
+
+		return true;
+	}
+
+	//____ setEdgeColor() _____________________________________________________
+
+	bool Rastermap::setEdgeColor(int edge, int color)
+	{
+		if (edge < 0 || edge >= m_simpleEdges || color < 0 || color > c_maxColors)
+			return false;
+
+		m_edgeColors[edge] = uint8_t(color);
+		return true;
+	}
+
+	//____ contentBytes() _____________________________________________________
+
+	int Rastermap::contentBytes() const
+	{
+		return int(m_positions.size() * sizeof(spx) + m_edgeColors.size() + m_bands.size() * sizeof(BandData) +
+				   m_rowFirstBand.size() * sizeof(uint32_t) + m_rowBands.size());
+	}
+
 	//____ beginContent() _____________________________________________________
 
 	void Rastermap::beginContent()
 	{
-		m_data.clear();
-		m_data.push_back(0);
+		if (m_simpleEdges > 0)
+			return;
 
-		m_rowOffsets.assign(m_size.h, 0);
+		m_positions.clear();
+		m_edgeColors.clear();
+		m_bands.clear();
+
+		m_rowFirstBand.assign(m_size.h, 0);
+		m_rowBands.assign(m_size.h, 0);
 
 		m_row = -1;
-		m_bandStart = -1;
-		m_prevStart = 0;
+		m_bRowOpen = false;
+		m_bBandOpen = false;
+		m_prevRow = -1;
 
 		m_nbBands = 0;
 		m_nbEdges = 0;
@@ -98,90 +169,201 @@ namespace wax
 
 	void Rastermap::beginRow()
 	{
+		if (m_simpleEdges > 0)
+			return;
+
 		_endRow();
 
 		if (m_row + 1 >= m_size.h)
 			return;
 
 		m_row++;
-		m_rowStart = int(m_data.size());
-		m_data.push_back(0);
+		m_bRowOpen = true;
+
+		m_rowBandsStart = m_bands.size();
+		m_rowPositionsStart = m_positions.size();
+		m_rowColorsStart = m_edgeColors.size();
 	}
 
 	//____ addBand() __________________________________________________________
 
 	void Rastermap::addBand(int height)
 	{
-		if (m_row < 0 || m_row >= m_size.h || m_rowStart == 0)
+		if (!m_bRowOpen)
 			return;
 
-		m_bandStart = int(m_data.size());
-		m_data.push_back(uint16_t(std::min(std::max(height, 0), c_fullHeight)));
-		m_data.push_back(0);
+		_endBand();
 
-		m_data[m_rowStart]++;
+		if (int(m_bands.size() - m_rowBandsStart) >= c_maxRowBands)
+			return;
+
+		m_bBandOpen = true;
+		m_bandHeight = std::min(std::max(height, 0), c_fullHeight);
+
+		m_bandTop.clear();
+		m_bandBottom.clear();
+		m_bandColors.clear();
+
 		m_nbBands++;
-		m_maxBands = std::max(m_maxBands, int(m_data[m_rowStart]));
+		m_maxBands = std::max(m_maxBands, int(m_bands.size() - m_rowBandsStart) + 1);
 	}
 
 	//____ addEdge() __________________________________________________________
 
 	void Rastermap::addEdge(spx xTop, spx xBottom, int color)
 	{
-		if (m_bandStart < 0)
+		if (!m_bBandOpen || m_bandTop.size() >= 0xFFFF)
 			return;
 
-		const spx limit = m_size.w * 64;
+		const spx limit = spx(m_size.w) * 64;
 
-		xTop = std::min(std::max(xTop, spx(0)), limit);
-		xBottom = std::min(std::max(xBottom, spx(0)), limit);
+		m_bandTop.push_back(std::min(std::max(xTop, spx(0)), limit));
+		m_bandBottom.push_back(std::min(std::max(xBottom, spx(0)), limit));
+		m_bandColors.push_back(uint8_t(color));
 
-		m_data.push_back(uint16_t(xTop & 0xFFFF));
-		m_data.push_back(uint16_t(xBottom & 0xFFFF));
-		m_data.push_back(uint16_t(((xTop >> 16) & 0xF) | (((xBottom >> 16) & 0xF) << 4) | ((color & 0xFF) << 8)));
-
-		m_data[m_bandStart + 1]++;
 		m_nbEdges++;
-		m_maxEdges = std::max(m_maxEdges, int(m_data[m_bandStart + 1]));
+		m_maxEdges = std::max(m_maxEdges, int(m_bandTop.size()));
 	}
 
 	//____ endContent() _______________________________________________________
 
 	void Rastermap::endContent()
 	{
+		if (m_simpleEdges > 0)
+			return;
+
 		_endRow();
 		m_row = m_size.h;
 	}
 
-	//____ _endRow() __________________________________________________________
-	// A row without bands is the one all empty rows are, and a row that is the same as the
-	// one before it is that row.
+	//____ _addPositions() ____________________________________________________
+	// Where list is in m_positions: at one of the candidates if it is what is there already,
+	// otherwise added.
 
-	void Rastermap::_endRow()
+	uint32_t Rastermap::_addPositions(const std::vector<spx>& list, const uint32_t* pCandidates, int nCandidates)
 	{
-		if (m_row >= 0 && m_row < m_size.h && m_rowStart > 0)
+		for (int i = 0; i < nCandidates; i++)
 		{
-			const int length = int(m_data.size()) - m_rowStart;
+			const size_t at = pCandidates[i];
 
-			if (m_data[m_rowStart] == 0)
+			if (at + list.size() <= m_positions.size() && std::equal(list.begin(), list.end(), m_positions.begin() + at))
+				return uint32_t(at);
+		}
+
+		const uint32_t at = uint32_t(m_positions.size());
+		m_positions.insert(m_positions.end(), list.begin(), list.end());
+		return at;
+	}
+
+	//____ _endBand() _________________________________________________________
+	// The lists of the band are looked for where edges that go on would have them: its top
+	// is often the bottom of the band before it, or its top where edges are upright, and its
+	// bottom the same or its own top. Colors are often those of the band before.
+
+	void Rastermap::_endBand()
+	{
+		if (!m_bBandOpen)
+			return;
+
+		m_bBandOpen = false;
+
+		BandData band;
+		band.height = uint16_t(m_bandHeight);
+		band.nEdges = uint16_t(m_bandTop.size());
+		band.top = 0;
+		band.bottom = 0;
+		band.colors = 0;
+
+		if (band.nEdges > 0)
+		{
+			uint32_t candidates[3];
+			int nCandidates = 0;
+
+			if (!m_bands.empty() && m_bands.back().nEdges > 0)
 			{
-				m_data.pop_back();
-				m_prevStart = 0;
+				candidates[nCandidates++] = m_bands.back().bottom;
+				candidates[nCandidates++] = m_bands.back().top;
 			}
-			else if (m_prevStart > 0 && m_rowStart - m_prevStart == length &&
-					 std::equal(m_data.begin() + m_rowStart, m_data.end(), m_data.begin() + m_prevStart))
-			{
-				m_data.resize(m_rowStart);
-				m_rowOffsets[m_row] = uint32_t(m_prevStart);
-			}
+
+			band.top = _addPositions(m_bandTop, candidates, nCandidates);
+
+			candidates[nCandidates++] = band.top;
+			band.bottom = _addPositions(m_bandBottom, candidates, nCandidates);
+
+			const size_t previous = (!m_bands.empty() && m_bands.back().nEdges > 0) ? m_bands.back().colors : m_edgeColors.size();
+
+			if (previous + m_bandColors.size() <= m_edgeColors.size() && std::equal(m_bandColors.begin(), m_bandColors.end(), m_edgeColors.begin() + previous))
+				band.colors = uint32_t(previous);
 			else
 			{
-				m_rowOffsets[m_row] = uint32_t(m_rowStart);
-				m_prevStart = m_rowStart;
+				band.colors = uint32_t(m_edgeColors.size());
+				m_edgeColors.insert(m_edgeColors.end(), m_bandColors.begin(), m_bandColors.end());
 			}
 		}
 
-		m_rowStart = 0;
-		m_bandStart = -1;
+		m_bands.push_back(band);
+	}
+
+	//____ _sameBand() ________________________________________________________
+
+	bool Rastermap::_sameBand(const BandData& a, const BandData& b) const
+	{
+		if (a.height != b.height || a.nEdges != b.nEdges)
+			return false;
+
+		const auto positions = m_positions.begin();
+		const auto colors = m_edgeColors.begin();
+		const int n = a.nEdges;
+
+		return (a.top == b.top || std::equal(positions + a.top, positions + a.top + n, positions + b.top)) &&
+			   (a.bottom == b.bottom || std::equal(positions + a.bottom, positions + a.bottom + n, positions + b.bottom)) &&
+			   (a.colors == b.colors || std::equal(colors + a.colors, colors + a.colors + n, colors + b.colors));
+	}
+
+	//____ _endRow() __________________________________________________________
+	// A row that is the same as the one before it is that row: what it added is taken back.
+
+	void Rastermap::_endRow()
+	{
+		if (!m_bRowOpen)
+			return;
+
+		_endBand();
+		m_bRowOpen = false;
+
+		const int nBands = int(m_bands.size() - m_rowBandsStart);
+
+		if (nBands == 0)
+		{
+			m_prevRow = -1;
+			return;
+		}
+
+		if (m_prevRow >= 0 && m_rowBands[m_prevRow] == nBands)
+		{
+			const BandData* pPrev = m_bands.data() + m_rowFirstBand[m_prevRow];
+			const BandData* pMine = m_bands.data() + m_rowBandsStart;
+
+			bool bSame = true;
+
+			for (int i = 0; i < nBands && bSame; i++)
+				bSame = _sameBand(pPrev[i], pMine[i]);
+
+			if (bSame)
+			{
+				m_bands.resize(m_rowBandsStart);
+				m_positions.resize(m_rowPositionsStart);
+				m_edgeColors.resize(m_rowColorsStart);
+
+				m_rowFirstBand[m_row] = m_rowFirstBand[m_prevRow];
+				m_rowBands[m_row] = uint8_t(nBands);
+				m_prevRow = m_row;
+				return;
+			}
+		}
+
+		m_rowFirstBand[m_row] = uint32_t(m_rowBandsStart);
+		m_rowBands[m_row] = uint8_t(nBands);
+		m_prevRow = m_row;
 	}
 }

@@ -125,7 +125,30 @@ Decided for what it is and why. Left to do, roughly in the order it is needed:
 5. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and RastermapPolyline works out its outline in 64 bits.
 
-#### Rastermaps in place of edgemaps (looked into 2026-11-27, nothing decided)
+#### Rastermaps in place of edgemaps (direction decided with Tord 2026-11-30)
+
+Rastermaps are to take the place of edgemaps and their name, once they do all edgemaps do. The
+state before this work is the tag `rastermaps-checkpoint-1`, to go back to if it is a dead end.
+Decided:
+
+- **The Edgemap API may change,** what is wanted is that the same things can be done. New
+  edgemaps go along rows, and turning them is for the widget that draws them.
+- **Two kinds, simple and complex, decided when the rastermap is created** and by nothing else:
+  simple is what edgemaps are today, with edge data that can be changed, complex is the generic
+  case. GPU backends may have a shader for each if that makes more than a little difference.
+- **Positions are 32 bits.**
+
+In this order:
+
+1. **Done:** positions at the top and at the bottom of bands as separate lists, shared between
+   bands and rows, see "Rastermaps: lists" under Decided.
+2. Changing part of the edge data of a simple rastermap, as `Edgemap::importSamples()` does: a
+   range of edges as well as of samples, and the existing tests for edgemaps run against it.
+   For complex ones only if a use for it turns up.
+3. All tinting and gradients: a tint for each color, and the tint of the device as it is where
+   it varies, which is flattened now (see KNOWN_ISSUES.md).
+4. Not asked for yet, needed before the name can change: a GPU backend, the simple kind first.
+   Then stream, C API and plugin, tiling, `renderSegments` and being drawn through a Warpmap.
 
 An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
 same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
@@ -140,20 +163,22 @@ What rastermaps lack to stand in for them:
   them for fills and outlines. SoftBackend has tints for the segments of shapes already.
 - **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
   none of them, tests and the plugin interface do.
-- **Changing part of the content.** An edgemap takes new samples for some of its columns. A
-  rastermap is written anew. For all 480 columns of the wave that is 29 us against 18.
+- **Changing part of the content.** An edgemap takes new samples for some of its columns and
+  edges. A simple rastermap takes them for some of its rows, all edges, a complex one is
+  written anew.
 - GPU backends, stream, C API and plugin, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
 
-- Upright, down columns: 182 us as edgemap, 191 as the rastermap turned. With new samples for
-  every draw 199 and 221.
+- Upright, down columns: 181 us as edgemap, 192 as a simple rastermap turned. With new
+  samples for every draw 198 and 211.
 - Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us as
-  edgemap, 56 as rastermap.
-- Upright as a RastermapFigure of three polygons, with rows across the wave: 151 us to draw,
+  edgemap, 55 as rastermap.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 153 us to draw,
   less than either, but 0.7 ms to generate, so not for a chart that moves.
-- Size: 7.7 KB as edgemap, 16 KB as rastermap on its side, 40 KB as the upright figure.
+- Size: 7.7 KB as edgemap and as simple rastermap, 17.8 KB written row by row into a complex
+  one, 36 KB as the upright figure.
 
 Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
 
@@ -663,8 +688,8 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   doesn't depend on where in the row it is. Bands are added up, not blended one after another.
 - **Colors are a table of the rastermap,** so a color can change without the rows, and a draw
   takes none. One color so far.
-- **An edge is 6 bytes:** two positions of 20 bits in spx, so a rastermap is at most 16383
-  pixels wide, and a color of 8 bits. A row is its number of bands, then for each band its
+- **An edge is 6 bytes** (until 2026-11-30, see "Rastermaps: lists" below)**:** two positions
+  of 20 bits in spx, so a rastermap is at most 16383 pixels wide, and a color of 8 bits. A row is its number of bands, then for each band its
   height, its number of edges and its edges, with an offset of 4 bytes to each row: 22 bytes
   for a row a wire passes through.
 - **Rows that are the same as the row before them are kept once,** with the same offset, which
@@ -770,6 +795,58 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
   across the chart leaves the 40 edges of its bars and grid in every row it passes.
 - **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
   a join less than half the thickness from an end with a flat cap would stick out beyond it.
+
+### Rastermaps: lists (2026-11-30)
+
+Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
+
+- **A band points at three lists** with an entry for each of its edges: positions at its top,
+  positions at its bottom, 32 bits each, and the color right of each edge, 8 bits. Lists are
+  plain arrays, so bands share them: the bottom of a band is the top of the next where its
+  edges go on, also where two of them cross in between, as the positions are the same and only
+  the colors change. Where an edge begins or ends the count changes and nothing is shared.
+- **The writer is as it was,** `addEdge()` with a top and a bottom, so generators and tests are
+  unchanged. When a band ends its lists are looked for in three places only, where edges that
+  go on would have them: the bottom and the top of the band before, and its own top. Colors in
+  those of the band before. Nothing is searched for. A row that is the same as the one before
+  is still kept once, compared by what its bands have.
+- **A simple rastermap** (`Blueprint::edges`) is the samples and nothing else: for each of its
+  rows + 1 samples the positions of its edges, and one list of colors. No bands and no table
+  of rows are kept, `Rastermap::band()` makes them up. `setSamples()` writes any of the
+  samples, kept in order and within the rastermap, `setEdgeColor()` the color right of an edge.
+  This is what an edgemap has, in the same 4 bytes a sample. A complex rastermap takes neither.
+- **Backends read both kinds the same way,** `rowBands()` and `band()`, so the kernels and
+  ReferenceBackend have no knowledge of the kinds.
+- **What it cost in size,** gfxdevicetester's figures, checkpoint against lists:
+
+  | | bands | edges | before | lists | |
+  |---|---|---|---|---|---|
+  | Wave, simple | 480 | 1920 | 16.3 KB | 7.7 KB | -53% |
+  | Wave, complex | 480 | 1920 | 16.3 KB | 17.8 KB | +9% |
+  | Box | 481 | 962 | 2.0 KB | 2.5 KB | +24% |
+  | Triangle | 458 | 916 | 10.1 KB | 13.3 KB | +32% |
+  | Disc | 500 | 1000 | 10.9 KB | 14.4 KB | +32% |
+  | Donut | 517 | 1548 | 14.2 KB | 16.9 KB | +19% |
+  | Wires, 18 of them | 4464 | 8928 | 48.5 KB | 63.5 KB | +31% |
+  | Landscape | 1222 | 15687 | 102 KB | 100 KB | -2% |
+  | Icons | 1140 | 35630 | 221 KB | 198 KB | -10% |
+  | Chart | 1304 | 39735 | 232 KB | 203 KB | -12% |
+  | Mosaic | 9088 | 335847 | 2.06 MB | 1.83 MB | -11% |
+
+  A band is 16 bytes and a row 5, where they were 4 and 6, and an edge is 4 bytes where its
+  positions and color are shared (one new position), 5 where the colors are not and 9 where
+  nothing is, where it was 6. So figures with two edges in a row grew by a third and figures
+  of many edges shrank by a tenth: less than hoped for those, as 6 bytes was already tight
+  and colors change from band to band where shapes cross. Only the simple kind is clearly
+  smaller.
+- **What it cost in time,** SoftBackend, same session: drawing is within 3% either way for all
+  47 tests. Writing is slower, by about 20 ns a band for collecting and comparing its lists: a
+  donut generated and drawn 106 us where it took 93, a triangle 64 for 55, the wave written
+  row by row and drawn 227 for 220. The wave as a simple rastermap with all samples set anew
+  takes 211, the edgemap 198.
+- **Not done:** rows of a simple rastermap that are the same are not drawn together, as its
+  rows are not compared. `Rastermap::maxWidth()` is still 16383, which the lists no longer
+  need.
 
 ### Build setup (2026-11)
 

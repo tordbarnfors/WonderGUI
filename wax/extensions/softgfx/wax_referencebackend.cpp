@@ -2963,13 +2963,14 @@ namespace wax
 					const int column = originX + (x - dest.x) * xx + (y - dest.y) * yx;
 					const int row = originY + (x - dest.x) * xy + (y - dest.y) * yy;
 
-					const uint16_t* p = pRastermap->row(row);
-					const int nBands = *p++;
+					const int nBands = pRastermap->rowBands(row);
 
-					for (int band = 0; band < nBands; band++)
+					for (int b = 0; b < nBands; b++)
 					{
-						const double height = *p++ / 64.0;
-						const int nEdges = *p++;
+						const Rastermap::Band band = pRastermap->band(row, b);
+
+						const double height = band.height / 64.0;
+						const int nEdges = band.nEdges;
 
 						int color = 0;
 						double right = 0.0;						// Of the pixel right of the latest edge.
@@ -2981,9 +2982,8 @@ namespace wax
 
 							if (i < nEdges)
 							{
-								const Rastermap::Edge edge = Rastermap::readEdge(p);
-								nextRight = _rightOfEdge(edge.xTop / 64.0, edge.xBottom / 64.0, column);
-								nextColor = edge.color;
+								nextRight = _rightOfEdge(band.pTop[i] / 64.0, band.pBottom[i] / 64.0, column);
+								nextColor = band.pColors[i];
 							}
 
 							if (color > 0 && color <= nColors)

@@ -13,9 +13,10 @@
 //
 // An edgemap has its edges as samples along x, so a rastermap with the same edges has them
 // along its rows and shows the wave on its side, unless it is drawn turned. The tests that do
-// that write the samples straight into the rows, as an edgemap built on a rastermap would. The
-// tests with RastermapFigure draw the wave the right way up without turning it, from the
-// outlines of its three parts, as any figure.
+// that have the samples as the edges of the rows: written row by row into a complex rastermap,
+// and set as the samples of a simple one, which is what an edgemap is. The tests with
+// RastermapFigure draw the wave the right way up without turning it, from the outlines of its
+// three parts, as any figure.
 
 class EdgemapCompareTests : public TestSuite
 {
@@ -28,9 +29,12 @@ public:
 		addTest("Wave by edgemap, turned", &EdgemapCompareTests::byEdgemapTurned);
 		addTest("Wave by rastermap, on its side", &EdgemapCompareTests::byRastermap);
 		addTest("Wave by rastermap, turned upright", &EdgemapCompareTests::byRastermapTurned);
+		addTest("Wave by simple rastermap, on its side", &EdgemapCompareTests::bySimple);
+		addTest("Wave by simple rastermap, turned upright", &EdgemapCompareTests::bySimpleTurned);
 		addTest("Wave by RastermapFigure", &EdgemapCompareTests::byFigure);
 		addTest("Wave by edgemap, new samples each time", &EdgemapCompareTests::byEdgemapNew);
 		addTest("Wave by rastermap, turned upright, new samples each time", &EdgemapCompareTests::byRastermapNew);
+		addTest("Wave by simple rastermap, turned upright, new samples each time", &EdgemapCompareTests::bySimpleNew);
 		addTest("Wave by RastermapFigure, new samples each time", &EdgemapCompareTests::byFigureNew);
 	}
 
@@ -44,12 +48,20 @@ public:
 		m_pRastermap->setColor(0, c_outline);
 		m_pRastermap->setColor(1, c_fill);
 
+		m_pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2, _.edges = c_edges));
+		m_pSimple->setColor(0, c_outline);
+		m_pSimple->setColor(1, c_fill);
+
+		for (int e = 0; e < c_edges; e++)
+			m_pSimple->setEdgeColor(e, c_edgeColors[e]);
+
 		m_pFigure = RastermapFigure::create();
 
 		m_phase = 0;
 		makeSamples(0);
 		writeEdgemap();
 		writeRastermap();
+		writeSimple();
 		writeFigure(m_pFigure);
 		return true;
 	}
@@ -58,6 +70,7 @@ public:
 	{
 		m_pEdgemap = nullptr;
 		m_pRastermap = nullptr;
+		m_pSimple = nullptr;
 		m_pFigure = nullptr;
 		return true;
 	}
@@ -88,6 +101,18 @@ public:
 		return true;
 	}
 
+	bool bySimple(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->drawRastermap({ 64 * 16, 64 * 16 }, m_pSimple);
+		return true;
+	}
+
+	bool bySimpleTurned(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->flipDrawRastermap({ 64 * 16, 64 * 16 }, m_pSimple, GfxFlip::Rot90FlipX);
+		return true;
+	}
+
 	bool byFigure(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		m_pFigure->draw(pDevice, { 64 * 16, 64 * 16 });
@@ -112,6 +137,14 @@ public:
 		return true;
 	}
 
+	bool bySimpleNew(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		makeSamples(++m_phase);
+		writeSimple();
+		pDevice->flipDrawRastermap({ 64 * 16, 64 * 16 }, m_pSimple, GfxFlip::Rot90FlipX);
+		return true;
+	}
+
 	bool byFigureNew(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		makeSamples(++m_phase);
@@ -131,6 +164,8 @@ private:
 
 	static inline const Color c_fill = Color(700, 1900, 4096, 4096);
 	static inline const Color c_outline = Color(4096, 2600, 600, 4096);
+
+	static constexpr int c_edgeColors[c_edges] = { 1, 2, 1, 0 };		// Under each edge: outline, fill, outline, none.
 
 	// Edges from the top: above and below the top line of the wave, which is 3 pixels thick,
 	// and above and below its bottom line, which is 1. Sample i of edge e is m_samples[e * c_samples + i].
@@ -161,8 +196,6 @@ private:
 
 	void writeRastermap()
 	{
-		const int colors[c_edges] = { 1, 2, 1, 0 };
-
 		m_pRastermap->beginContent();
 
 		for (int row = 0; row < c_width; row++)
@@ -171,10 +204,23 @@ private:
 			m_pRastermap->addBand(64);
 
 			for (int e = 0; e < c_edges; e++)
-				m_pRastermap->addEdge(m_samples[e * c_samples + row], m_samples[e * c_samples + row + 1], colors[e]);
+				m_pRastermap->addEdge(m_samples[e * c_samples + row], m_samples[e * c_samples + row + 1], c_edgeColors[e]);
 		}
 
 		m_pRastermap->endContent();
+	}
+
+	// The samples as those of a simple rastermap, which has them sample by sample.
+
+	void writeSimple()
+	{
+		m_simpleSamples.resize(c_edges * c_samples);
+
+		for (int i = 0; i < c_samples; i++)
+			for (int e = 0; e < c_edges; e++)
+				m_simpleSamples[i * c_edges + e] = m_samples[e * c_samples + i];
+
+		m_pSimple->setSamples(0, c_samples, m_simpleSamples.data());
 	}
 
 	// The wave as three shapes, each what is between two of the edges.
@@ -200,8 +246,10 @@ private:
 
 	Edgemap_p			m_pEdgemap;
 	Rastermap_p			m_pRastermap;
+	Rastermap_p			m_pSimple;
 	RastermapFigure_p	m_pFigure;
 
 	std::vector<spx>	m_samples;
+	std::vector<spx>	m_simpleSamples;
 	int					m_phase = 0;
 };

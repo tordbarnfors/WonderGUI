@@ -281,6 +281,8 @@ namespace
 RastermapTest::RastermapTest()
 {
 	ADD_TEST(contentTest);
+	ADD_TEST(sharedListsTest);
+	ADD_TEST(simpleTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -307,7 +309,7 @@ bool RastermapTest::contentTest(std::ostream& output)
 
 	TEST_ASSERT(pMap->pixelSize() == SizeI(10000, 4));
 	TEST_ASSERT(pMap->nbColors() == 3);
-	TEST_ASSERT(pMap->row(0)[0] == 0 && pMap->row(3)[0] == 0);
+	TEST_ASSERT(!pMap->isSimple() && pMap->rowBands(0) == 0 && pMap->rowBands(3) == 0);
 
 	pMap->beginContent();
 
@@ -330,27 +332,29 @@ bool RastermapTest::contentTest(std::ostream& output)
 
 	TEST_ASSERT(pMap->nbBands() == 3 && pMap->nbEdges() == 6 && pMap->maxBands() == 2 && pMap->maxEdges() == 3);
 
-	const uint16_t* p = pMap->row(0);
-	TEST_ASSERT(p[0] == 2 && p[1] == 20 && p[2] == 2);
-	p += 3;
+	TEST_ASSERT(pMap->rowBands(0) == 2);
 
-	Rastermap::Edge edge = Rastermap::readEdge(p);
-	TEST_ASSERT(edge.xTop == 64 * 3 + 7 && edge.xBottom == 64 * 5 && edge.color == 1);
-	edge = Rastermap::readEdge(p);
-	TEST_ASSERT(edge.xTop == 64 * 9000 + 63 && edge.xBottom == 64 * 9999 + 1 && edge.color == 0);
+	Rastermap::Band band = pMap->band(0, 0);
+	TEST_ASSERT(band.height == 20 && band.nEdges == 2);
+	TEST_ASSERT(band.pTop[0] == 64 * 3 + 7 && band.pBottom[0] == 64 * 5 && band.pColors[0] == 1);
+	TEST_ASSERT(band.pTop[1] == 64 * 9000 + 63 && band.pBottom[1] == 64 * 9999 + 1 && band.pColors[1] == 0);
 
-	TEST_ASSERT(p[0] == 44 && p[1] == 1);
-	p += 2;
-	edge = Rastermap::readEdge(p);
-	TEST_ASSERT(edge.xTop == 0 && edge.xBottom == 64 * 10000 && edge.color == 3);
+	band = pMap->band(0, 1);
+	TEST_ASSERT(band.height == 44 && band.nEdges == 1);
+	TEST_ASSERT(band.pTop[0] == 0 && band.pBottom[0] == 64 * 10000 && band.pColors[0] == 3);
 
-	TEST_ASSERT(pMap->row(1)[0] == 0 && pMap->row(3)[0] == 0);
+	TEST_ASSERT(pMap->rowBands(1) == 0 && pMap->rowBands(3) == 0);
+	TEST_ASSERT(pMap->rowBands(2) == 1);
 
-	p = pMap->row(2);
-	TEST_ASSERT(p[0] == 1 && p[1] == 64 && p[2] == 3);
-	p += 3;
-	edge = Rastermap::readEdge(p);
-	TEST_ASSERT(edge.xTop == 70000 && edge.xBottom == 70001 && edge.color == 2);
+	band = pMap->band(2, 0);
+	TEST_ASSERT(band.height == 64 && band.nEdges == 3);
+	TEST_ASSERT(band.pTop[0] == 70000 && band.pBottom[0] == 70001 && band.pColors[0] == 2);
+	TEST_ASSERT(band.pTop[1] == 640000 && band.pBottom[1] == 640000 && band.pColors[1] == 1);			// Kept within the rastermap.
+	TEST_ASSERT(band.pTop[2] == 640000 && band.pBottom[2] == 640000 && band.pColors[2] == 0);
+
+	// Nothing here goes on from one band into the next, so every position is kept.
+
+	TEST_ASSERT(pMap->nbPositions() == 12);
 
 	// Colors
 
@@ -374,14 +378,237 @@ bool RastermapTest::contentTest(std::ostream& output)
 	pMap->endContent();
 
 	TEST_ASSERT(pMap->sameRows(0) == 3 && pMap->sameRows(1) == 2 && pMap->sameRows(2) == 1 && pMap->sameRows(3) == 1);
-	TEST_ASSERT(pMap->row(0) == pMap->row(2) && pMap->row(0) != pMap->row(3));
+	TEST_ASSERT(pMap->band(0, 0).pTop == pMap->band(2, 0).pTop && pMap->band(0, 0).pTop != pMap->band(3, 0).pTop);
+
+	// Upright edges are one list for top and bottom, and the last row has that for its bottom
+	// and one of its own for its top.
+
+	TEST_ASSERT(pMap->band(0, 0).pTop == pMap->band(0, 0).pBottom && pMap->band(3, 0).pBottom == pMap->band(0, 0).pTop);
+	TEST_ASSERT(pMap->nbPositions() == 4 && pMap->nbEdges() == 8);
 
 	pMap->beginContent();
 	pMap->endContent();
 
-	TEST_ASSERT(pMap->sameRows(0) == 4 && pMap->row(0)[0] == 0);
+	TEST_ASSERT(pMap->sameRows(0) == 4 && pMap->rowBands(0) == 0);
 
 	return true;
+}
+
+//____ sharedListsTest() ______________________________________________________
+// Where edges go on from one band or row into the next, the bottom of the one is the top of
+// the other and kept once, also where two edges cross in between and where a row has bands.
+// Colors are kept once for as long as they are the same.
+
+bool RastermapTest::sharedListsTest(std::ostream& output)
+{
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 100, 6 }, _.colors = 3));
+
+	pMap->beginContent();
+
+	// Rows 0-2: two edges leaning, going on from row to row.
+
+	for (int row = 0; row < 3; row++)
+	{
+		pMap->beginRow();
+		pMap->addBand(64);
+		pMap->addEdge(640 + row * 100, 640 + (row + 1) * 100, 1);
+		pMap->addEdge(3200 - row * 50, 3200 - (row + 1) * 50, 0);
+	}
+
+	// Row 3: two bands. The edges meet at the bottom of the first and have crossed in the
+	// second, with another color between them.
+
+	pMap->beginRow();
+	pMap->addBand(32);
+	pMap->addEdge(940, 2000, 1);
+	pMap->addEdge(3050, 2000, 0);
+	pMap->addBand(32);
+	pMap->addEdge(2000, 1500, 2);
+	pMap->addEdge(2000, 2500, 0);
+
+	// Row 4: goes on, and a third edge begins, so nothing to share with.
+
+	pMap->beginRow();
+	pMap->addBand(64);
+	pMap->addEdge(1500, 1400, 2);
+	pMap->addEdge(2500, 2600, 0);
+	pMap->addEdge(5000, 5100, 3);
+
+	pMap->endContent();
+
+	TEST_ASSERT(pMap->nbEdges() == 13);
+
+	for (int row = 0; row < 2; row++)
+		TEST_ASSERT(pMap->band(row, 0).pBottom == pMap->band(row + 1, 0).pTop);
+
+	TEST_ASSERT(pMap->band(2, 0).pBottom == pMap->band(3, 0).pTop);
+	TEST_ASSERT(pMap->band(3, 0).pBottom == pMap->band(3, 1).pTop);
+	TEST_ASSERT(pMap->band(3, 1).pBottom != pMap->band(4, 0).pTop);
+
+	// Four lists for rows 0-2, two more for row 3, and both of row 4, which has three edges.
+
+	TEST_ASSERT(pMap->nbPositions() == 4 * 2 + 2 * 2 + 2 * 3);
+
+	TEST_ASSERT(pMap->band(0, 0).pColors == pMap->band(2, 0).pColors && pMap->band(0, 0).pColors == pMap->band(3, 0).pColors);
+	TEST_ASSERT(pMap->band(3, 1).pColors != pMap->band(3, 0).pColors);
+	TEST_ASSERT(pMap->band(3, 1).pColors[0] == 2 && pMap->band(4, 0).pColors[2] == 3);
+
+	// Read back as written.
+
+	Rastermap::Band band = pMap->band(3, 1);
+	TEST_ASSERT(band.height == 32 && band.nEdges == 2 && band.pTop[0] == 2000 && band.pTop[1] == 2000 && band.pBottom[0] == 1500 && band.pBottom[1] == 2500);
+
+	band = pMap->band(1, 0);
+	TEST_ASSERT(band.pTop[0] == 740 && band.pBottom[0] == 840 && band.pTop[1] == 3150 && band.pBottom[1] == 3100);
+
+	// Rows of two bands that are the same are kept once, though their lists are not next to
+	// those they are the same as when written.
+
+	pMap->beginContent();
+
+	for (int row = 0; row < 4; row++)
+	{
+		pMap->beginRow();
+		pMap->addBand(40);
+		pMap->addEdge(640, 700, 1);
+		pMap->addEdge(1280, 1280, 0);
+		pMap->addBand(24);
+		pMap->addEdge(2000, 2100, 2);
+	}
+
+	pMap->endContent();
+
+	TEST_ASSERT(pMap->sameRows(0) == 4 && pMap->nbPositions() == 2 * 2 + 2 * 1);
+
+	return true;
+}
+
+//____ simpleTest() ___________________________________________________________
+// A simple rastermap has samples for its edges between its rows, is empty until they are set,
+// keeps them in order and within itself, and is drawn as a complex one written with the same
+// edges, by SoftBackend, LinearBackend and ReferenceBackend alike. Samples can be set again,
+// some of them at a time.
+
+bool RastermapTest::simpleTest(std::ostream& output)
+{
+	const int c_rows = 60, c_edges = 4;
+
+	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2, _.edges = c_edges));
+	auto pComplex = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2));
+
+	TEST_ASSERT(pSimple->isSimple() && pSimple->rowEdges() == c_edges && !pComplex->isSimple());
+	TEST_ASSERT(pSimple->contentBytes() == (c_rows + 1) * c_edges * 4 + c_edges);
+	TEST_ASSERT(pSimple->rowBands(0) == 1 && pSimple->sameRows(0) == 1 && pSimple->maxBands() == 1 && pSimple->maxEdges() == c_edges);
+
+	const Color colors[2] = { Color(4096, 800, 300, 4096), Color(300, 900, 4096, 2200) };
+	pSimple->setColors(0, 2, colors);
+	pComplex->setColors(0, 2, colors);
+
+	// Neither kind takes what is for the other.
+
+	spx one[c_edges] = { 0, 0, 0, 0 };
+
+	TEST_ASSERT(!pComplex->setSamples(0, 1, one) && !pComplex->setEdgeColor(0, 1));
+	TEST_ASSERT(!pSimple->setSamples(0, c_rows + 2, one) && !pSimple->setSamples(-1, 1, one) && !pSimple->setEdgeColor(c_edges, 1));
+
+	pSimple->beginContent();
+	pSimple->beginRow();
+	pSimple->addBand(64);
+	pSimple->addEdge(0, 0, 1);
+	pSimple->endContent();
+
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	auto simpleScene = [&](GfxDevice* pDevice) { pDevice->drawRastermap({ 64 * 10, 64 * 8 }, pSimple); };
+	auto complexScene = [&](GfxDevice* pDevice) { pDevice->drawRastermap({ 64 * 10, 64 * 8 }, pComplex); };
+
+	// Empty until set.
+
+	TEST_ASSERT(render(TestBackend::Soft, background, simpleScene) == render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	// Two bands of color with none between them, edges leaning and waving.
+
+	const int edgeColors[c_edges] = { 1, 0, 2, 0 };
+
+	for (int i = 0; i < c_edges; i++)
+		TEST_ASSERT(pSimple->setEdgeColor(i, edgeColors[i]));
+
+	std::vector<spx> samples((c_rows + 1) * c_edges);
+
+	auto fill = [&](int phase)
+	{
+		for (int y = 0; y <= c_rows; y++)
+		{
+			const spx wave = spx(std::sin((y + phase) / 7.0) * 400);
+
+			samples[y * c_edges] = 64 * 10 + y * 20 + wave;
+			samples[y * c_edges + 1] = 64 * 30 + y * 20 + wave;
+			samples[y * c_edges + 2] = 64 * 60 - wave / 2 + y * 37;
+			samples[y * c_edges + 3] = 64 * 95 - wave / 2 + y * 9;
+		}
+	};
+
+	auto writeComplex = [&]()
+	{
+		pComplex->beginContent();
+
+		for (int y = 0; y < c_rows; y++)
+		{
+			pComplex->beginRow();
+			pComplex->addBand(64);
+
+			for (int i = 0; i < c_edges; i++)
+				pComplex->addEdge(pSimple->samples(y)[i], pSimple->samples(y + 1)[i], edgeColors[i]);
+		}
+
+		pComplex->endContent();
+	};
+
+	fill(0);
+	TEST_ASSERT(pSimple->setSamples(0, c_rows + 1, samples.data()));
+	writeComplex();
+
+	// A complex one written with the same edges shares all it can, and is still larger.
+
+	TEST_ASSERT(pComplex->nbPositions() == pSimple->nbPositions() && pComplex->contentBytes() > pSimple->contentBytes());
+
+	auto soft = render(TestBackend::Soft, background, simpleScene);
+
+	TEST_ASSERT(soft != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	if (!compare(output, "Simple", soft, "simple", render(TestBackend::Soft, background, complexScene), "complex", 0))
+		return false;
+
+	if (!compare(output, "Simple", soft, "SoftBackend", render(TestBackend::Reference, background, simpleScene), "ReferenceBackend", 2))
+		return false;
+
+	if (!compare(output, "Simple", render(TestBackend::Linear, background, simpleScene), "LinearBackend", soft, "SoftBackend", 0))
+		return false;
+
+	// Some of the samples set again.
+
+	fill(11);
+	TEST_ASSERT(pSimple->setSamples(20, 41, samples.data() + 20 * c_edges));
+	TEST_ASSERT(pSimple->samples(19)[0] != samples[19 * c_edges] && pSimple->samples(20)[0] == samples[20 * c_edges] && pSimple->samples(41)[0] != samples[41 * c_edges]);
+
+	writeComplex();
+
+	auto changed = render(TestBackend::Soft, background, simpleScene);
+
+	TEST_ASSERT(changed != soft);
+
+	if (!compare(output, "Simple, changed", changed, "simple", render(TestBackend::Soft, background, complexScene), "complex", 0))
+		return false;
+
+	// Edges out of order and outside are moved: to the one before, and into the rastermap.
+
+	const spx unruly[c_edges] = { 64 * 50, 64 * 20, -500, 64 * 500 };
+	TEST_ASSERT(pSimple->setSamples(5, 6, unruly));
+	TEST_ASSERT(pSimple->samples(5)[0] == 64 * 50 && pSimple->samples(5)[1] == 64 * 50 && pSimple->samples(5)[2] == 64 * 50 && pSimple->samples(5)[3] == 64 * 120);
+
+	writeComplex();
+
+	return compare(output, "Simple, moved", render(TestBackend::Soft, background, simpleScene), "simple", render(TestBackend::Soft, background, complexScene), "complex", 0);
 }
 
 //____ colorsTest() ___________________________________________________________
@@ -948,9 +1175,8 @@ bool RastermapTest::figureColorsTest(std::ostream& output)
 
 	// Rows are two edges for each red box, and two more where the window is.
 
-	const uint16_t* pRow = pMap->row(20);
-	TEST_ASSERT(pRow[0] == 1 && pRow[1] == 64 && pRow[2] == 6);
-	TEST_ASSERT(pMap->row(5)[2] == 4);
+	TEST_ASSERT(pMap->rowBands(20) == 1 && pMap->band(20, 0).height == 64 && pMap->band(20, 0).nEdges == 6);
+	TEST_ASSERT(pMap->band(5, 0).nEdges == 4);
 
 	const Color background = Color(4096, 4096, 4096, 4096);
 

@@ -75,7 +75,7 @@ namespace wax
 		const int64_t*	bounds() const { return m_bounds; }			// Left, top, right, bottom, spx.
 
 		// Writes all rows of a rastermap whose top-left corner is at pixel left, top. A shape
-		// has the color pColors gives it, as in Rastermap::Edge, and is even-odd if pEvenOdd
+		// has the color pColors gives it, as Rastermap::addEdge() takes it, and is even-odd if pEvenOdd
 		// says so.
 
 		void	write(Rastermap* pRastermap, int64_t left, int64_t top, spx tolerance, int nShapes, const uint8_t* pColors, const uint8_t* pEvenOdd);
