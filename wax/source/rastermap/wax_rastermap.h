@@ -60,15 +60,16 @@ namespace wax
 	 * The edges of a band are kept as three lists with an entry for each edge: where the edges
 	 * are at the top of the band, where they are at its bottom, and the color right of each.
 	 * A band only points at its lists, so bands share them: where edges go on from one band or
-	 * row into the next, the bottom of the one is the top of the other, kept once.
+	 * row into the next, the bottom of the one is the top of the other, kept once. The bottom
+	 * list of a band always comes right after its top list.
 	 *
 	 * There are two kinds, decided when the rastermap is created:
 	 *
-	 * - A complex rastermap (Blueprint::edges is 0) has any number of bands in a row and of
-	 *   edges in a band. Its content is written all at once, from the top, with
-	 *   beginContent(), beginRow(), addBand(), addEdge() and endContent(). Lists are shared
-	 *   where what is written allows it, and rows written one after another with the same
-	 *   bands and edges are kept once, see sameRows(), so a figure with long vertical
+	 * - A complex rastermap (Blueprint::edges is 0) has bands and edges as the figure needs
+	 *   them, up to maxBandEdges() edges in a band. Its content is written all at once, from
+	 *   the top, with beginContent(), beginRow(), addBand(), addEdge() and endContent(). Lists
+	 *   are shared where what is written allows it, and rows written one after another with
+	 *   the same bands and edges are kept once, see sameRows(), so a figure with long vertical
 	 *   stretches takes little room and time.
 	 *
 	 * - A simple rastermap (Blueprint::edges is the number of them) has the same edges in
@@ -135,13 +136,23 @@ namespace wax
 		// the edges of a band in the order they are added. Rows not begun when the content ends
 		// are empty. Edges of a band are to be in order from the left, at its top and at its
 		// bottom alike. color is right of the edge: 0 for none, otherwise 1 + index of color.
-		// A row can have 255 bands, more are left out. These do nothing for a simple rastermap.
+		// A band has a height of 1 to c_fullHeight, one without height is left out, as are bands
+		// beyond 255 in a row. These do nothing for a simple rastermap.
+		//
+		// There is a limit to what can be kept: maxBandEdges() edges in a band, and
+		// maxColorEntries() entries in the lists of colors, which are shared by bands after
+		// each other with the same colors in the same order. Content beyond either is too
+		// complex: endContent() then reports an error, leaves the rastermap empty and returns
+		// false.
 
 		void	beginContent();
 		void	beginRow();
 		void	addBand(int height);
 		void	addEdge(spx xTop, spx xBottom, int color);
-		void	endContent();
+		bool	endContent();
+
+		static constexpr int	maxBandEdges() { return c_maxBandEdges; }
+		static constexpr int	maxColorEntries() { return c_maxColorEntries; }
 
 		// Writing a simple rastermap. It has pixelSize().h + 1 samples: sample y is where its
 		// edges are at the top of row y, the last one where they are at the bottom of the last
@@ -168,7 +179,7 @@ namespace wax
 			int					height;				// 1 to c_fullHeight.
 			int					nEdges;
 			const spx*			pTop;				// Where the edges are at the top of the band, from the left of the rastermap...
-			const spx*			pBottom;			// ...and at its bottom.
+			const spx*			pBottom;			// ...and at its bottom, which is pTop + nEdges.
 			const uint8_t*		pColors;			// Right of each edge: 0 for none, otherwise 1 + index of color.
 		};
 
@@ -183,12 +194,14 @@ namespace wax
 		inline int		sameRows(int y) const;
 
 		// What the content takes and has. Bands and edges are counted as written, positions
-		// as kept: an edge has two positions, less where lists are shared.
+		// and color entries as kept: an edge has two positions and a color, less where lists
+		// are shared.
 
 		int		contentBytes() const;
 		int		nbBands() const { return m_nbBands; }
 		int		nbEdges() const { return m_nbEdges; }
 		int		nbPositions() const { return int(m_positions.size()); }
+		int		nbColorEntries() const { return int(m_edgeColors.size()); }
 		int		maxBands() const { return m_maxBands; }			// Most bands in a row.
 		int		maxEdges() const { return m_maxEdges; }			// Most edges in a band.
 
@@ -197,23 +210,29 @@ namespace wax
 		Rastermap(const Blueprint& bp);
 		virtual ~Rastermap() {}
 
+		// A band of a complex rastermap, 8 bytes: where its top list is in m_positions, with its
+		// bottom list right after, and in one word where its colors are in m_edgeColors (18
+		// bits), its number of edges (8 bits) and its height - 1 (6 bits).
+
 		struct BandData
 		{
-			uint16_t	height;
-			uint16_t	nEdges;
-			uint32_t	top;					// Lists of the band: offsets into m_positions...
-			uint32_t	bottom;
-			uint32_t	colors;					// ...and into m_edgeColors.
+			uint32_t	top;
+			uint32_t	packed;
+
+			int			colors() const { return int(packed & 0x3FFFF); }
+			int			nEdges() const { return int((packed >> 18) & 0xFF); }
+			int			height() const { return int(packed >> 26) + 1; }
 		};
 
 		void		_endBand();
 		void		_endRow();
-		uint32_t	_addPositions(const std::vector<spx>& list, const uint32_t* pCandidates, int nCandidates);
 		bool		_sameBand(const BandData& a, const BandData& b) const;
 
 		static constexpr int	c_maxWidth = 16383;
 		static constexpr int	c_maxColors = 255;
 		static constexpr int	c_maxRowBands = 255;
+		static constexpr int	c_maxBandEdges = 255;
+		static constexpr int	c_maxColorEntries = 1 << 18;
 
 		SizeI					m_size;
 		std::vector<Color>		m_colors;
@@ -238,6 +257,7 @@ namespace wax
 		int						m_row = 0;					// -1 before the first, the height when the content is ended.
 		bool					m_bRowOpen = false;
 		bool					m_bBandOpen = false;
+		bool					m_bTooComplex = false;		// More edges in a band or more entries of color than can be kept.
 		int						m_bandHeight = 0;
 		std::vector<spx>		m_bandTop;
 		std::vector<spx>		m_bandBottom;
@@ -272,7 +292,10 @@ namespace wax
 		}
 
 		const BandData& data = m_bands[m_rowFirstBand[y] + index];
-		return { data.height, data.nEdges, m_positions.data() + data.top, m_positions.data() + data.bottom, m_edgeColors.data() + data.colors };
+		const int nEdges = data.nEdges();
+		const spx* pTop = m_positions.data() + data.top;
+
+		return { data.height(), nEdges, pTop, pTop + nEdges, m_edgeColors.data() + data.colors() };
 	}
 
 	//____ sameRows() _________________________________________________________

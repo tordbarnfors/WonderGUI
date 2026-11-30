@@ -12,6 +12,7 @@ private:
 
 	bool contentTest(std::ostream& output);
 	bool sharedListsTest(std::ostream& output);
+	bool limitsTest(std::ostream& output);
 	bool simpleTest(std::ostream& output);
 	bool colorsTest(std::ostream& output);
 	bool coverageTest(std::ostream& output);

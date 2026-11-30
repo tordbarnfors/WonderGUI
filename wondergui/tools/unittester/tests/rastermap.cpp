@@ -282,6 +282,7 @@ RastermapTest::RastermapTest()
 {
 	ADD_TEST(contentTest);
 	ADD_TEST(sharedListsTest);
+	ADD_TEST(limitsTest);
 	ADD_TEST(simpleTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
@@ -380,11 +381,12 @@ bool RastermapTest::contentTest(std::ostream& output)
 	TEST_ASSERT(pMap->sameRows(0) == 3 && pMap->sameRows(1) == 2 && pMap->sameRows(2) == 1 && pMap->sameRows(3) == 1);
 	TEST_ASSERT(pMap->band(0, 0).pTop == pMap->band(2, 0).pTop && pMap->band(0, 0).pTop != pMap->band(3, 0).pTop);
 
-	// Upright edges are one list for top and bottom, and the last row has that for its bottom
-	// and one of its own for its top.
+	// The bottom list of a band is right after its top list, also where they are the same.
+	// The last row begins where the others don't end, so it has two lists of its own.
 
-	TEST_ASSERT(pMap->band(0, 0).pTop == pMap->band(0, 0).pBottom && pMap->band(3, 0).pBottom == pMap->band(0, 0).pTop);
-	TEST_ASSERT(pMap->nbPositions() == 4 && pMap->nbEdges() == 8);
+	TEST_ASSERT(pMap->band(0, 0).pBottom == pMap->band(0, 0).pTop + 2 && pMap->band(3, 0).pBottom == pMap->band(3, 0).pTop + 2);
+	TEST_ASSERT(pMap->nbPositions() == 8 && pMap->nbEdges() == 8 && pMap->nbColorEntries() == 2);
+	TEST_ASSERT(pMap->contentBytes() == 8 * 4 + 2 + 2 * 8 + 4 * 5);
 
 	pMap->beginContent();
 	pMap->endContent();
@@ -451,6 +453,7 @@ bool RastermapTest::sharedListsTest(std::ostream& output)
 
 	TEST_ASSERT(pMap->band(0, 0).pColors == pMap->band(2, 0).pColors && pMap->band(0, 0).pColors == pMap->band(3, 0).pColors);
 	TEST_ASSERT(pMap->band(3, 1).pColors != pMap->band(3, 0).pColors);
+	TEST_ASSERT(pMap->nbColorEntries() == 2 + 2 + 3);
 	TEST_ASSERT(pMap->band(3, 1).pColors[0] == 2 && pMap->band(4, 0).pColors[2] == 3);
 
 	// Read back as written.
@@ -479,6 +482,77 @@ bool RastermapTest::sharedListsTest(std::ostream& output)
 	pMap->endContent();
 
 	TEST_ASSERT(pMap->sameRows(0) == 4 && pMap->nbPositions() == 2 * 2 + 2 * 1);
+
+	return true;
+}
+
+//____ limitsTest() ___________________________________________________________
+// A band takes maxBandEdges() edges and the lists of colors maxColorEntries() entries. Content
+// beyond either is refused as a whole: endContent() returns false, reports an error and leaves
+// the rastermap empty. It can be written again after that.
+
+bool RastermapTest::limitsTest(std::ostream& output)
+{
+	const int c_edges = Rastermap::maxBandEdges();
+
+	TEST_ASSERT(c_edges == 255 && Rastermap::maxColorEntries() == 262144);
+
+	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 2000, 1100 }, _.colors = 2));
+
+	int nErrors = 0;
+
+	auto pOldHandler = wax::Base::errorHandler();
+	wax::Base::setErrorHandler([&nErrors](wax::Error& error) { if (error.code == ErrorCode::ResourceExhausted) nErrors++; });
+
+	auto write = [&](int nRows, int nEdges, bool bAlternate)
+	{
+		pMap->beginContent();
+
+		for (int row = 0; row < nRows; row++)
+		{
+			pMap->beginRow();
+			pMap->addBand(64);
+
+			for (int i = 0; i < nEdges; i++)
+				pMap->addEdge(i * 256 + row, i * 256 + row + 1, ((i + (bAlternate ? row : 0)) & 1) + 1);
+		}
+
+		return pMap->endContent();
+	};
+
+	// As many edges as a band takes, and one more.
+
+	bool bFull = write(3, c_edges, false);
+	const int fullEdges = pMap->nbEdges(), fullBand = pMap->band(2, 0).nEdges, fullColors = pMap->nbColorEntries();
+	const spx lastTop = pMap->band(2, 0).pTop[c_edges - 1], lastBottom = pMap->band(2, 0).pBottom[c_edges - 1];
+
+	bool bOver = write(3, c_edges + 1, false);
+	const int overBands = pMap->rowBands(0) + pMap->rowBands(2), overBytes = pMap->contentBytes();
+
+	// Colors in the same order in every row are kept once, however many rows. Colors that
+	// differ from the row before are kept for each, which is too much after 1028 rows of 255.
+
+	bool bSameColors = write(1100, c_edges, false);
+	const int sameEntries = pMap->nbColorEntries();
+
+	bool bWithin = write(1028, c_edges, true);
+	const int withinEntries = pMap->nbColorEntries();
+
+	bool bBeyond = write(1029, c_edges, true);
+	const int beyondEntries = pMap->nbColorEntries();
+
+	bool bAgain = write(3, 4, false);
+
+	wax::Base::setErrorHandler(pOldHandler);
+
+	TEST_ASSERT(bFull && fullEdges == 3 * c_edges && fullBand == c_edges && fullColors == c_edges);
+	TEST_ASSERT(lastTop == 254 * 256 + 2 && lastBottom == 254 * 256 + 3);
+	TEST_ASSERT(!bOver && overBands == 0 && overBytes == 1100 * 5);
+	TEST_ASSERT(bSameColors && sameEntries == c_edges);
+	TEST_ASSERT(bWithin && withinEntries == 1028 * c_edges);
+	TEST_ASSERT(!bBeyond && beyondEntries == 0);
+	TEST_ASSERT(bAgain && pMap->rowBands(2) == 1 && pMap->band(2, 0).nEdges == 4);
+	TEST_ASSERT(nErrors == 2);
 
 	return true;
 }

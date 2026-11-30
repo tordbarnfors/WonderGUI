@@ -801,14 +801,16 @@ ReferenceBackend) that differed where polylines cross or turn back on themselves
 Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
 
 - **A band points at three lists** with an entry for each of its edges: positions at its top,
-  positions at its bottom, 32 bits each, and the color right of each edge, 8 bits. Lists are
+  positions at its bottom, 32 bits each, and the color right of each edge, 8 bits (an index
+  into the colors of the rastermap, not a color). Lists are
   plain arrays, so bands share them: the bottom of a band is the top of the next where its
   edges go on, also where two of them cross in between, as the positions are the same and only
   the colors change. Where an edge begins or ends the count changes and nothing is shared.
 - **The writer is as it was,** `addEdge()` with a top and a bottom, so generators and tests are
-  unchanged. When a band ends its lists are looked for in three places only, where edges that
-  go on would have them: the bottom and the top of the band before, and its own top. Colors in
-  those of the band before. Nothing is searched for. A row that is the same as the one before
+  unchanged. When a band ends its lists are looked for only where edges that go on would
+  have them: its top in the bottom of the band before (at first also in its top, and its
+  bottom in three places, until bands became 8 bytes, see below), colors in those of the
+  band before. Nothing is searched for. A row that is the same as the one before
   is still kept once, compared by what its bands have.
 - **A simple rastermap** (`Blueprint::edges`) is the samples and nothing else: for each of its
   rows + 1 samples the positions of its edges, and one list of colors. No bands and no table
@@ -846,6 +848,34 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
   donut generated and drawn 106 us where it took 93, a triangle 64 for 55, the wave written
   row by row and drawn 227 for 220. The wave as a simple rastermap with all samples set anew
   takes 211, the edgemap 198.
+- **Bands are 8 bytes, where they were 16 when the lists came. Decided with Tord, his
+  proposal:**
+  - The bottom list of a band always comes right after its top list, so it needs no offset of
+    its own. The top of a band can still be the bottom of the band before, as that bottom is
+    the last list written and the new bottom lands after it. What is lost is upright edges
+    having one list for top and bottom: at most 4% more positions in the test figures (Tight
+    turns), 0.1% for the mosaic. Rows of one band after each other are then laid out as the
+    samples of a simple rastermap are.
+  - The other word of a band has where its colors are (18 bits), its number of edges (8) and
+    its height - 1 (6). So a band has at most 255 edges and the lists of colors 262144
+    entries together: hard limits, `maxBandEdges()` and `maxColorEntries()`. The most edges in
+    a band of the test figures is 66 (Zigzags), 55 in the mosaic, which has 66728 entries of
+    color, which is why the offset is not 16 bits. Other figures have a few thousand at most.
+  - Content beyond a limit is refused as a whole: `endContent()` reports ResourceExhausted,
+    leaves the rastermap empty and returns false. A band cannot be split sideways, so there
+    is no way around 255 edges in a row: a chart of 130 bars or a line of small text as one
+    figure would not fit. Simple rastermaps have no bands and neither limit.
+  - Looked at and left: the band naming a numbered list of colors that has its own length,
+    which has no limits and costs 8 bytes for each list and a lookup for each band.
+  - Sizes, checkpoint / bands of 16 bytes / bands of 8: triangle 10.1 / 13.3 / 9.6 KB, disc
+    10.9 / 14.4 / 10.4, donut 14.2 / 16.9 / 12.8, the 18 wires 48.5 / 63.5 / 50.0, landscape
+    102 / 100 / 91, icons 221 / 198 / 191, chart 232 / 203 / 198, mosaic 2.06 / 1.83 / 1.75
+    MB, the wave written row by row 16.3 / 17.8 / 13.9. Everything is at or under the
+    checkpoint now except the wires, 3% over, and the box, 2.5 KB for 2.0, which is its 5
+    bytes a row.
+  - Drawing is within 1% of bands of 16 bytes, and writing a little faster with less to
+    compare: a donut generated and drawn 100 us (106 with 16 bytes, 93 at the checkpoint), a
+    triangle 59 (64, 55).
 - **Not done:** rows of a simple rastermap that are the same are not drawn together, as its
   rows are not compared. `Rastermap::maxWidth()` is still 16383, which the lists no longer
   need.

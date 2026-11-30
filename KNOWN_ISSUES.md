@@ -575,9 +575,13 @@ ROADMAP.md for what is left.
   factory of the backend as other resources are.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
-- **A complex rastermap with few edges in a row takes about a third more memory than before
-  its edges were kept as lists** (a donut 480 pixels across 16.9 KB for 14.2), as a band is
-  16 bytes and a row 5. See "Rastermaps: lists" in ROADMAP.md for the numbers.
+- **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144
+  entries together.** Content beyond that is refused as a whole: `Rastermap::endContent()`
+  reports ResourceExhausted and leaves the rastermap empty, and so do RastermapFigure and
+  RastermapPolyline, which draw nothing then. A band can't be divided sideways, so a row
+  that many shapes pass, such as 130 bars side by side, does not fit. How many entries of
+  color a figure needs depends on how its shapes cross and can't be told beforehand: 300
+  triangles over each other need 66728. See "Rastermaps: lists" in ROADMAP.md.
 - **Rows of a simple rastermap that are the same are drawn one by one,** where a complex one
   has them drawn together.
 

@@ -157,6 +157,7 @@ namespace wax
 		m_row = -1;
 		m_bRowOpen = false;
 		m_bBandOpen = false;
+		m_bTooComplex = false;
 		m_prevRow = -1;
 
 		m_nbBands = 0;
@@ -194,11 +195,11 @@ namespace wax
 
 		_endBand();
 
-		if (int(m_bands.size() - m_rowBandsStart) >= c_maxRowBands)
+		if (height < 1 || int(m_bands.size() - m_rowBandsStart) >= c_maxRowBands)
 			return;
 
 		m_bBandOpen = true;
-		m_bandHeight = std::min(std::max(height, 0), c_fullHeight);
+		m_bandHeight = std::min(height, c_fullHeight);
 
 		m_bandTop.clear();
 		m_bandBottom.clear();
@@ -212,8 +213,14 @@ namespace wax
 
 	void Rastermap::addEdge(spx xTop, spx xBottom, int color)
 	{
-		if (!m_bBandOpen || m_bandTop.size() >= 0xFFFF)
+		if (!m_bBandOpen)
 			return;
+
+		if (int(m_bandTop.size()) >= c_maxBandEdges)
+		{
+			m_bTooComplex = true;
+			return;
+		}
 
 		const spx limit = spx(m_size.w) * 64;
 
@@ -227,38 +234,32 @@ namespace wax
 
 	//____ endContent() _______________________________________________________
 
-	void Rastermap::endContent()
+	bool Rastermap::endContent()
 	{
 		if (m_simpleEdges > 0)
-			return;
+			return false;
 
 		_endRow();
-		m_row = m_size.h;
-	}
 
-	//____ _addPositions() ____________________________________________________
-	// Where list is in m_positions: at one of the candidates if it is what is there already,
-	// otherwise added.
+		const bool bTooComplex = m_bTooComplex;
 
-	uint32_t Rastermap::_addPositions(const std::vector<spx>& list, const uint32_t* pCandidates, int nCandidates)
-	{
-		for (int i = 0; i < nCandidates; i++)
+		if (bTooComplex)
 		{
-			const size_t at = pCandidates[i];
+			beginContent();
 
-			if (at + list.size() <= m_positions.size() && std::equal(list.begin(), list.end(), m_positions.begin() + at))
-				return uint32_t(at);
+			Base::throwError(ErrorLevel::Error, ErrorCode::ResourceExhausted, "Content is too complex for a Rastermap: more than maxBandEdges() edges in a band or more than maxColorEntries() entries of color. It is left empty.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 		}
 
-		const uint32_t at = uint32_t(m_positions.size());
-		m_positions.insert(m_positions.end(), list.begin(), list.end());
-		return at;
+		m_row = m_size.h;
+		return !bTooComplex;
 	}
 
 	//____ _endBand() _________________________________________________________
-	// The lists of the band are looked for where edges that go on would have them: its top
-	// is often the bottom of the band before it, or its top where edges are upright, and its
-	// bottom the same or its own top. Colors are often those of the band before.
+	// The bottom list of a band comes right after its top list. Where its edges go on from
+	// the band before, its top is the bottom of that band, which is the last list there is,
+	// so only its bottom is added. Colors are often those of the band before, or the first
+	// of them.
 
 	void Rastermap::_endBand()
 	{
@@ -267,57 +268,66 @@ namespace wax
 
 		m_bBandOpen = false;
 
-		BandData band;
-		band.height = uint16_t(m_bandHeight);
-		band.nEdges = uint16_t(m_bandTop.size());
-		band.top = 0;
-		band.bottom = 0;
-		band.colors = 0;
+		const size_t nEdges = m_bandTop.size();
 
-		if (band.nEdges > 0)
+		uint32_t top = 0;
+		size_t colors = 0;
+
+		if (nEdges > 0)
 		{
-			uint32_t candidates[3];
-			int nCandidates = 0;
+			const BandData* pPrev = (!m_bands.empty() && m_bands.back().nEdges() > 0) ? &m_bands.back() : nullptr;
 
-			if (!m_bands.empty() && m_bands.back().nEdges > 0)
+			// Top
+
+			const size_t prevBottom = pPrev ? size_t(pPrev->top) + pPrev->nEdges() : 0;
+
+			if (pPrev && size_t(pPrev->nEdges()) == nEdges && prevBottom + nEdges == m_positions.size() &&
+				std::equal(m_bandTop.begin(), m_bandTop.end(), m_positions.begin() + prevBottom))
 			{
-				candidates[nCandidates++] = m_bands.back().bottom;
-				candidates[nCandidates++] = m_bands.back().top;
+				top = uint32_t(prevBottom);
 			}
-
-			band.top = _addPositions(m_bandTop, candidates, nCandidates);
-
-			candidates[nCandidates++] = band.top;
-			band.bottom = _addPositions(m_bandBottom, candidates, nCandidates);
-
-			const size_t previous = (!m_bands.empty() && m_bands.back().nEdges > 0) ? m_bands.back().colors : m_edgeColors.size();
-
-			if (previous + m_bandColors.size() <= m_edgeColors.size() && std::equal(m_bandColors.begin(), m_bandColors.end(), m_edgeColors.begin() + previous))
-				band.colors = uint32_t(previous);
 			else
 			{
-				band.colors = uint32_t(m_edgeColors.size());
-				m_edgeColors.insert(m_edgeColors.end(), m_bandColors.begin(), m_bandColors.end());
+				top = uint32_t(m_positions.size());
+				m_positions.insert(m_positions.end(), m_bandTop.begin(), m_bandTop.end());
+			}
+
+			m_positions.insert(m_positions.end(), m_bandBottom.begin(), m_bandBottom.end());
+
+			// Colors
+
+			colors = pPrev ? size_t(pPrev->colors()) : m_edgeColors.size();
+
+			if (colors + nEdges > m_edgeColors.size() || !std::equal(m_bandColors.begin(), m_bandColors.end(), m_edgeColors.begin() + colors))
+			{
+				colors = m_edgeColors.size();
+
+				if (colors + nEdges > size_t(c_maxColorEntries))
+				{
+					m_bTooComplex = true;
+					colors = 0;
+				}
+				else
+					m_edgeColors.insert(m_edgeColors.end(), m_bandColors.begin(), m_bandColors.end());
 			}
 		}
 
-		m_bands.push_back(band);
+		m_bands.push_back({ top, uint32_t(colors) | (uint32_t(nEdges) << 18) | (uint32_t(m_bandHeight - 1) << 26) });
 	}
 
 	//____ _sameBand() ________________________________________________________
 
 	bool Rastermap::_sameBand(const BandData& a, const BandData& b) const
 	{
-		if (a.height != b.height || a.nEdges != b.nEdges)
+		if ((a.packed >> 18) != (b.packed >> 18))					// Height and number of edges.
 			return false;
 
 		const auto positions = m_positions.begin();
 		const auto colors = m_edgeColors.begin();
-		const int n = a.nEdges;
+		const int n = a.nEdges();
 
-		return (a.top == b.top || std::equal(positions + a.top, positions + a.top + n, positions + b.top)) &&
-			   (a.bottom == b.bottom || std::equal(positions + a.bottom, positions + a.bottom + n, positions + b.bottom)) &&
-			   (a.colors == b.colors || std::equal(colors + a.colors, colors + a.colors + n, colors + b.colors));
+		return (a.top == b.top || std::equal(positions + a.top, positions + a.top + n * 2, positions + b.top)) &&
+			   (a.colors() == b.colors() || std::equal(colors + a.colors(), colors + a.colors() + n, colors + b.colors()));
 	}
 
 	//____ _endRow() __________________________________________________________
