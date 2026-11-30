@@ -133,9 +133,11 @@ Decided:
 
 - **The Edgemap API may change,** what is wanted is that the same things can be done. New
   edgemaps go along rows, and turning them is for the widget that draws them.
-- **Two kinds, simple and complex, decided when the rastermap is created** and by nothing else:
-  simple is what edgemaps are today, with edge data that can be changed, complex is the generic
-  case. GPU backends may have a shader for each if that makes more than a little difference.
+- **Simple and complex, decided when the rastermap is created** and by nothing else: simple
+  is what edgemaps are today, with edge data that can be changed, complex is the generic
+  case. They are one structure, and simple is a guarantee about its layout, one value of an
+  enum that may get more (`Rastermap::Layout`, see "Rastermaps: lists" under Decided). GPU
+  backends may have a shader for each if that makes more than a little difference.
 - **Positions are 32 bits.**
 
 In this order:
@@ -177,8 +179,8 @@ rastermap strip kernel and turned drawing in place (see Decided):
   edgemap, 55 as rastermap.
 - Upright as a RastermapFigure of three polygons, with rows across the wave: 153 us to draw,
   less than either, but 0.7 ms to generate, so not for a chart that moves.
-- Size: 7.7 KB as edgemap and as simple rastermap, 17.8 KB written row by row into a complex
-  one, 36 KB as the upright figure.
+- Size: 7.7 KB as edgemap, 13.5 KB as rastermap, simple or written row by row, of which 7.7
+  are its samples. 32 KB as the upright figure.
 
 Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
 
@@ -812,7 +814,8 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
   bottom in three places, until bands became 8 bytes, see below), colors in those of the
   band before. Nothing is searched for. A row that is the same as the one before
   is still kept once, compared by what its bands have.
-- **A simple rastermap** (`Blueprint::edges`) is the samples and nothing else: for each of its
+- **A simple rastermap** (`Blueprint::edges`) is the samples and nothing else (at first, it
+  has rows and bands as any rastermap since "one structure" below): for each of its
   rows + 1 samples the positions of its edges, and one list of colors. No bands and no table
   of rows are kept, `Rastermap::band()` makes them up. `setSamples()` writes any of the
   samples, kept in order and within the rastermap, `setEdgeColor()` the color right of an edge.
@@ -885,8 +888,29 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
   colors is then words of 32 bits that can be in one buffer, and a row is one fetch. A
   third hard limit comes with it, 16.7 million bands kept, `maxKeptBands()`, which is 134 MB
   of bands.
-- **Not done:** rows of a simple rastermap that are the same are not drawn together, as its
-  rows are not compared. `Rastermap::maxWidth()` is still 16383, which the lists no longer
+- **One structure for all rastermaps, and `Rastermap::Layout` for what one guarantees about
+  it. Decided with Tord, his proposal,** so that tools, a saved format, the stream and GPU
+  backends have one format to deal with, and perhaps one way to draw through a Warpmap. A
+  simple rastermap has its word for each row and its bands as a complex one has, made when
+  it is created and never changed, 12 bytes a row more than its samples: the wave is 13.5 KB
+  where it was 7.7. That is taken for charts and scopes, as long as their samples can be set
+  in part.
+  - `Layout::Complex` guarantees nothing. `Layout::Simple` guarantees that row y has one
+    band, which is band y and a whole row, that its top list is at y * edges, so the
+    positions are a grid of (rows + 1) x edges and the bottom of a row is the top of the
+    next, and that all bands have the one list of colors at 0. An enum and not a flag, as
+    there may be other special cases. `Blueprint::layout`, with `Blueprint::edges` for Simple.
+  - What draws or reads a rastermap may use a guarantee and need not. SoftBackend,
+    LinearBackend and ReferenceBackend don't: they read rows and bands, and `Rastermap` has
+    no branch on the layout in what they call.
+  - The same edges written row by row with Layout::Complex end up laid out the same, to the
+    byte, which a unit test holds to. So Simple is a Complex rastermap with a promise, and
+    the right to set samples.
+  - It has the limit of bands: 255 edges in a row, where it had 65535.
+  - No difference in time: all 47 tests within 3% of before on SoftBackend, the wave as a
+    simple rastermap 192 us upright and 56 along rows, as before.
+- **Not done:** rows of a simple rastermap that are the same are not drawn together, as each
+  has a band of its own. `Rastermap::maxWidth()` is still 16383, which the lists no longer
   need.
 
 ### Build setup (2026-11)

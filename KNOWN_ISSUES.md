@@ -576,7 +576,8 @@ ROADMAP.md for what is left.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 - **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144
-  entries together** (and it keeps at most 16.7 million bands). Content beyond that is
+  entries together** (and it keeps at most 16.7 million bands). A simple rastermap has the
+  limit of 255 edges too. Content beyond that is
   refused as a whole: `Rastermap::endContent()`
   reports ResourceExhausted and leaves the rastermap empty, and so do RastermapFigure and
   RastermapPolyline, which draw nothing then. A band can't be divided sideways, so a row

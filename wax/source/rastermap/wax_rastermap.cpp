@@ -33,10 +33,16 @@ namespace wax
 
 	Rastermap_p	Rastermap::create(const Blueprint& blueprint)
 	{
-		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors ||
-			blueprint.edges < 0 || blueprint.edges > 0xFFFF)
+		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors)
 		{
-			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap needs a size of at least one pixel, at most maxWidth() wide, 1 to maxColors() colors and at most 65535 edges in a row.",
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap needs a size of at least one pixel, at most maxWidth() wide, and 1 to maxColors() colors.",
+				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return nullptr;
+		}
+
+		if (blueprint.layout == Layout::Simple ? (blueprint.edges < 1 || blueprint.edges > c_maxBandEdges || blueprint.size.h > c_maxKeptBands) : blueprint.edges != 0)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap with Layout::Simple needs 1 to maxBandEdges() edges and at most maxKeptBands() rows, other layouts take no edges in the blueprint.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
 			return nullptr;
 		}
@@ -50,26 +56,40 @@ namespace wax
 	{
 		m_size = bp.size;
 		m_colors.assign(bp.colors, Color::Black);
-		m_simpleEdges = bp.edges;
+		m_layout = bp.layout;
+		m_simpleEdges = bp.layout == Layout::Simple ? bp.edges : 0;
 
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
 
-		if (m_simpleEdges > 0)
+		if (m_layout == Layout::Simple)
 		{
-			// All edges at the right side, so nothing of any color.
+			// What Layout::Simple guarantees: row y is band y, a whole row, with its top list
+			// at y * edges and so its bottom list where the next row has its top, and the one
+			// list of colors. All edges at the right side, so nothing of any color.
 
-			m_positions.assign(size_t(m_size.h + 1) * m_simpleEdges, spx(m_size.w) * 64);
-			m_edgeColors.resize(m_simpleEdges);
+			const int n = m_simpleEdges;
 
-			for (int i = 0; i < m_simpleEdges; i++)
+			m_positions.assign(size_t(m_size.h + 1) * n, spx(m_size.w) * 64);
+			m_edgeColors.resize(n);
+
+			for (int i = 0; i < n; i++)
 				m_edgeColors[i] = uint8_t(i < bp.colors ? i + 1 : 0);
+
+			m_bands.resize(m_size.h);
+			m_rows.resize(m_size.h);
+
+			for (int y = 0; y < m_size.h; y++)
+			{
+				m_bands[y] = { uint32_t(y) * n, (uint32_t(n) << 18) | (uint32_t(c_fullHeight - 1) << 26) };
+				m_rows[y] = (uint32_t(y) << 8) | 1;
+			}
 
 			m_row = m_size.h;
 			m_nbBands = m_size.h;
-			m_nbEdges = m_size.h * m_simpleEdges;
+			m_nbEdges = m_size.h * n;
 			m_maxBands = 1;
-			m_maxEdges = m_simpleEdges;
+			m_maxEdges = n;
 		}
 		else
 		{
@@ -100,7 +120,7 @@ namespace wax
 
 	bool Rastermap::setSamples(int sampleBegin, int sampleEnd, const spx* pPositions)
 	{
-		if (m_simpleEdges == 0 || sampleBegin < 0 || sampleEnd > m_size.h + 1 || sampleBegin > sampleEnd || !pPositions)
+		if (m_layout != Layout::Simple || sampleBegin < 0 || sampleEnd > m_size.h + 1 || sampleBegin > sampleEnd || !pPositions)
 			return false;
 
 		const spx limit = spx(m_size.w) * 64;
@@ -143,7 +163,7 @@ namespace wax
 
 	void Rastermap::beginContent()
 	{
-		if (m_simpleEdges > 0)
+		if (m_layout != Layout::Complex)
 			return;
 
 		m_positions.clear();
@@ -168,7 +188,7 @@ namespace wax
 
 	void Rastermap::beginRow()
 	{
-		if (m_simpleEdges > 0)
+		if (m_layout != Layout::Complex)
 			return;
 
 		_endRow();
@@ -234,7 +254,7 @@ namespace wax
 
 	bool Rastermap::endContent()
 	{
-		if (m_simpleEdges > 0)
+		if (m_layout != Layout::Complex)
 			return false;
 
 		_endRow();

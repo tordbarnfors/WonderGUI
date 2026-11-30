@@ -14,7 +14,7 @@
 // An edgemap has its edges as samples along x, so a rastermap with the same edges has them
 // along its rows and shows the wave on its side, unless it is drawn turned. The tests that do
 // that have the samples as the edges of the rows: written row by row into a complex rastermap,
-// and set as the samples of a simple one, which is what an edgemap is. The tests with
+// and set as the samples of one with Layout::Simple, which is what an edgemap is. The tests with
 // RastermapFigure draw the wave the right way up without turning it, from the outlines of its
 // three parts, as any figure.
 
@@ -48,7 +48,7 @@ public:
 		m_pRastermap->setColor(0, c_outline);
 		m_pRastermap->setColor(1, c_fill);
 
-		m_pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2, _.edges = c_edges));
+		m_pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 		m_pSimple->setColor(0, c_outline);
 		m_pSimple->setColor(1, c_fill);
 

@@ -310,7 +310,7 @@ bool RastermapTest::contentTest(std::ostream& output)
 
 	TEST_ASSERT(pMap->pixelSize() == SizeI(10000, 4));
 	TEST_ASSERT(pMap->nbColors() == 3);
-	TEST_ASSERT(!pMap->isSimple() && pMap->rowBands(0) == 0 && pMap->rowBands(3) == 0);
+	TEST_ASSERT(pMap->layout() == Rastermap::Layout::Complex && pMap->rowEdges() == 0 && pMap->rowBands(0) == 0 && pMap->rowBands(3) == 0);
 
 	pMap->beginContent();
 
@@ -558,21 +558,34 @@ bool RastermapTest::limitsTest(std::ostream& output)
 }
 
 //____ simpleTest() ___________________________________________________________
-// A simple rastermap has samples for its edges between its rows, is empty until they are set,
-// keeps them in order and within itself, and is drawn as a complex one written with the same
-// edges, by SoftBackend, LinearBackend and ReferenceBackend alike. Samples can be set again,
-// some of them at a time.
+// A rastermap with Layout::Simple has samples for its edges between its rows, is empty until
+// they are set, keeps them in order and within itself, and is drawn by SoftBackend,
+// LinearBackend and ReferenceBackend alike. Samples can be set again, some of them at a time.
+// It is laid out as it guarantees, which is also how the same edges end up when written row by
+// row with Layout::Complex, to the byte.
 
 bool RastermapTest::simpleTest(std::ostream& output)
 {
 	const int c_rows = 60, c_edges = 4;
 
-	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2, _.edges = c_edges));
+	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 	auto pComplex = Rastermap::create(WGBP(Rastermap, _.size = { 120, c_rows }, _.colors = 2));
 
-	TEST_ASSERT(pSimple->isSimple() && pSimple->rowEdges() == c_edges && !pComplex->isSimple());
-	TEST_ASSERT(pSimple->contentBytes() == (c_rows + 1) * c_edges * 4 + c_edges);
-	TEST_ASSERT(pSimple->rowBands(0) == 1 && pSimple->sameRows(0) == 1 && pSimple->maxBands() == 1 && pSimple->maxEdges() == c_edges);
+	TEST_ASSERT(pSimple->layout() == Rastermap::Layout::Simple && pSimple->rowEdges() == c_edges && pComplex->layout() == Rastermap::Layout::Complex);
+	TEST_ASSERT(pSimple->contentBytes() == (c_rows + 1) * c_edges * 4 + c_edges + c_rows * (8 + 4));
+	TEST_ASSERT(pSimple->sameRows(0) == 1 && pSimple->maxBands() == 1 && pSimple->maxEdges() == c_edges);
+
+	// The guarantee: a band for each row, a whole row, its lists at the samples of the row and
+	// of the next, one list of colors.
+
+	for (int y = 0; y < c_rows; y++)
+	{
+		TEST_ASSERT(pSimple->rowBands(y) == 1);
+
+		const Rastermap::Band band = pSimple->band(y, 0);
+		TEST_ASSERT(band.height == 64 && band.nEdges == c_edges);
+		TEST_ASSERT(band.pTop == pSimple->samples(y) && band.pBottom == pSimple->samples(y + 1) && band.pColors == pSimple->band(0, 0).pColors);
+	}
 
 	const Color colors[2] = { Color(4096, 800, 300, 4096), Color(300, 900, 4096, 2200) };
 	pSimple->setColors(0, 2, colors);
@@ -583,6 +596,23 @@ bool RastermapTest::simpleTest(std::ostream& output)
 	spx one[c_edges] = { 0, 0, 0, 0 };
 
 	TEST_ASSERT(!pComplex->setSamples(0, 1, one) && !pComplex->setEdgeColor(0, 1));
+
+	// Edges are for Layout::Simple, which needs them: 1 to 255.
+
+	{
+		int nErrors = 0;
+		auto pOldHandler = wax::Base::errorHandler();
+		wax::Base::setErrorHandler([&nErrors](wax::Error& error) { nErrors++; });
+
+		auto pNone = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.layout = Rastermap::Layout::Simple));
+		auto pMany = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 256, _.layout = Rastermap::Layout::Simple));
+		auto pStray = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 2));
+		auto pMost = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.edges = 255, _.layout = Rastermap::Layout::Simple));
+
+		wax::Base::setErrorHandler(pOldHandler);
+
+		TEST_ASSERT(!pNone && !pMany && !pStray && pMost && nErrors == 3);
+	}
 	TEST_ASSERT(!pSimple->setSamples(0, c_rows + 2, one) && !pSimple->setSamples(-1, 1, one) && !pSimple->setEdgeColor(c_edges, 1));
 
 	pSimple->beginContent();
@@ -642,9 +672,12 @@ bool RastermapTest::simpleTest(std::ostream& output)
 	TEST_ASSERT(pSimple->setSamples(0, c_rows + 1, samples.data()));
 	writeComplex();
 
-	// A complex one written with the same edges shares all it can, and is still larger.
+	// The same edges written row by row end up laid out the same, and take the same room.
 
-	TEST_ASSERT(pComplex->nbPositions() == pSimple->nbPositions() && pComplex->contentBytes() > pSimple->contentBytes());
+	TEST_ASSERT(pComplex->nbPositions() == pSimple->nbPositions() && pComplex->contentBytes() == pSimple->contentBytes());
+
+	for (int y = 0; y < c_rows; y++)
+		TEST_ASSERT(pComplex->rowBands(y) == 1 && pComplex->band(y, 0).pTop - pComplex->band(0, 0).pTop == y * c_edges && pComplex->band(y, 0).pColors == pComplex->band(0, 0).pColors);
 
 	auto soft = render(TestBackend::Soft, background, simpleScene);
 

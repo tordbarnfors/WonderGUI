@@ -63,23 +63,28 @@ namespace wax
 	 * row into the next, the bottom of the one is the top of the other, kept once. The bottom
 	 * list of a band always comes right after its top list.
 	 *
-	 * There are two kinds, decided when the rastermap is created:
+	 * How the content is laid out is the same for all rastermaps: a word for each row with its
+	 * bands, the bands, and the lists they point at. A rastermap can guarantee more about its
+	 * layout than that, which is its Layout, decided when it is created. What draws or reads
+	 * a rastermap can take a shorter way with such a guarantee, and need not.
 	 *
-	 * - A complex rastermap (Blueprint::edges is 0) has bands and edges as the figure needs
-	 *   them, up to maxBandEdges() edges in a band. Its content is written all at once, from
-	 *   the top, with beginContent(), beginRow(), addBand(), addEdge() and endContent(). Lists
-	 *   are shared where what is written allows it, and rows written one after another with
-	 *   the same bands and edges are kept once, see sameRows(), so a figure with long vertical
+	 * - Layout::Complex guarantees nothing. It has bands and edges as the figure needs them,
+	 *   up to maxBandEdges() edges in a band. Its content is written all at once, from the
+	 *   top, with beginContent(), beginRow(), addBand(), addEdge() and endContent(). Lists are
+	 *   shared where what is written allows it, and rows written one after another with the
+	 *   same bands and edges are kept once, see sameRows(), so a figure with long vertical
 	 *   stretches takes little room and time.
 	 *
-	 * - A simple rastermap (Blueprint::edges is the number of them) has the same edges in
-	 *   every row, each going from the top of the rastermap to its bottom, and whole rows
-	 *   only. Its content is a sample for each edge at the top of each row and one at the
-	 *   bottom of the last, where the edge is there, so the bottom of each row is the top of
-	 *   the next. Samples are set with setSamples(), any of them at any time, and the color
-	 *   right of each edge with setEdgeColor().
+	 * - Layout::Simple has the same edges in every row, Blueprint::edges of them, each going
+	 *   from the top of the rastermap to its bottom. It guarantees that row y has one band,
+	 *   which is band y and a whole row, that the lists of positions are one after another
+	 *   in the order of the rows, so that the bottom of each row is the top of the next, and
+	 *   that all bands have the same list of colors. That makes its positions samples: one
+	 *   for each edge at the top of each row and at the bottom of the last. They are set
+	 *   with setSamples(), any of them at any time, and the color right of each edge with
+	 *   setEdgeColor(). Its rows and bands never change.
 	 *
-	 * The colors can be changed at any time, for both kinds. Draws are rendered when the canvas
+	 * The colors can be changed at any time, whatever the layout. Draws are rendered when the canvas
 	 * update ends and read the rastermap then.
 	 *
 	 * A rastermap can be drawn turned and mirrored, see Device::flipDrawRastermap().
@@ -92,13 +97,24 @@ namespace wax
 	{
 	public:
 
+		//.____ Definitions _______________________________________________________
+
+		// What a rastermap guarantees about how its content is laid out, see the class.
+
+		enum class Layout
+		{
+			Complex,					// Nothing: bands and edges as written.
+			Simple						// A band for each row with the same edges in all, their positions as samples that can be set.
+		};
+
 		//.____ Blueprint _________________________________________________________
 
 		struct Blueprint
 		{
 			int				colors = 1;					// Number of colors, 1 to maxColors().
-			int				edges = 0;					// Makes a simple rastermap with this many edges in every row. 0 makes a complex one.
+			int				edges = 0;					// Layout::Simple only, mandatory there: edges in every row, 1 to maxBandEdges().
 			Finalizer_p		finalizer = nullptr;
+			Layout			layout = Layout::Complex;
 			SizeI			size;						// Mandatory, pixels. At most maxWidth() wide.
 		};
 
@@ -130,14 +146,14 @@ namespace wax
 
 		static constexpr int	c_fullHeight = 64;			// Height of a band that is a whole row.
 
-		bool	isSimple() const { return m_simpleEdges > 0; }
+		Layout	layout() const { return m_layout; }
 
-		// Writing a complex rastermap. Rows come in order from the top, the bands of a row and
+		// Writing with Layout::Complex. Rows come in order from the top, the bands of a row and
 		// the edges of a band in the order they are added. Rows not begun when the content ends
 		// are empty. Edges of a band are to be in order from the left, at its top and at its
 		// bottom alike. color is right of the edge: 0 for none, otherwise 1 + index of color.
 		// A band has a height of 1 to c_fullHeight, one without height is left out, as are bands
-		// beyond 255 in a row. These do nothing for a simple rastermap.
+		// beyond 255 in a row. These do nothing with another layout.
 		//
 		// There is a limit to what can be kept: maxBandEdges() edges in a band,
 		// maxColorEntries() entries in the lists of colors, which are shared by bands after
@@ -156,7 +172,7 @@ namespace wax
 		static constexpr int	maxColorEntries() { return c_maxColorEntries; }
 		static constexpr int	maxKeptBands() { return c_maxKeptBands; }
 
-		// Writing a simple rastermap. It has pixelSize().h + 1 samples: sample y is where its
+		// Writing with Layout::Simple. It has pixelSize().h + 1 samples: sample y is where its
 		// edges are at the top of row y, the last one where they are at the bottom of the last
 		// row. setSamples() takes rowEdges() positions for each of samples sampleBegin up to
 		// sampleEnd, from the left. They are kept within the rastermap and in order: an edge
@@ -164,17 +180,17 @@ namespace wax
 		// which is an empty rastermap.
 		//
 		// Edge i has color i + 1 right of it to begin with, none if there is no such color.
-		// These return false for a complex rastermap.
+		// These return false with another layout.
 
-		int			rowEdges() const { return m_simpleEdges; }
+		int			rowEdges() const { return m_simpleEdges; }							// 0 unless Layout::Simple.
 
 		bool		setSamples(int sampleBegin, int sampleEnd, const spx* pPositions);
 		const spx*	samples(int sample) const { return m_positions.data() + sample * m_simpleEdges; }
 
 		bool		setEdgeColor(int edge, int color);
 
-		// Reading, the same for both kinds: row y has rowBands(y) bands, each with its height
-		// and three lists of nEdges entries.
+		// Reading, the same whatever the layout: row y has rowBands(y) bands, each with its
+		// height and three lists of nEdges entries.
 
 		struct Band
 		{
@@ -188,10 +204,10 @@ namespace wax
 		inline int		rowBands(int y) const;
 		inline Band		band(int y, int index) const;
 
-		// Number of rows from y on that are the same as row y, itself included. Rows of a
-		// complex rastermap written one after another with the same bands and edges are kept
-		// once, which this tells without comparing them, so that they can be drawn together.
-		// Always 1 for a simple rastermap.
+		// Number of rows from y on that are the same as row y, itself included. Rows written
+		// one after another with the same bands and edges are kept once, which this tells
+		// without comparing them, so that they can be drawn together. Always 1 with
+		// Layout::Simple, where each row has a band of its own.
 
 		inline int		sameRows(int y) const;
 
@@ -212,7 +228,7 @@ namespace wax
 		Rastermap(const Blueprint& bp);
 		virtual ~Rastermap() {}
 
-		// A band of a complex rastermap, 8 bytes: where its top list is in m_positions, with its
+		// A band, 8 bytes: where its top list is in m_positions, with its
 		// bottom list right after, and in one word where its colors are in m_edgeColors (18
 		// bits), its number of edges (8 bits) and its height - 1 (6 bits).
 
@@ -240,17 +256,17 @@ namespace wax
 		SizeI					m_size;
 		std::vector<Color>		m_colors;
 
-		int						m_simpleEdges = 0;			// Edges of each row of a simple rastermap, 0 if it is complex.
+		Layout					m_layout = Layout::Complex;
+		int						m_simpleEdges = 0;			// Edges of each row with Layout::Simple, otherwise 0.
 
-		// Lists. A simple rastermap has its samples in m_positions, the edges of sample 0 first,
-		// and one list of colors. A complex one has what its bands point at.
+		// Lists of positions and of colors, which the bands point at.
 
 		std::vector<spx>		m_positions;
 		std::vector<uint8_t>	m_edgeColors;
 
-		// Complex only: the bands, those of a row together, and for each row a word with how
-		// many bands it has (low 8 bits) and which its first one is (the other 24). An empty
-		// row is 0, and rows that are the same have the same word.
+		// The bands, those of a row together, and for each row a word with how many bands it
+		// has (low 8 bits) and which its first one is (the other 24). An empty row is 0, and
+		// rows that are the same have the same word.
 
 		std::vector<BandData>	m_bands;
 		std::vector<uint32_t>	m_rows;
@@ -281,19 +297,13 @@ namespace wax
 
 	inline int Rastermap::rowBands(int y) const
 	{
-		return m_simpleEdges > 0 ? 1 : int(m_rows[y] & 0xFF);
+		return int(m_rows[y] & 0xFF);
 	}
 
 	//____ band() _____________________________________________________________
 
 	inline Rastermap::Band Rastermap::band(int y, int index) const
 	{
-		if (m_simpleEdges > 0)
-		{
-			const spx* pTop = m_positions.data() + y * m_simpleEdges;
-			return { c_fullHeight, m_simpleEdges, pTop, pTop + m_simpleEdges, m_edgeColors.data() };
-		}
-
 		const BandData& data = m_bands[(m_rows[y] >> 8) + index];
 		const int nEdges = data.nEdges();
 		const spx* pTop = m_positions.data() + data.top;
@@ -305,9 +315,6 @@ namespace wax
 
 	inline int Rastermap::sameRows(int y) const
 	{
-		if (m_simpleEdges > 0)
-			return 1;
-
 		const uint32_t row = m_rows[y];
 		int end = y + 1;
 
