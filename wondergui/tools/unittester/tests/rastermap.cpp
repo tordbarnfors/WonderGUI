@@ -291,6 +291,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(edgemapDrawTest);
 	ADD_TEST(tintsTest);
 	ADD_TEST(edgemapTintsTest);
+	ADD_TEST(tileTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -1452,6 +1453,118 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 					return false;
 			}
 	}
+
+	return true;
+}
+
+//____ tileTest() ____________________________________________________________
+// A rastermap repeated over a rectangle: any rastermap, with flips and shifts either way,
+// drawn by SoftBackend within 2 levels of ReferenceBackend and by LinearBackend as SoftBackend.
+// A rastermap with Layout::Simple made as tiling has a sample for each row, its edges going on
+// from the last row into the first, and repeated it is the tiling edgemap with the same
+// samples, repeated.
+
+bool RastermapTest::tileTest(std::ostream& output)
+{
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	// A complex one: a slanted bar and a dot, with nothing around them.
+
+	auto pFigure = RastermapFigure::create();
+
+	const CoordSPX bar[4] = { { 64 * 2, 64 * 3 }, { 64 * 9, 64 * 1 }, { 64 * 30, 64 * 19 }, { 64 * 24, 64 * 22 } };
+	pFigure->addPolygon(4, bar, Color(4096, 1200, 300, 4096));
+	pFigure->addEllipse({ 64 * 4, 64 * 14, 64 * 9, 64 * 7 }, Color(300, 2000, 4096, 2600));
+	pFigure->generate();
+
+	Rastermap_p pMap = pFigure->rastermap();
+	TEST_ASSERT(pMap && !pMap->isTiling());
+
+	const RectSPX area = { 64 * 9, 64 * 12, 64 * 101, 64 * 97 };
+	const CoordSPX shifts[4] = { { 0, 0 }, { 64 * 13, -64 * 7 }, { -64 * 40, 64 * 55 }, { 64 * 300, 64 * 200 } };
+
+	for (int i = 0; i < GfxFlip_size; i += 1)
+	{
+		const CoordSPX shift = shifts[i % 4];
+
+		auto scene = [&](GfxDevice* pDevice) { pDevice->flipTileRastermap(area, pMap, GfxFlip(i), shift); };
+
+		auto soft = render(TestBackend::Soft, background, scene);
+
+		TEST_ASSERT(soft != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+		if (!compare(output, toString(GfxFlip(i)), soft, "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 2))
+			return false;
+
+		if (!compare(output, toString(GfxFlip(i)), render(TestBackend::Linear, background, scene), "LinearBackend", soft, "SoftBackend", 0))
+			return false;
+	}
+
+	// Nothing is drawn outside the rectangle, and one copy at its corner is the rastermap there.
+
+	{
+		auto tiled = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->tileRastermap({ 64 * 20, 64 * 20, pMap->pixelSize().w * 64, pMap->pixelSize().h * 64 }, pMap); });
+		auto drawn = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawRastermap({ 64 * 20, 64 * 20 }, pMap); });
+
+		if (!compare(output, "One copy", tiled, "tiled", drawn, "drawn", 0))
+			return false;
+	}
+
+	// A tiling simple rastermap and the tiling edgemap with its samples.
+
+	const int c_length = 32, c_across = 20, c_edges = 3;
+
+	std::vector<spx> samples;
+
+	for (int e = 0; e < c_edges; e++)
+		for (int i = 0; i < c_length; i++)
+		{
+			const double a = i * 2 * 3.14159265 / c_length;
+			const double at[c_edges] = { 3 + std::sin(a) * 2, 9 + std::sin(a * 2) * 3.5, 16 + std::cos(a * 3) * 2.5 };		// They don't cross.
+
+			samples.push_back(spx(at[e] * 64));
+		}
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color::Transparent };
+
+	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tiling = true), SampleOrigo::Top, samples.data(), c_edges);
+	auto pSimple = Rastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+
+	TEST_ASSERT(pSimple->isTiling() && pSimple->nbSamples() == c_length && pEdgemap->samples() == c_length);
+
+	pSimple->setColors(0, 2, colors + 1);
+	pSimple->setEdgeColor(2, 0);
+
+	TEST_ASSERT(!pSimple->importSamples(samples.data(), 0, c_edges, 0, c_length + 1));
+	TEST_ASSERT(pSimple->importSamples(samples.data(), 0, c_edges, 0, c_length));
+
+	// The bottom of the last row is the first sample, also when that is imported again alone.
+
+	for (int e = 0; e < c_edges; e++)
+		TEST_ASSERT(pSimple->band(c_length - 1, 0).pBottom[e] == pSimple->samples(0)[e] && pSimple->samples(0)[e] == samples[e * c_length]);
+
+	const spx moved = samples[0] + 30;
+	TEST_ASSERT(pSimple->importSamples(&moved, 0, 1, 0, 1) && pEdgemap->importSamples(SampleOrigo::Top, &moved, 0, 1, 0, 1));
+	TEST_ASSERT(pSimple->band(c_length - 1, 0).pBottom[0] == moved);
+
+	const GfxFlip edgemapFlips[3] = { GfxFlip::None, GfxFlip::Rot90, GfxFlip::FlipY };
+	const GfxFlip mapFlips[3] = { GfxFlip::Rot90FlipX, GfxFlip::FlipX, GfxFlip::Rot270 };
+
+	for (int i = 0; i < 3; i++)
+	{
+		const CoordSPX shift = shifts[i + 1];
+
+		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipTileEdgemap(area, pEdgemap, edgemapFlips[i], shift); });
+		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipTileRastermap(area, pSimple, mapFlips[i], shift); });
+
+		if (!compare(output, "Tiling", byMap, "rastermap", byEdgemap, "edgemap", 2))
+			return false;
+	}
+
+	// Not for other layouts.
+
+	auto pNot = Rastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.tiling = true));
+	TEST_ASSERT(pNot && !pNot->isTiling());
 
 	return true;
 }

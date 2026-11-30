@@ -405,6 +405,7 @@ namespace wax
 		bool	_missingRastermapKernel();
 		bool	_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip);
 		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
+		void	_tileRastermap(Rastermap* pRastermap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_drawShapeRuns(uint8_t* pOrigin, int pitch, int yBeg, int yEnd, int nRuns, const SoftShapes::Run* pRuns, const CoveragePixel* pPixels, int prefetchRow);
 		void	_shapeSegmentColors(int segment, int x, int y, int length, Color* pOutput);
 		Color* _shapeBuffer(int index, int length);

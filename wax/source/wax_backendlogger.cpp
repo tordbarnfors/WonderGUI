@@ -452,6 +452,7 @@ namespace wax
 				}
 
 				case Command::DrawRastermap:
+				case Command::TileRastermap:
 				{
 					int32_t	nRects = *p++;
 					int32_t flip = *p++;
@@ -464,7 +465,7 @@ namespace wax
 					spx destY = *p32++;
 					p = (const uint16_t*) p32;
 
-					*m_pOStream << "    DrawRastermap: ";
+					*m_pOStream << (cmd == Command::TileRastermap ? "    TileRastermap: " : "    DrawRastermap: ");
 					printObject(rastermap);
 					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << flip << " split into " << nRects << " rectangles." << std::endl;
 

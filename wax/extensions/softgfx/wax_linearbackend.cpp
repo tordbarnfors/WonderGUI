@@ -988,6 +988,7 @@ namespace wax
 			}
 
 			case Command::DrawRastermap:
+			case Command::TileRastermap:
 			{
 				int32_t nRects = *p++;
 				GfxFlip flip = GfxFlip(*p++);
@@ -1022,7 +1023,11 @@ namespace wax
 						Segment& seg = *pSegment;
 
 						uint8_t* pOrigin = seg.pBuffer - seg.rect.y * seg.pitch - seg.rect.x * m_canvasPixelBytes;
-						_drawRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
+
+						if (cmd == Command::TileRastermap)
+							_tileRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
+						else
+							_drawRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
 					}
 				}
 				break;

@@ -687,6 +687,7 @@ namespace wax
 				}
 
 				case Command::DrawRastermap:
+				case Command::TileRastermap:
 				{
 					// Not drawn by GPU backends yet: nRects, flip, padding, the rastermap and
 					// where it goes.

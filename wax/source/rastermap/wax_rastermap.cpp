@@ -60,6 +60,7 @@ namespace wax
 		m_colors.assign(bp.colors, Color::Black);
 		m_tints.resize(bp.colors);
 		m_layout = bp.layout;
+		m_bTiling = bp.tiling && bp.layout == Layout::Simple;
 		m_simpleEdges = bp.layout == Layout::Simple ? bp.edges : 0;
 
 		if (bp.finalizer)
@@ -178,7 +179,7 @@ namespace wax
 		const int nEdges = m_simpleEdges;
 
 		if (m_layout != Layout::Simple || !pSource || edgeBegin < 0 || edgeBegin > edgeEnd || edgeEnd > nEdges ||
-			sampleBegin < 0 || sampleBegin > sampleEnd || sampleEnd > m_size.h + 1)
+			sampleBegin < 0 || sampleBegin > sampleEnd || sampleEnd > nbSamples())
 			return false;
 
 		if (edgeBegin == edgeEnd)
@@ -222,6 +223,12 @@ namespace wax
 			for (int i = edgeEnd; i < nEdges && pEdges[i] < previous; i++)
 				pEdges[i] = previous;
 		}
+
+		// When tiling, the bottom of the last row is the first sample once more, kept after
+		// the last so that all that reads the lists finds it where the bottom of a row is.
+
+		if (m_bTiling && sampleBegin == 0 && sampleEnd > 0)
+			std::copy(m_positions.begin(), m_positions.begin() + nEdges, m_positions.begin() + size_t(m_size.h) * nEdges);
 
 		return true;
 	}

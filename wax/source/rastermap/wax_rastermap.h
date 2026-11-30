@@ -121,6 +121,7 @@ namespace wax
 			Finalizer_p		finalizer = nullptr;
 			Layout			layout = Layout::Complex;
 			SizeI			size;						// Mandatory, pixels. At most maxWidth() wide.
+			bool			tiling = false;				// Layout::Simple only: its edges go on from its last row into its first, see nbSamples().
 		};
 
 		//.____ Creation __________________________________________________________
@@ -135,6 +136,7 @@ namespace wax
 		//.____ Geometry _________________________________________________
 
 		SizeI	pixelSize() const { return m_size; }
+		bool	isTiling() const { return m_bTiling; }
 
 		static constexpr int	maxWidth() { return c_maxWidth; }
 		static constexpr int	maxColors() { return c_maxColors; }
@@ -191,6 +193,10 @@ namespace wax
 		// bottom of the last row, in spx from the left. Until imported all edges are at the
 		// right side, which is an empty rastermap.
 		//
+		// One made with Blueprint::tiling is for Device::tileRastermap(): it has a sample for
+		// each row and no more, and its edges go from the last sample back to the first
+		// through its last row, so that copies of it below each other fit together.
+		//
 		// importSamples() takes samples sampleBegin up to sampleEnd of edges edgeBegin up to
 		// edgeEnd. pSource points at the first of them, sample sampleBegin of edge edgeBegin.
 		// samplePitch is the step in the source between samples of an edge (1 if 0) and
@@ -218,7 +224,7 @@ namespace wax
 		// These return false, and exportBounds() does nothing, with another layout.
 
 		int			rowEdges() const { return m_simpleEdges; }							// 0 unless Layout::Simple.
-		int			nbSamples() const { return m_layout == Layout::Simple ? m_size.h + 1 : 0; }
+		int			nbSamples() const { return m_layout != Layout::Simple ? 0 : m_bTiling ? m_size.h : m_size.h + 1; }
 
 		static constexpr spx	maxSamplePosition() { return c_maxSamplePosition; }
 
@@ -305,6 +311,7 @@ namespace wax
 		int						m_nbTints = 0;
 
 		Layout					m_layout = Layout::Complex;
+		bool					m_bTiling = false;			// Layout::Simple: the samples at the bottom of the last row are a copy of the first.
 		int						m_simpleEdges = 0;			// Edges of each row with Layout::Simple, otherwise 0.
 
 		// Lists of positions and of colors, which the bands point at.

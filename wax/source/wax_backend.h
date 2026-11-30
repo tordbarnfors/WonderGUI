@@ -106,7 +106,8 @@ namespace wax
 			DrawShape,					// See below.
 			WarpBlit,					// See below.
 			WarpDrawEdgemap,			// See below.
-			DrawRastermap				// See below.
+			DrawRastermap,				// See below.
+			TileRastermap				// Same parameters as DrawRastermap, but the rastermap is repeated over the rects.
 		};
 
 		/*
@@ -147,6 +148,9 @@ namespace wax
 			  uint16	padding
 			  uint32	rastermap		Index of the rastermap in the object table.
 			  int32		dest x, y		Top-left corner of the rastermap as flipped, spx, on whole pixels.
+
+			TileRastermap is the same, with dest the top-left corner of one of the copies and the
+			clip rectangles anywhere.
 
 			Backends that don't draw rastermaps step over it.
 		*/

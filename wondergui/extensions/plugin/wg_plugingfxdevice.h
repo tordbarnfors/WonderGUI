@@ -141,6 +141,8 @@ namespace wg
 
         void    drawRastermap(CoordSPX dest, Rastermap * pRastermap) override;
         void    flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip) override;
+        void    tileRastermap(const RectSPX& dest, Rastermap * pRastermap, CoordSPX shift = { 0,0 }) override;
+        void    flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift = { 0,0 }) override;
 
         // Blit methods
 

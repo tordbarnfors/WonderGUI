@@ -8,7 +8,7 @@
 
 // Tests of EdgemapTests drawn by rastermaps with Layout::Simple, to be compared with them: the
 // same samples, sizes, colors and tints, and the flip that makes the rows of the rastermap the
-// columns of the edgemap. All of them but those that tile.
+// columns of the edgemap.
 //
 // A Tint of a segment is over the edgemap, so for the rastermap it is turned over as the
 // rastermap is: x and y of where its gradient begins and ends change places.
@@ -43,6 +43,11 @@ public:
 
 		addTest("Edgemap global tint, by rastermap", &RastermapEdgemapTests::globalTint);
 		addTest("Edgemap global flat tint, by rastermap", &RastermapEdgemapTests::globalFlatTint);
+
+		addTest("Edgemap tile, by rastermap", &RastermapEdgemapTests::tile);
+		addTest("Edgemap tile rot90 shifted, by rastermap", &RastermapEdgemapTests::tileRot90Shifted);
+		addTest("Edgemap tile gradients XY, by rastermap", &RastermapEdgemapTests::tileGradientsXY);
+		addTest("Edgemap tile global tint, by rastermap", &RastermapEdgemapTests::tileGlobalTint);
 	}
 
 	bool init(GfxDevice * pDevice, const RectI& canvas, wapp::API * pAppAPI)
@@ -90,6 +95,41 @@ public:
 
 		m_pGlobalTint = Tint::create(Color::TransparentWhite, Color::White, { 0, 0 }, { 0, 1 });
 
+		// The tiling edgemaps: a sample for each of their 64 columns.
+
+		const int tileW = 64;
+		const int tileH = 40;
+
+		std::vector<spx> tileSamples(3 * tileW);
+
+		for (int spl = 0; spl < tileW; spl++)
+		{
+			double a = spl * 2 * 3.14159265 / tileW;
+			tileSamples[spl] = (int)((6 + sin(a) * 4) * 64);
+			tileSamples[tileW + spl] = (int)((20 + sin(a * 2) * 8) * 64);
+			tileSamples[tileW * 2 + spl] = (int)((32 + cos(a * 3) * 5) * 64);
+		}
+
+		Tint_p tileTints[4];
+
+		for (int k = 0; k < 4; k++)
+			tileTints[k] = Tint::create(m_rainbowColors[k], Color::Black, { 0, 0 }, { 1, 1 });
+
+		for (int i = 0; i < 2; i++)
+		{
+			auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { tileH, tileW }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+
+			if (i == 0)
+				pMap->setColors(0, 4, m_rainbowColors);
+			else
+				pMap->setTints(0, 4, tileTints);
+
+			pMap->importSamples(leftSide.data(), 0, 1, 0, tileW);
+			pMap->importSamples(tileSamples.data(), 1, 4, 0, tileW);
+
+			(i == 0 ? m_pTilingMap : m_pTilingGradientMap) = pMap;
+		}
+
 		m_pSmallMap = Rastermap::create(WGBP(Rastermap, _.size = { 50, 100 }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple));
 		m_pSmallMap->setColors(0, 4, m_rainbowColors);
 		m_pSmallMap->importSamples(leftSide.data(), 0, 1, 0, 101);
@@ -103,6 +143,8 @@ public:
 		m_pMap = nullptr;
 		m_pSmallMap = nullptr;
 		m_pGlobalTint = nullptr;
+		m_pTilingMap = nullptr;
+		m_pTilingGradientMap = nullptr;
 
 		for (auto& pMap : m_pGradientMaps)
 			pMap = nullptr;
@@ -152,6 +194,35 @@ public:
 		return true;
 	}
 
+	// The tiling tests: as they are, Rot90 with a shift, with tints and a shift, and FlipY
+	// with a tint on the device.
+
+	bool tile(GfxDevice * pDevice, const RectI& canvas)
+	{
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::Rot90FlipX);
+		return true;
+	}
+
+	bool tileRot90Shifted(GfxDevice * pDevice, const RectI& canvas)
+	{
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::FlipX, CoordSPX(13, -7) * 64);
+		return true;
+	}
+
+	bool tileGradientsXY(GfxDevice * pDevice, const RectI& canvas)
+	{
+		pDevice->flipTileRastermap(canvas, m_pTilingGradientMap, GfxFlip::Rot90FlipX, CoordSPX(-20, 15) * 64);
+		return true;
+	}
+
+	bool tileGlobalTint(GfxDevice * pDevice, const RectI& canvas)
+	{
+		pDevice->setTint(canvas, m_pGlobalTint);
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::Rot270);
+		pDevice->clearTint();
+		return true;
+	}
+
 	bool globalFlatTint(GfxDevice * pDevice, const RectI& canvas)
 	{
 		pDevice->setTintColor(Color{ 4096, 4096, 4096, 1024 });
@@ -172,6 +243,8 @@ private:
 
 	Rastermap_p	m_pMap;
 	Rastermap_p	m_pSmallMap;
+	Rastermap_p	m_pTilingMap;
+	Rastermap_p	m_pTilingGradientMap;
 	Rastermap_p	m_pGradientMaps[3];				// Tints along the edgemap, across it and both ways.
 	Tint_p		m_pGlobalTint;
 

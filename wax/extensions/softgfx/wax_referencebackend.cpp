@@ -371,6 +371,7 @@ namespace wax
 				}
 
 				case Command::DrawRastermap:
+				case Command::TileRastermap:
 				{
 					int nRects = *p++;
 					GfxFlip flip = GfxFlip(*p++);
@@ -382,7 +383,7 @@ namespace wax
 					dest.x = Util::roundToPixels(_read32(p));
 					dest.y = Util::roundToPixels(_read32(p));
 
-					_drawRastermap(pRastermap, dest, flip, nRects, m_pRectsPtr);
+					_drawRastermap(pRastermap, cmd == Command::TileRastermap, dest, flip, nRects, m_pRectsPtr);
 					m_pRectsPtr += nRects;
 					break;
 				}
@@ -2925,7 +2926,7 @@ namespace wax
 		return sum;
 	}
 
-	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects)
+	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return;
@@ -2970,8 +2971,10 @@ namespace wax
 		{
 			RectI clip = _pixelRect(pRects[rect]);
 
-			const int x1 = std::max(clip.x, dest.x), x2 = std::min(clip.x + clip.w, dest.x + size.w);
-			const int y1 = std::max(clip.y, dest.y), y2 = std::min(clip.y + clip.h, dest.y + size.h);
+			// When repeated, a pixel is in the copy it falls in and where it is in that copy.
+
+			const int x1 = bTile ? clip.x : std::max(clip.x, dest.x), x2 = bTile ? clip.x + clip.w : std::min(clip.x + clip.w, dest.x + size.w);
+			const int y1 = bTile ? clip.y : std::max(clip.y, dest.y), y2 = bTile ? clip.y + clip.h : std::min(clip.y + clip.h, dest.y + size.h);
 
 			for (int y = y1; y < y2; y++)
 				for (int x = x1; x < x2; x++)
@@ -2981,8 +2984,11 @@ namespace wax
 
 					std::fill(coverage.begin(), coverage.end(), 0.0);
 
-					const int column = originX + (x - dest.x) * xx + (y - dest.y) * yx;
-					const int row = originY + (x - dest.x) * xy + (y - dest.y) * yy;
+					const int inCopyX = bTile ? _wrap(x - dest.x, size.w) : x - dest.x;
+					const int inCopyY = bTile ? _wrap(y - dest.y, size.h) : y - dest.y;
+
+					const int column = originX + inCopyX * xx + inCopyY * yx;
+					const int row = originY + inCopyX * xy + inCopyY * yy;
 
 					const int nBands = pRastermap->rowBands(row);
 

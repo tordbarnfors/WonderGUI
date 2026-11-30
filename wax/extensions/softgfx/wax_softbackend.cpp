@@ -807,6 +807,7 @@ namespace wax
 			}
 
 			case Command::DrawRastermap:
+			case Command::TileRastermap:
 			{
 				int32_t nRects = *p++;
 				GfxFlip flip = GfxFlip(*p++);
@@ -824,7 +825,12 @@ namespace wax
 				if (_beginRastermap(pRastermap, dest, flip))
 				{
 					for (int i = 0; i < nRects; i++)
-						_drawRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+					{
+						if (cmd == Command::TileRastermap)
+							_tileRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+						else
+							_drawRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+					}
 				}
 				break;
 			}
@@ -2919,6 +2925,31 @@ namespace wax
 
 		Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
 		return false;
+	}
+
+	//____ _tileRastermap() ____________________________________________________
+	// Draws what is within clip of a rastermap repeated along x and y, one of the copies at
+	// origo: each copy that reaches into clip, as a rastermap of its own.
+
+	void SoftBackend::_tileRastermap(Rastermap* pRastermap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
+	{
+		if (clip.w <= 0 || clip.h <= 0)
+			return;
+
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const SizeI size = pRastermap->pixelSize();
+
+		const int w = mtx.xx != 0 ? size.w : size.h;
+		const int h = mtx.yy != 0 ? size.h : size.w;
+
+		auto copyOf = [](int position, int length) { return position >= 0 ? position / length : -((-position + length - 1) / length); };
+
+		const int xBeg = copyOf(clip.x - origo.x, w), xEnd = copyOf(clip.x + clip.w - 1 - origo.x, w) + 1;
+		const int yBeg = copyOf(clip.y - origo.y, h), yEnd = copyOf(clip.y + clip.h - 1 - origo.y, h) + 1;
+
+		for (int y = yBeg; y < yEnd; y++)
+			for (int x = xBeg; x < xEnd; x++)
+				_drawRastermap(pRastermap, { origo.x + x * w, origo.y + y * h }, flip, clip, pOrigin, pitch);
 	}
 
 	//____ _drawRastermap() ____________________________________________________

@@ -150,8 +150,9 @@ In this order:
    samples" under Decided. For complex ones only if a use for it turns up.
 3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
    is where it varies, see "Rastermaps: tints" under Decided.
-4. Not asked for yet, needed before the name can change: a GPU backend, the simple kind first.
-   Then stream, C API and plugin, tiling, `renderSegments` and being drawn through a Warpmap.
+4. Asked for 2026-11-30, needed before the name can change: a GPU backend, the simple kind
+   first. Then stream, C API and plugin, `renderSegments` and being drawn through a Warpmap.
+   **Done of these:** tiling, see "Rastermaps: tiling" under Decided.
 
 An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
 same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
@@ -162,8 +163,8 @@ and EdgemapBox turn and mirror several.
 
 What rastermaps lack to stand in for them:
 
-- **Tiling, `renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
-  none of them, tests and the plugin interface do.
+- **`renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
+  neither, tests and the plugin interface do.
 - **`setRenderSegments()`,** which draws only the first segments of an edgemap, and
   `exportSamples()`, which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
@@ -1016,6 +1017,31 @@ Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tor
   backends, see KNOWN_ISSUES.md.
 - **For what draws an edgemap today:** the Tint of a segment is turned over with the
   rastermap, x and y of where its gradient begins and ends changing places.
+
+### Rastermaps: tiling (2026-11-30)
+
+- **`Device::tileRastermap()` and `flipTileRastermap()` fill a rectangle with a rastermap,**
+  repeated along x and y, one copy at `dest.pos() - shift`, as `tileEdgemap()` does.
+  `Command::TileRastermap`, laid out as DrawRastermap.
+- **Any rastermap can be repeated,** where an edgemap has to be made as tiling. What
+  `Blueprint::tiling` does is for Layout::Simple only: a sample for each row and no more, with
+  the edges going from the last sample back to the first through the last row, so copies
+  fit together. The first sample is kept once more after the last, as Edgemap keeps its
+  first column, so the bottom of the last row is where the bottom of any row is and nothing
+  that reads the lists knows of tiling.
+- **SoftBackend and LinearBackend draw each copy that reaches into a clip rectangle as a
+  rastermap of its own,** `_tileRastermap()`. ReferenceBackend has each pixel in the copy it
+  falls in.
+- **Against the tiling tests of EdgemapTests,** by rastermap in RastermapEdgemapTests, edgemap
+  / rastermap in us: tile 804 / 666, tile rot90 shifted 436 / 574, tile gradients XY 1063 /
+  1186, tile global tint 2105 / 1342. The slower ones have strips of 40 pixels, a call of the
+  kernel for each copy of each row: a strip could go through all copies in one call.
+- **The pictures of those four differ from the edgemaps' in about 200 pixels, by up to 27
+  levels, also on ReferenceBackend:** the second and third edge of the tests cross, for a few
+  columns of each copy (20 + 8 sin 2a against 32 + 5 cos 3a), which is the error handling
+  that was decided to differ, see "Rastermaps: samples". A unit test with edges that don't
+  cross has a tiling rastermap within 2 levels of the tiling edgemap. SoftBackend is within
+  1 level of ReferenceBackend for the rastermaps, 7 for the edgemaps.
 
 ### Build setup (2026-11)
 

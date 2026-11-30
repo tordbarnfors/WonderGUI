@@ -731,6 +731,14 @@ namespace wg
     {
     }
 
+    void PluginGfxDevice::tileRastermap(const RectSPX& dest, Rastermap * pRastermap, CoordSPX shift)
+    {
+    }
+
+    void PluginGfxDevice::flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift)
+    {
+    }
+
     //____ drawRing() _________________________________________________________
     //
     // The host gets its own copies of the Tints.

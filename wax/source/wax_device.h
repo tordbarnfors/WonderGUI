@@ -378,6 +378,15 @@ namespace wax
 		virtual void	drawRastermap(CoordSPX dest, Rastermap * pRastermap) = 0;
 		virtual void	flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip) = 0;
 
+		// Fills dest with the rastermap, repeated along x and y, turned or mirrored first if
+		// flipped. The top-left corner of one of the copies is at dest.pos() - shift, on whole
+		// pixels, so shift moves the pattern the other way, as scrolling does. Any rastermap
+		// can be repeated. One with Layout::Simple made with Blueprint::tiling has its edges
+		// go on from its last row into its first.
+
+		virtual void	tileRastermap(const RectSPX& dest, Rastermap * pRastermap, CoordSPX shift = { 0,0 }) = 0;
+		virtual void	flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift = { 0,0 }) = 0;
+
 		// Warp methods. See Warpmap for how a Warpmap is drawn. sourceOffset is in spx of the
 		// source (edgemap or blit source) and is added to the position in the source.
 
