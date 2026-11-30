@@ -872,10 +872,19 @@ Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
     102 / 100 / 91, icons 221 / 198 / 191, chart 232 / 203 / 198, mosaic 2.06 / 1.83 / 1.75
     MB, the wave written row by row 16.3 / 17.8 / 13.9. Everything is at or under the
     checkpoint now except the wires, 3% over, and the box, 2.5 KB for 2.0, which is its 5
-    bytes a row.
+    bytes a row (4 since rows became one word, see below).
   - Drawing is within 1% of bands of 16 bytes, and writing a little faster with less to
     compare: a donut generated and drawn 100 us (106 with 16 bytes, 93 at the checkpoint), a
     triangle 59 (64, 55).
+- **A row is one word of 32 bits, decided with Tord, his proposal:** how many bands it has in
+  the low 8 bits and which its first one is in the other 24, where it was 4 bytes and 1 in
+  two arrays. Rows that are the same have the same word and an empty row is 0, so
+  `sameRows()` compares words. It saves a byte a row (the box 2.0 KB for 2.5, the triangle
+  9.2 for 9.6) and makes no difference in time on SoftBackend: all 47 tests within 2.3%
+  either way, 0.0% on average. Its point is the GPU, where everything but the lists of
+  colors is then words of 32 bits that can be in one buffer, and a row is one fetch. A
+  third hard limit comes with it, 16.7 million bands kept, `maxKeptBands()`, which is 134 MB
+  of bands.
 - **Not done:** rows of a simple rastermap that are the same are not drawn together, as its
   rows are not compared. `Rastermap::maxWidth()` is still 16383, which the lists no longer
   need.

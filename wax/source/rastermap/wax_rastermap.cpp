@@ -136,8 +136,7 @@ namespace wax
 
 	int Rastermap::contentBytes() const
 	{
-		return int(m_positions.size() * sizeof(spx) + m_edgeColors.size() + m_bands.size() * sizeof(BandData) +
-				   m_rowFirstBand.size() * sizeof(uint32_t) + m_rowBands.size());
+		return int(m_positions.size() * sizeof(spx) + m_edgeColors.size() + m_bands.size() * sizeof(BandData) + m_rows.size() * sizeof(uint32_t));
 	}
 
 	//____ beginContent() _____________________________________________________
@@ -151,8 +150,7 @@ namespace wax
 		m_edgeColors.clear();
 		m_bands.clear();
 
-		m_rowFirstBand.assign(m_size.h, 0);
-		m_rowBands.assign(m_size.h, 0);
+		m_rows.assign(m_size.h, 0);
 
 		m_row = -1;
 		m_bRowOpen = false;
@@ -247,7 +245,7 @@ namespace wax
 		{
 			beginContent();
 
-			Base::throwError(ErrorLevel::Error, ErrorCode::ResourceExhausted, "Content is too complex for a Rastermap: more than maxBandEdges() edges in a band or more than maxColorEntries() entries of color. It is left empty.",
+			Base::throwError(ErrorLevel::Error, ErrorCode::ResourceExhausted, "Content is too complex for a Rastermap: more than maxBandEdges() edges in a band, maxColorEntries() entries of color or maxKeptBands() bands. It is left empty.",
 				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 		}
 
@@ -349,9 +347,9 @@ namespace wax
 			return;
 		}
 
-		if (m_prevRow >= 0 && m_rowBands[m_prevRow] == nBands)
+		if (m_prevRow >= 0 && int(m_rows[m_prevRow] & 0xFF) == nBands)
 		{
-			const BandData* pPrev = m_bands.data() + m_rowFirstBand[m_prevRow];
+			const BandData* pPrev = m_bands.data() + (m_rows[m_prevRow] >> 8);
 			const BandData* pMine = m_bands.data() + m_rowBandsStart;
 
 			bool bSame = true;
@@ -365,15 +363,21 @@ namespace wax
 				m_positions.resize(m_rowPositionsStart);
 				m_edgeColors.resize(m_rowColorsStart);
 
-				m_rowFirstBand[m_row] = m_rowFirstBand[m_prevRow];
-				m_rowBands[m_row] = uint8_t(nBands);
+				m_rows[m_row] = m_rows[m_prevRow];
 				m_prevRow = m_row;
 				return;
 			}
 		}
 
-		m_rowFirstBand[m_row] = uint32_t(m_rowBandsStart);
-		m_rowBands[m_row] = uint8_t(nBands);
+		if (m_bands.size() > size_t(c_maxKeptBands))
+		{
+			m_bTooComplex = true;
+			m_bands.resize(m_rowBandsStart);
+			m_prevRow = -1;
+			return;
+		}
+
+		m_rows[m_row] = uint32_t(m_rowBandsStart << 8) | uint32_t(nBands);
 		m_prevRow = m_row;
 	}
 }

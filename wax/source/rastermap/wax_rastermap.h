@@ -139,11 +139,12 @@ namespace wax
 		// A band has a height of 1 to c_fullHeight, one without height is left out, as are bands
 		// beyond 255 in a row. These do nothing for a simple rastermap.
 		//
-		// There is a limit to what can be kept: maxBandEdges() edges in a band, and
+		// There is a limit to what can be kept: maxBandEdges() edges in a band,
 		// maxColorEntries() entries in the lists of colors, which are shared by bands after
-		// each other with the same colors in the same order. Content beyond either is too
-		// complex: endContent() then reports an error, leaves the rastermap empty and returns
-		// false.
+		// each other with the same colors in the same order, and maxKeptBands() bands in all,
+		// not counting those of rows that are the same as the row before. Content beyond any
+		// of them is too complex: endContent() then reports an error, leaves the rastermap
+		// empty and returns false.
 
 		void	beginContent();
 		void	beginRow();
@@ -153,6 +154,7 @@ namespace wax
 
 		static constexpr int	maxBandEdges() { return c_maxBandEdges; }
 		static constexpr int	maxColorEntries() { return c_maxColorEntries; }
+		static constexpr int	maxKeptBands() { return c_maxKeptBands; }
 
 		// Writing a simple rastermap. It has pixelSize().h + 1 samples: sample y is where its
 		// edges are at the top of row y, the last one where they are at the bottom of the last
@@ -233,6 +235,7 @@ namespace wax
 		static constexpr int	c_maxRowBands = 255;
 		static constexpr int	c_maxBandEdges = 255;
 		static constexpr int	c_maxColorEntries = 1 << 18;
+		static constexpr int	c_maxKeptBands = 1 << 24;
 
 		SizeI					m_size;
 		std::vector<Color>		m_colors;
@@ -245,12 +248,12 @@ namespace wax
 		std::vector<spx>		m_positions;
 		std::vector<uint8_t>	m_edgeColors;
 
-		// Complex only: the bands, those of a row together, and for each row its first band
-		// and how many it has.
+		// Complex only: the bands, those of a row together, and for each row a word with how
+		// many bands it has (low 8 bits) and which its first one is (the other 24). An empty
+		// row is 0, and rows that are the same have the same word.
 
 		std::vector<BandData>	m_bands;
-		std::vector<uint32_t>	m_rowFirstBand;
-		std::vector<uint8_t>	m_rowBands;
+		std::vector<uint32_t>	m_rows;
 
 		// The row and the band being written.
 
@@ -278,7 +281,7 @@ namespace wax
 
 	inline int Rastermap::rowBands(int y) const
 	{
-		return m_simpleEdges > 0 ? 1 : m_rowBands[y];
+		return m_simpleEdges > 0 ? 1 : int(m_rows[y] & 0xFF);
 	}
 
 	//____ band() _____________________________________________________________
@@ -291,7 +294,7 @@ namespace wax
 			return { c_fullHeight, m_simpleEdges, pTop, pTop + m_simpleEdges, m_edgeColors.data() };
 		}
 
-		const BandData& data = m_bands[m_rowFirstBand[y] + index];
+		const BandData& data = m_bands[(m_rows[y] >> 8) + index];
 		const int nEdges = data.nEdges();
 		const spx* pTop = m_positions.data() + data.top;
 
@@ -305,11 +308,10 @@ namespace wax
 		if (m_simpleEdges > 0)
 			return 1;
 
-		const uint32_t first = m_rowFirstBand[y];
-		const int nBands = m_rowBands[y];
+		const uint32_t row = m_rows[y];
 		int end = y + 1;
 
-		while (end < m_size.h && m_rowBands[end] == nBands && (nBands == 0 || m_rowFirstBand[end] == first))
+		while (end < m_size.h && m_rows[end] == row)
 			end++;
 
 		return end - y;

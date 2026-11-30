@@ -386,7 +386,7 @@ bool RastermapTest::contentTest(std::ostream& output)
 
 	TEST_ASSERT(pMap->band(0, 0).pBottom == pMap->band(0, 0).pTop + 2 && pMap->band(3, 0).pBottom == pMap->band(3, 0).pTop + 2);
 	TEST_ASSERT(pMap->nbPositions() == 8 && pMap->nbEdges() == 8 && pMap->nbColorEntries() == 2);
-	TEST_ASSERT(pMap->contentBytes() == 8 * 4 + 2 + 2 * 8 + 4 * 5);
+	TEST_ASSERT(pMap->contentBytes() == 8 * 4 + 2 + 2 * 8 + 4 * 4);
 
 	pMap->beginContent();
 	pMap->endContent();
@@ -495,7 +495,7 @@ bool RastermapTest::limitsTest(std::ostream& output)
 {
 	const int c_edges = Rastermap::maxBandEdges();
 
-	TEST_ASSERT(c_edges == 255 && Rastermap::maxColorEntries() == 262144);
+	TEST_ASSERT(c_edges == 255 && Rastermap::maxColorEntries() == 262144 && Rastermap::maxKeptBands() == 16777216);
 
 	auto pMap = Rastermap::create(WGBP(Rastermap, _.size = { 2000, 1100 }, _.colors = 2));
 
@@ -547,7 +547,7 @@ bool RastermapTest::limitsTest(std::ostream& output)
 
 	TEST_ASSERT(bFull && fullEdges == 3 * c_edges && fullBand == c_edges && fullColors == c_edges);
 	TEST_ASSERT(lastTop == 254 * 256 + 2 && lastBottom == 254 * 256 + 3);
-	TEST_ASSERT(!bOver && overBands == 0 && overBytes == 1100 * 5);
+	TEST_ASSERT(!bOver && overBands == 0 && overBytes == 1100 * 4);
 	TEST_ASSERT(bSameColors && sameEntries == c_edges);
 	TEST_ASSERT(bWithin && withinEntries == 1028 * c_edges);
 	TEST_ASSERT(!bBeyond && beyondEntries == 0);
