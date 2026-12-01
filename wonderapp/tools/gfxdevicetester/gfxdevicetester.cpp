@@ -56,6 +56,7 @@
 #include "testsuites/rastermapshapetests.h"
 #include "testsuites/edgemapcomparetests.h"
 #include "testsuites/rastermapedgemaptests.h"
+#include "testsuites/rastermapwarptests.h"
 
 
 using namespace wg;
@@ -271,6 +272,7 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new RastermapShapeTests(); });
 	add([]() { return new EdgemapCompareTests(); });
 	add([]() { return new RastermapEdgemapTests(); });
+	add([]() { return new RastermapWarpTests(); });
 }
 
 //____ add_testsuite() ________________________________________________________

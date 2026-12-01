@@ -1150,7 +1150,7 @@ edges of a row gone through.
   shaders that were there coming out as they were. The DX12 ones are made by FXC, on
   Windows only: `dx12gfx/compile_shaders.py` has to be run there before DX12Backend can draw
   a rastermap. To be built and run by Tord.
-- **Left:** being drawn through a Warpmap, on all backends.
+- Being drawn through a Warpmap: see the next section.
 
 ### Rastermaps: through a Warpmap (2026-12-01)
 
@@ -1177,7 +1177,39 @@ edges of a row gone through.
   ReferenceBackend. And a figure that begins inside a row, has a notch and a part below a
   gap, magnified four times through a Warpmap, within 8 levels of the same figure made four
   times as large: spx are four times as large in the magnified one.
-- **Left:** the GPU backends and the software backends, which report an error for the command.
+- **The GPU backends have one shader for it, `ps_warp_rastermap.hlsl`,** on VulkanBackend,
+  SdlGpuBackend and GlBackend here, written but not compiled for MetalBackend, and without
+  bytecode for DX12Backend until `dx12gfx/compile_shaders.py` is run on Windows. For each
+  pixel it goes through the rows the pixel reaches, at most the row of its center and the one
+  above and below, and in each their bands and edges, read from the positions GpuRastermap
+  now keeps beside its strips (8 bytes more an edge). What the pixel has of a band is the
+  difference of two half planes, as for the sides of the source. What it has right of an edge
+  within that is worked out on four lines across the strip of the pixel that is at the
+  height of the band, each line by how much of it that is inside the pixel is right of the
+  edge. Measured beforehand in a model of a pixel turned every way against 16x16 samples:
+  taking the edge as going on through all of the pixel is up to 47% of a pixel wrong for a
+  band that is a small part of a row, a rectangle for the strip up to 15%, the four lines 4%.
+- **The left and right side of the rastermap are edges with nothing outside them,** not a
+  coverage multiplied in as the first and last row are: an edge that is on a side would be
+  smoothed twice else, which was 51 levels in a figure in perspective. Where the Warpmap has
+  a period along the rows, the copies to the left and right are gone through as well, when
+  the pixel reaches them.
+- **Layout::Simple has a shortcut in the same shader:** only the row of the center, with its
+  edges taken as going on through all of the pixel, which is how an edgemap is drawn through
+  a Warpmap. Its edges go on from row to row, so what is lost is where an edge turns between
+  two rows, as for edgemaps. Without it a wave took 2.8-3 times as long as the edgemap,
+  with it 1.5 times (Intel UHD 770, VulkanBackend, 480x480): in a ring 0.31 ms against 0.21,
+  in perspective 0.20 against 0.13. What is left is in what is read for each edge: its
+  positions and its color index, where the edgemap has one read for an edge.
+- **Two things were taken out of each edge that is not in the pixel:** a test before the four
+  lines, and the copies only where the pixel reaches them. A tinted figure in a ring with a
+  period went from 4.2 ms to 1.6 by that.
+- **gfxdevicetester's RastermapWarpTests** has a wave in a ring and in perspective by edgemap
+  and by rastermap, and figures in perspective, magnified and tinted in a ring. All within
+  specks of ReferenceBackend on the three backends: the wave by rastermap max 41 and 76
+  levels in 2 and 12 pixels where the edgemap has 47 and 80 in 3 and 13, the figures max
+  17-31 in 4-25 pixels.
+- **Left:** the software backends, which report an error for the command.
 
 ### Build setup (2026-11)
 

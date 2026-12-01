@@ -560,23 +560,28 @@ RangeAllocator (`wax/source/wax_rangeallocator.h`), which DX12BufferPool hands o
 blocks with, is there to do the same for blocks of Vulkan memory.
 
 `VulkanContext::createBuffer()` and `createImage()` in `wax/extensions/vulkangfx/wax_vulkancontext.cpp`
-### Rastermaps are only drawn by the software backends
 
-`Device::drawRastermap()` is a first version: SoftBackend, LinearBackend and ReferenceBackend
-draw rastermaps, the GPU backends step over the command and say so once. See "Rastermaps" in
-ROADMAP.md for what is left.
+### Rastermaps: what does not draw them yet
+
+Rastermaps are drawn by the software backends and the GPU backends, but not through a stream
+or for a plugin, and not everything by every backend. See "Rastermaps in place of edgemaps"
+in ROADMAP.md for what is left.
 
 - **Don't draw a rastermap through a stream.** StreamBackend doesn't know the object and throws
   an error for the object table of the layer, which then isn't sent, while the commands are. What
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **Only ReferenceBackend draws a rastermap through a Warpmap.** The software and GPU
-  backends report an error for `Device::warpDrawRastermap()` and draw nothing.
+- **SoftBackend and LinearBackend don't draw a rastermap through a Warpmap.** They report an
+  error for `Device::warpDrawRastermap()` and draw nothing. ReferenceBackend and the GPU
+  backends do.
+- **Through a Warpmap a rastermap takes 1.5 times as long as the same edgemap on GPU,** with
+  Layout::Simple, and a complex one more for each edge, as up to three rows are gone
+  through for each pixel: see "Rastermaps: through a Warpmap" in ROADMAP.md.
 - **MetalBackend and DX12Backend have rastermaps that have never been compiled or run,** as
   neither builds on the machine they were written on. DX12Backend also lacks the shader:
   `wax/extensions/dx12gfx/compile_shaders.py` has to be run on Windows, as it says, and until
-  then it has no pipeline to draw a rastermap with. The software backends, VulkanBackend,
+  then it has no pipeline to draw a rastermap with, as it is or through a Warpmap. The software backends, VulkanBackend,
   SdlGpuBackend (on Vulkan) and GlBackend are run.
 - **On GPU a figure of many edges in a row is slow,** as the shader goes through all edges of
   the row for every pixel: 300 triangles over each other take 37 ms on an Intel UHD 770

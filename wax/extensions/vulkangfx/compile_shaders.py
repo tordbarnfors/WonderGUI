@@ -55,6 +55,7 @@ PIXEL_SHADERS = [
 	('shapeRingPS',			PIXEL + ['shape.hlsl', 'ps_shape_ring.hlsl']),
 	('shapeLinePS',			PIXEL + ['shape.hlsl', 'ps_shape_line.hlsl']),
 	('warpEdgemapPS',		PIXEL + ['warp.hlsl', 'ps_warp_edgemap.hlsl']),
+	('warpRastermapPS',		PIXEL + ['warp.hlsl', 'ps_warp_rastermap.hlsl']),
 	('warpBlitPS',			PIXEL + ['warp.hlsl', 'ps_warp_blit.hlsl']),
 	('warpPaletteBlitPS',	PIXEL + ['warp.hlsl', 'ps_warp_blit_palette.hlsl']),
 ]

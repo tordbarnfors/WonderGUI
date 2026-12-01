@@ -64,6 +64,8 @@ namespace SdlGpuShaders
 		{ "shapeLinePSDual", Stage::Pixel, 0, 2, { Resource::Colors, Resource::Extras }, 4 },
 		{ "warpEdgemapPS", Stage::Pixel, 0, 3, { Resource::Colors, Resource::Extras, Resource::EdgemapOrPalette }, 3 },
 		{ "warpEdgemapPSDual", Stage::Pixel, 0, 3, { Resource::Colors, Resource::Extras, Resource::EdgemapOrPalette }, 4 },
+		{ "warpRastermapPS", Stage::Pixel, 0, 3, { Resource::Colors, Resource::Extras, Resource::EdgemapOrPalette }, 3 },
+		{ "warpRastermapPSDual", Stage::Pixel, 0, 3, { Resource::Colors, Resource::Extras, Resource::EdgemapOrPalette }, 4 },
 		{ "warpBlitPS", Stage::Pixel, 1, 2, { Resource::Colors, Resource::Extras }, 3 },
 		{ "warpBlitPSDual", Stage::Pixel, 1, 2, { Resource::Colors, Resource::Extras }, 4 },
 		{ "warpPaletteBlitPS", Stage::Pixel, 1, 3, { Resource::Colors, Resource::Extras, Resource::EdgemapOrPalette }, 3 },

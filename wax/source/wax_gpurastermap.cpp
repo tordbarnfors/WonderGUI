@@ -153,7 +153,8 @@ namespace wax
 
 		m_bandsOfs = 1 + m_size.h;
 		m_stripsOfs = m_bandsOfs + nBands;
-		m_colorIndexOfs = m_stripsOfs + int(nStrips);
+		m_positionsDelta = int(nStrips);
+		m_colorIndexOfs = m_stripsOfs + int(nStrips) * 2;
 		m_flatColorsOfs = m_colorIndexOfs + int((m_edgeColors.size() + 3) / 4);
 		m_tintTableOfs = m_flatColorsOfs + nColors + 1;
 		m_tintSlotsOfs = m_tintTableOfs + nColors + 1;
@@ -176,7 +177,7 @@ namespace wax
 		pNew[0] = float(m_colorIndexOfs);
 		pNew[1] = float(m_flatColorsOfs);
 		pNew[2] = float(m_tintTableOfs);
-		pNew[3] = 0.f;
+		pNew[3] = float(m_positionsDelta);
 
 		// Rows: an empty one has no bands, wherever it says they are.
 
@@ -221,6 +222,18 @@ namespace wax
 
 	void GpuRastermap::_writeStrips(float* pOut, const spx* pTop, const spx* pBottom, int nEdges)
 	{
+		// The positions as they are, for warps, as far after the strips as there are strips.
+
+		float * pPositions = pOut + size_t(m_positionsDelta) * 4;
+
+		for (int i = 0; i < nEdges; i++)
+		{
+			*pPositions++ = pTop[i] / 64.f;
+			*pPositions++ = pBottom[i] / 64.f;
+			*pPositions++ = 0.f;
+			*pPositions++ = 0.f;
+		}
+
 		for (int i = 0; i < nEdges; i++)
 		{
 			int edgeIn = pTop[i];

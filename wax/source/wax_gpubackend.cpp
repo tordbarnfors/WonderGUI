@@ -72,7 +72,7 @@ namespace wax
 
 	bool GpuBackend::_isWarp( PipelineKind kind )
 	{
-		return kind == PipelineKind::WarpEdgemap || kind == PipelineKind::WarpBlit || kind == PipelineKind::WarpPaletteBlit;
+		return kind == PipelineKind::WarpEdgemap || kind == PipelineKind::WarpBlit || kind == PipelineKind::WarpPaletteBlit || kind == PipelineKind::WarpRastermap;
 	}
 
 	//____ _vertexShaderName() ___________________________________________________
@@ -108,6 +108,7 @@ namespace wax
 			case PipelineKind::WarpEdgemap:
 			case PipelineKind::WarpBlit:
 			case PipelineKind::WarpPaletteBlit:
+			case PipelineKind::WarpRastermap:
 				return "warpVS";
 
 			default:
@@ -135,6 +136,7 @@ namespace wax
 			case PipelineKind::WarpEdgemap:		return bDualSource ? "warpEdgemapPSDual" : "warpEdgemapPS";
 			case PipelineKind::WarpBlit:		return bDualSource ? "warpBlitPSDual" : "warpBlitPS";
 			case PipelineKind::Rastermap:		return bDualSource ? "rastermapPSDual" : "rastermapPS";
+			case PipelineKind::WarpRastermap:	return bDualSource ? "warpRastermapPSDual" : "warpRastermapPS";
 			case PipelineKind::WarpPaletteBlit:	return bDualSource ? "warpPaletteBlitPSDual" : "warpPaletteBlitPS";
 			default:							return nullptr;
 		}
@@ -1638,13 +1640,117 @@ namespace wax
 	}
 
 	//____ _drawWarpRastermap() __________________________________________________
-	// Not drawn yet.
+	//
+	// A WarpDrawRastermap, drawn as other warps are, see _drawWarp(): the triangles of the
+	// Warpmap from its own buffer, with the rastermap shader for warps. What the Warpmap has
+	// positions in is the rastermap as flipped.
 
 	void GpuBackend::_drawWarpRastermap(const WarpParams& params, const RectSPX* pRects)
 	{
-		if (_firstReport(Report::RastermapsDropped))
-			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn through Warpmaps by GPU backends yet.",
-				this, &typeInfo(), __func__, __FILE__, __LINE__);
+		Object * pWarpObject = _object(params.warpmap);
+		Object * pMapObject = _object(params.rastermap);
+
+		Warpmap * pWarpmap = _isNativeWarpmap(pWarpObject) ? static_cast<Warpmap*>(pWarpObject) : nullptr;
+		GpuRastermap * pRastermap = _isNativeRastermap(pMapObject) ? static_cast<GpuRastermap*>(pMapObject) : nullptr;
+
+		int flip = int(params.flip);
+
+		if (!pWarpmap || !pRastermap || !pRastermap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
+		{
+			if (_firstReport(Report::BadWarp))
+			{
+				const char * pReason = !pWarpmap ? "the warpmap is not one of this backend" :
+									   !pRastermap ? "the rastermap is not one of this backend" :
+									   !pRastermap->m_pGpuData ? "the rastermap has no buffer" : "the flip value is out of range";
+
+				char buffer[256];
+				snprintf(buffer, sizeof(buffer), "Can't draw warp, %s.", pReason);
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, buffer, this, &typeInfo(), __func__, __FILE__, __LINE__);
+			}
+
+			return;
+		}
+
+		if (!_setPipeline(PipelineKind::WarpRastermap))
+			return;
+
+		if (m_buffers.pExtrasEnd - m_buffers.pExtrasPtr < 3)
+			return _reportBufferFull("Extras", Report::WarpsDropped);
+
+		// _addColor() multiplies by the tint color, so white is what gets it applied exactly once.
+
+		int colorOfs = _addColor(Color::White);
+		if (colorOfs < 0)
+			return;
+
+		// u and v are taken relative to the first vertex by the vertex shader, which is added back
+		// to the source offset, brought into the periods.
+
+		CoordSPX ref;
+		if (pWarpmap->vertexCount() > 0)
+			ref = { pWarpmap->vertexData()[0].u, pWarpmap->vertexData()[0].v };
+
+		spx uPeriod = pWarpmap->uPeriod(), vPeriod = pWarpmap->vPeriod();
+		spx refU = uPeriod > 0 ? ((ref.x % uPeriod) + uPeriod) % uPeriod : ref.x;
+		spx refV = vPeriod > 0 ? ((ref.y % vPeriod) + vPeriod) % vPeriod : ref.y;
+
+		// Extras, see ps_warp_rastermap.hlsl: the size of the rastermap as flipped, the most
+		// edges of a band to draw and whether it has Layout::Simple, the offset and periods, and
+		// the flip as a transform.
+
+		CoordI dest = Util::roundToPixels(params.dest);
+		SizeI warpSize = pWarpmap->pixelSize();
+
+		auto& mtx = s_standardTransforms[flip];
+		const SizeI size = pRastermap->m_size;
+
+		float srcW = float(mtx.xx != 0 ? size.w : size.h);
+		float srcH = float(mtx.yy != 0 ? size.h : size.w);
+
+		int extrasOfs = int(m_buffers.pExtrasPtr - m_buffers.pExtrasBeg);
+
+		*m_buffers.pExtrasPtr++ = { srcW, srcH, float(pRastermap->m_renderEdges), pRastermap->m_layout == Rastermap::Layout::Simple ? 1.f : 0.f };
+		*m_buffers.pExtrasPtr++ = { (params.sourceOffset.x + refU) / 64.f, (params.sourceOffset.y + refV) / 64.f, uPeriod / 64.f, vPeriod / 64.f };
+		*m_buffers.pExtrasPtr++ = { float(mtx.xx), float(mtx.xy), float(mtx.yx), float(mtx.yy) };
+
+		if (pWarpmap->triangleCount() == 0)
+			return;
+
+		// What the vertex shader needs, see WarpInfo in constants.hlsl.
+
+		m_warpConstants = { float(dest.x), float(dest.y), uint32_t(colorOfs), uint32_t(extrasOfs), ref.x, ref.y, { 0, 0 } };
+		_setConstants(ConstantBlock::Warp);
+
+		if (!_bindRastermap(pRastermap))
+			return;
+
+		m_bBlitSourceBound = false;			// A palette based blit source keeps its palette there too.
+
+		// The part of each clip rectangle the Warpmap covers.
+
+		RectI patches[16];
+		int nPatches = 0;
+
+		RectI warpRect(dest, warpSize);
+
+		for (int i = 0; i < params.nRects; i++)
+		{
+			RectI patch = RectI::overlap(Util::roundToPixels(pRects[i]), warpRect);
+
+			if (patch.w <= 0 || patch.h <= 0)
+				continue;
+
+			patches[nPatches++] = patch;
+
+			if (nPatches == 16)
+			{
+				_drawWarpmap(pWarpmap, patches, nPatches);
+				nPatches = 0;
+			}
+		}
+
+		if (nPatches > 0)
+			_drawWarpmap(pWarpmap, patches, nPatches);
 	}
 
 	//____ _drawRastermap() ______________________________________________________

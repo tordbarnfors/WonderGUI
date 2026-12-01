@@ -119,6 +119,7 @@ namespace wax
 			WarpBlit,
 			WarpPaletteBlit,
 			Rastermap,			// Rastermaps, the vertex shader of Segments.
+			WarpRastermap,		// Rastermaps through Warpmaps.
 
 			Size
 		};

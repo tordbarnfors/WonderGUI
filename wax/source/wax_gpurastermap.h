@@ -42,7 +42,8 @@ namespace wax
 	 * entries, which this class fills in from what Rastermap has in main memory. Subclasses
 	 * only create the buffer, see _allocBuffer().
 	 *
-	 *   Header, one entry: where the color indexes, the flat colors and the tint table are.
+	 *   Header, one entry: where the color indexes, the flat colors and the tint table are,
+	 *   and how far after its strip the positions of an edge are.
 	 *   Rows, one each: where the bands of the row are and how many.
 	 *   Bands, one each: where its edge strips are, its number of edges, its height as a part
 	 *   of a row, and where the colors of its edges are among the color indexes.
@@ -51,6 +52,8 @@ namespace wax
 	 *   it passes through add. Worked out from where the edge is at the top and at the bottom
 	 *   of its band, as GpuEdgemap has them for the edges of a column. They are not shared
 	 *   between bands as the lists of positions are, each being made from two of those.
+	 *   Positions, one for each edge of each band, as far after the strips as there are strips:
+	 *   where the edge is at the top and at the bottom of its band, in pixels, for warps.
 	 *   Color indexes, four to an entry: the color right of each edge, as Rastermap has them.
 	 *   Flat colors, one for each color and one first for none.
 	 *   Tint table, one for each: x is the offset of the tint block of the color, -1 for a
@@ -112,6 +115,7 @@ namespace wax
 
 		int		m_bandsOfs = 0;
 		int		m_stripsOfs = 0;
+		int		m_positionsDelta = 0;			// From the strip of an edge to its positions.
 		int		m_colorIndexOfs = 0;
 		int		m_flatColorsOfs = 0;
 		int		m_tintTableOfs = 0;
