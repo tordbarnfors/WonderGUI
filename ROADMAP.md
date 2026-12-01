@@ -153,9 +153,7 @@ In this order:
 4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
    and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
    plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
-   drawn through a Warpmap, and the C API, see under Decided. **Left:** stream and plugin,
-   which both need the content of a rastermap sent as a whole: to be decided with Tord, see
-   "Rastermaps: C API".
+   drawn through a Warpmap, the C API and plugins, see under Decided. **Left:** stream.
    Decided with Tord 2026-12-01 for the GPU backends:
    - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
      those that runs here, then the others from the same shaders.
@@ -178,7 +176,7 @@ What rastermaps lack to stand in for them:
 
 - **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
-- Stream and plugin, which rastermaps lack for everything.
+- Stream, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
@@ -1256,12 +1254,38 @@ edges of a row gone through.
 - **A unit test makes, writes and draws a complex and a simple rastermap through the C API
   and through the C++ one,** as they are, flipped, tiled and through Warpmaps, and gets the
   same content and the same pixels.
-- **Not there: the content of a rastermap as a whole,** in or out. A plugin and a stream
-  both need it, as a call for each edge is no way to get a figure of thousands of edges
-  across. The question is whether what is sent is the lists as they are kept (rows, bands,
-  positions, colors), which is small and direct but has to be checked where it comes in and
-  makes the layout of the lists a format others depend on, or the calls that wrote them,
-  packed. Not decided.
+- **The content of a rastermap as a whole is the lists as they are kept. Decided with
+  Tord,** over the calls that wrote them, packed: it is small and direct, and one format for
+  a stream, a plugin and a file. `Rastermap::content()` gives the rows, the bands (two words
+  each) and the lists of positions and colors, and `importContent()` takes them into a
+  rastermap of the same size with Layout::Complex. What comes in is checked before any of
+  it is taken: every row has its bands among the bands, every band its lists inside the
+  lists, no more bands or entries of color than a rastermap keeps. Positions are kept
+  within the rastermap, as when written. The order of edges is not checked, as it is not
+  when written. Content that does not hold is refused with an error and leaves the
+  rastermap empty. So the layout of the lists is a format now, which what reads it depends
+  on. `wax_rastermapGetContent()` and `wax_importRastermapContent()` in the C API.
+
+### Rastermaps: plugins (2026-12-01)
+
+- **PluginRastermap is the host's rastermap, kept on both sides,** as PluginEdgemap and
+  PluginWarpmap are: the host's for drawing, the plugin's for what is read back, such as the
+  bounds an AreaChart asks its wave for. What is set or written in the plugin is passed
+  on: colors and Tints as they are set, samples as they are imported (the samples as the
+  plugin has them afterwards, in order), the color right of an edge, how many edges are
+  drawn, and the content of a complex one as a whole each time it has been written.
+- **`PluginGfxDevice::rastermapFactory()` wraps the factory of the host's device,** made
+  when first asked for, as its Warpmap factory is. A plugin sets it as its default
+  rastermap factory if it uses AreaChart or anything else that takes the default.
+- **The plugin interface has `wg_rastermap_calls` and `wg_rastermapfactory_calls`,** and
+  seven calls more at the end of `wg_gfxdevice_calls`. A plugin built with them needs a host
+  that has them, as with every addition before.
+- **A unit test runs it in one process, through the interface a plugin gets:** a figure, a
+  wave with a Tint and samples and colors changed after it was made, a ring updated, a
+  tiling rastermap with a color and its render edges set, drawn as they are, flipped,
+  tiled and through a Warpmap by a PluginGfxDevice around the host's device. The same
+  pixels as when made with the host's factory and drawn by the host. pluginworkbench is
+  built with it, not run: it needs a window.
 
 ### Rastermaps: the generators ported (2026-12-01)
 
@@ -1308,9 +1332,8 @@ order itself.
 - **WgChart, WgChart2 and WgScrollChart of legacygui draw with RastermapWave** as well. They
   used no flip, so only the class and the factory changed. Built, not run: nothing here
   draws them but legacyworkbench, which needs a window.
-- **A chart in a plugin draws nothing until plugins have rastermaps,** and a default
-  rastermap factory is needed where a default edgemap factory was: WonderApp, the workbench
-  and legacyworkbench set one.
+- **A default rastermap factory is needed where a default edgemap factory was:** WonderApp,
+  the workbench, legacyworkbench and the test plugin of pluginworkbench set one.
 - **RastermapRing and RastermapBox are EdgemapRing and EdgemapBox with what they make
   changed,** on RastermapShape in place of EdgemapShape. How a ring or a box is worked out
   is as it was, to the line: pieces, rectangles with the same regions on all their lines,
@@ -1378,7 +1401,7 @@ order itself.
   moved to its place among the members of the blueprint, and goes back.
 - **EdgemapDisplay needs no twin:** it draws an edgemap it is given and asks it for its size,
   which is the same with the class that takes over the name.
-- **Left:** stream and plugin, and the names.
+- **Left:** stream, and the names.
 
 ### Build setup (2026-11)
 

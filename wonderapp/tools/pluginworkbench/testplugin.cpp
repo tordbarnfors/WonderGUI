@@ -52,6 +52,7 @@ DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBrid
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	wg::Base::setDefaultDevice(pGfxDevice);
+	wg::Base::setDefaultRastermapFactory(pGfxDevice->rastermapFactory());		// AreaChart draws with rastermaps.
 	
 	
 	auto pPluginRoot = PluginRoot::create(hPluginCapsule, PluginBase::context());

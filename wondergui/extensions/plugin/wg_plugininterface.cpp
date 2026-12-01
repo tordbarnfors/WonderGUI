@@ -39,6 +39,8 @@
 #include <wax_c_surfacefactory.h>
 #include <wax_c_edgemap.h>
 #include <wax_c_edgemapfactory.h>
+#include <wax_c_rastermap.h>
+#include <wax_c_rastermapfactory.h>
 #include <wax_c_warpmap.h>
 #include <wax_c_warpmapfactory.h>
 #include <wg_c_plugincapsule.h>
@@ -89,6 +91,8 @@ struct wg_c_calls_body
 	wg_tint_calls				tint;
 	wg_warpmap_calls			warpmap;
 	wg_warpmapfactory_calls		warpmapFactory;
+	wg_rastermap_calls			rastermap;
+	wg_rastermapfactory_calls	rastermapFactory;
 };
 
 static wg_c_calls_body	body;
@@ -237,6 +241,13 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->gfxDevice.warpDrawEdgemap		= LOCKED(wax_warpDrawEdgemap);
 	pBody->gfxDevice.drawLineWithCaps		= LOCKED(wax_drawLineWithCaps);
 	pBody->gfxDevice.drawStraightLineWithCaps = LOCKED(wax_drawStraightLineWithCaps);
+	pBody->gfxDevice.rastermapFactory		= LOCKED(wax_rastermapFactory);
+	pBody->gfxDevice.drawRastermap			= LOCKED(wax_drawRastermap);
+	pBody->gfxDevice.flipDrawRastermap		= LOCKED(wax_flipDrawRastermap);
+	pBody->gfxDevice.tileRastermap			= LOCKED(wax_tileRastermap);
+	pBody->gfxDevice.flipTileRastermap		= LOCKED(wax_flipTileRastermap);
+	pBody->gfxDevice.warpDrawRastermap		= LOCKED(wax_warpDrawRastermap);
+	pBody->gfxDevice.flipWarpDrawRastermap	= LOCKED(wax_flipWarpDrawRastermap);
 
 /*
 	pBody->streamBuffer.structSize				= sizeof(wg_streambuffer_calls);
@@ -382,6 +393,17 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->warpmapFactory.createWarpmap		= LOCKED(wax_createWarpmap);
 	pBody->warpmapFactory.createWarpmapFromMesh = LOCKED(wax_createWarpmapFromMesh);
 
+	pBody->rastermap.structSize				= sizeof(wg_rastermap_calls);
+	pBody->rastermap.setRastermapColors		= LOCKED(wax_setRastermapColors);
+	pBody->rastermap.setRastermapTints		= LOCKED(wax_setRastermapTints);
+	pBody->rastermap.importRastermapContent	= LOCKED(wax_importRastermapContent);
+	pBody->rastermap.importRastermapSpxSamples = LOCKED(wax_importRastermapSpxSamples);
+	pBody->rastermap.setRastermapEdgeColor	= LOCKED(wax_setRastermapEdgeColor);
+	pBody->rastermap.setRenderEdges			= LOCKED(wax_setRenderEdges);
+
+	pBody->rastermapFactory.structSize		= sizeof(wg_rastermapfactory_calls);
+	pBody->rastermapFactory.createRastermap	= LOCKED(wax_createRastermap);
+
 	pBody->hostBridge.structSize			= sizeof(wg_hostbridge_calls);
 	pBody->hostBridge.hidePointer			= LOCKED(wg_hidePointer);
 	pBody->hostBridge.showPointer			= LOCKED(wg_showPointer);
@@ -456,6 +478,8 @@ void wg_populatePluginInterface(wg_plugin_interface * pHeader)
 	pHeader->pEdgemapFactory	= &pBody->edgemapFactory;
 	pHeader->pWarpmap			= &pBody->warpmap;
 	pHeader->pWarpmapFactory	= &pBody->warpmapFactory;
+	pHeader->pRastermap			= &pBody->rastermap;
+	pHeader->pRastermapFactory	= &pBody->rastermapFactory;
 	pHeader->pHostBridge		= &pBody->hostBridge;
 	pHeader->pPluginCapsule		= &pBody->pluginCapsule;
 	pHeader->pBlurbrush			= &pBody->blurbrush;

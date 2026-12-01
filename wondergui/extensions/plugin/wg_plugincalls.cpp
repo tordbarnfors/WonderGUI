@@ -45,6 +45,8 @@ namespace wg
 	wg_tint_calls*				PluginCalls::tint			= nullptr;
 	wg_warpmap_calls*			PluginCalls::warpmap		= nullptr;
 	wg_warpmapfactory_calls*	PluginCalls::warpmapFactory	= nullptr;
+	wg_rastermap_calls*			PluginCalls::rastermap		= nullptr;
+	wg_rastermapfactory_calls*	PluginCalls::rastermapFactory = nullptr;
 
 
 	//___ _init() ______________________________________________________________
@@ -117,6 +119,12 @@ namespace wg
 		if (pCallsCollection->pWarpmapFactory->structSize < sizeof(wg_warpmapfactory_calls))
 			goto	error_too_old_abi;
 
+		if (pCallsCollection->pRastermap->structSize < sizeof(wg_rastermap_calls))
+			goto	error_too_old_abi;
+
+		if (pCallsCollection->pRastermapFactory->structSize < sizeof(wg_rastermapfactory_calls))
+			goto	error_too_old_abi;
+
 
 		bitmapCache		= pCallsCollection->pBitmapCache;
 		bitmapFont		= pCallsCollection->pBitmapFont;
@@ -137,6 +145,8 @@ namespace wg
 		tint			= pCallsCollection->pTint;
 		warpmap			= pCallsCollection->pWarpmap;
 		warpmapFactory	= pCallsCollection->pWarpmapFactory;
+		rastermap		= pCallsCollection->pRastermap;
+		rastermapFactory = pCallsCollection->pRastermapFactory;
 
 		return true;
 

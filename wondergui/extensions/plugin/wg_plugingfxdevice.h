@@ -31,6 +31,7 @@
 #include <wg_pluginsurfacefactory.h>
 #include <wg_pluginedgemapfactory.h>
 #include <wg_pluginwarpmapfactory.h>
+#include <wg_pluginrastermapfactory.h>
 
 #include <vector>
 
@@ -66,6 +67,7 @@ namespace wg
 		SurfaceFactory_p surfaceFactory() override;
         EdgemapFactory_p edgemapFactory() override;
         WarpmapFactory_p warpmapFactory() override;
+        RastermapFactory_p rastermapFactory() override;
 
 		//.____ Geometry _________________________________________________
 
@@ -215,6 +217,7 @@ namespace wg
 		PluginSurfaceFactory_p	m_pSurfaceFactory;
         PluginEdgemapFactory_p	m_pEdgemapFactory;
         PluginWarpmapFactory_p	m_pWarpmapFactory;
+        PluginRastermapFactory_p	m_pRastermapFactory;
 
 		// Plugin side copies of state that can't be retrieved from the host.
 

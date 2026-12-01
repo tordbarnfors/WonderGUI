@@ -18,6 +18,13 @@
 #include <wax_rastermapfigure.h>
 #include <wax_c.h>
 #include <wax_c_object.h>
+#include <wax_rastermapwave.h>
+#include <wax_rastermapring.h>
+#include <wg_plugininterface.h>
+#include <wg_plugincalls.h>
+#include <wg_plugingfxdevice.h>
+#include <wg_pluginrastermap.h>
+#include <wg_pluginrastermapfactory.h>
 
 #include <algorithm>
 #include <cmath>
@@ -307,6 +314,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(warpTest);
 	ADD_TEST(cApiTest);
 	ADD_TEST(contentTransferTest);
+	ADD_TEST(pluginTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -2276,6 +2284,206 @@ bool RastermapTest::contentTransferTest(std::ostream& output)
 		// What it has can be taken out all the same: a band for each row.
 
 		TEST_ASSERT(pSimple->content().nRows == size.h && pSimple->content().nBands == size.h && pSimple->content().nPositions == (size.h + 1) * 2);
+	}
+
+	return true;
+}
+
+//____ pluginTest() ___________________________________________________________
+// What a plugin has: a device that passes its draws on to that of the host, and rastermaps
+// that are the host's, made by the factory of that device and told what is set and written
+// here. Run in one process, through the interface a plugin gets: figures, waves and rings made
+// with the plugin's factory and drawn with its device come out as those made with the host's
+// factory and drawn by the host itself.
+
+bool RastermapTest::pluginTest(std::ostream& output)
+{
+	auto handle = [](Object* pObject) { return (wax_obj) pObject; };
+
+	static wg_plugin_interface pluginInterface;
+	wg_populatePluginInterface(&pluginInterface);
+
+	TEST_ASSERT(PluginCalls::_init(&pluginInterface));
+
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	// The factory, from a device of the plugin that wraps one of the host.
+
+	auto pHostBackend = SoftBackend::create();
+	addDefaultSoftKernels(pHostBackend);
+	auto pHostDevice = GfxDeviceGen2::create(pHostBackend);
+
+	auto pPluginDevice = PluginGfxDevice::create(handle(pHostDevice), nullptr, nullptr);
+
+	RastermapFactory_p pPluginFactory = pPluginDevice->rastermapFactory();
+	RastermapFactory_p pHostFactory = SoftRastermapFactory::create();
+
+	TEST_ASSERT(pPluginFactory != nullptr && pPluginFactory->isInstanceOf(PluginRastermapFactory::TYPEINFO) && pPluginDevice->rastermapFactory() == pPluginFactory);
+
+	// A scene made with a factory and drawn with a device, which is that of the host itself
+	// or one of the plugin wrapped around it.
+
+	const Tint_p pTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.6f });
+
+	struct Made
+	{
+		RastermapFigure_p	pFigure;
+		RastermapWave_p		pWave;
+		RastermapRing_p		pRing;
+		Rastermap_p			pTiled;
+	};
+
+	std::vector<RingSlice> slices = { { 0.3f, Color::Red }, { 0.25f, Color::Green }, { 0.2f, Color(600, 800, 4096, 2500) } };
+
+	auto make = [&](RastermapFactory* pFactory)
+	{
+		Made made;
+
+		made.pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = pFactory));
+
+		const CoordSPX roof[5] = { { 64 * 2, 64 * 9 + 30 }, { 64 * 16 + 20, 64 * 2 + 40 }, { 64 * 30, 64 * 9 + 30 }, { 64 * 30, 64 * 27 + 50 }, { 64 * 2, 64 * 27 + 50 } };
+
+		made.pFigure->addPolygon(5, roof, Color(4096, 1200, 300, 4096));
+		made.pFigure->addEllipse({ 64 * 6, 64 * 12, 64 * 16, 64 * 12 + 20 }, Color(300, 2000, 4096, 3000));
+		made.pFigure->generate();
+
+		made.pWave = RastermapWave::create(WGBP(RastermapWave, _.size = { 64 * 50, 64 * 30 }, _.tint = pTint, _.outlineColor = Color::White,
+												_.topOutlineThickness = 3 * 64, _.bottomOutlineThickness = 64, _.factory = pFactory));
+
+		std::vector<spx> top(51), bottom(51);
+
+		for (int i = 0; i <= 50; i++)
+		{
+			top[i] = spx((10 + 6 * std::sin(i * 0.3)) * 64);
+			bottom[i] = spx((22 - 9 * std::sin(i * 0.2)) * 64);
+		}
+
+		made.pWave->setSamples(0, 51, top.data(), bottom.data());
+		made.pWave->generate();
+
+		// Changed after it was made: some samples, a color, and no Tint.
+
+		made.pWave->setSamples(20, 35, bottom.data() + 5, nullptr);
+		made.pWave->setOutlineColor(Color(4096, 0, 4096, 4096));
+		made.pWave->generate();
+
+		RingSpec spec;
+		spec.rect = { 64 * 2, 64 * 2 + 20, 64 * 36, 64 * 36 };
+		spec.thickness = 9 * 64;
+		spec.outline = 64;
+		spec.outlineColor = Color::White;
+		spec.nSlices = int(slices.size());
+		spec.pSlices = slices.data();
+
+		made.pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), spec);
+
+		// Updated, so that the host gets its content anew.
+
+		spec.start = 0.2f;
+		made.pRing->update(spec);
+		made.pRing->generate();
+
+		// One written by hand, tiling, with fewer edges drawn than it has and a color set
+		// right of one of them.
+
+		made.pTiled = pFactory->createRastermap(WGBP(Rastermap, _.size = { 16, 12 }, _.colors = 2, _.edges = 3, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+
+		const Color colors[2] = { Color(4096, 4096, 0, 3000), Color(0, 4096, 4096, 4096) };
+		made.pTiled->setColors(0, 2, colors);
+
+		std::vector<spx> samples(3 * 12);
+
+		for (int i = 0; i < 12; i++)
+		{
+			samples[i] = spx(64 * 2 + 30 * std::abs(i - 6));
+			samples[12 + i] = 64 * 9 + i * 6;
+			samples[24 + i] = 64 * 14;
+		}
+
+		made.pTiled->importSamples(samples.data(), 0, 3, 0, 12);
+		made.pTiled->setEdgeColor(1, 0);
+		made.pTiled->setEdgeColor(2, 2);
+		made.pTiled->setRenderEdges(2);
+
+		return made;
+	};
+
+	auto draw = [&](const Made& made, bool bPlugin)
+	{
+		return render(TestBackend::Soft, background, [&](GfxDevice* pHost)
+		{
+			GfxDevice_p pDevice = pHost;
+
+			if (bPlugin)
+				pDevice = PluginGfxDevice::create(handle(pHost), nullptr, nullptr);
+
+			made.pFigure->draw(pDevice, { 64 * 4, 64 * 2 });
+			pDevice->flipDrawRastermap({ 64 * 44, 64 * 2 }, made.pFigure->rastermap(), GfxFlip::Rot90);
+			made.pWave->draw(pDevice, { 64 * 74, 64 * 4 });
+			made.pWave->draw(pDevice, { 64 * 2, 64 * 40 }, GfxFlip::Rot90);
+			made.pRing->draw(pDevice, { 64 * 36, 64 * 34 });
+			pDevice->tileRastermap({ 64 * 80, 64 * 42, 64 * 44, 64 * 40 }, made.pTiled, { 64 * 3, 64 * 5 });
+			pDevice->flipTileRastermap({ 64 * 36, 64 * 76, 64 * 40, 64 * 30 }, made.pTiled, GfxFlip::FlipX);
+
+			auto pWarpmap = CircularWarp::create(WGBP(CircularWarp, _.size = { 40, 40 }, _.sourceSize = { 64 * 30, 64 * 50 }, _.topRadius = 19 * 64, _.bottomRadius = 5 * 64), pDevice->warpmapFactory())->generate();
+
+			pDevice->warpDrawRastermap({ 64 * 2, 64 * 86 }, pWarpmap, made.pWave->rastermap());
+			pDevice->flipWarpDrawRastermap({ 64 * 84, 64 * 86 }, pWarpmap, made.pFigure->rastermap(), GfxFlip::FlipY, { 64 * 2, 0 });
+		});
+	};
+
+	const Made byHost = make(pHostFactory);
+	const Made byPlugin = make(pPluginFactory);
+
+	TEST_ASSERT(byPlugin.pFigure->rastermap() && byPlugin.pFigure->rastermap()->isInstanceOf(PluginRastermap::TYPEINFO));
+	TEST_ASSERT(byPlugin.pWave->rastermap()->isInstanceOf(PluginRastermap::TYPEINFO) && byPlugin.pRing->rastermap()->isInstanceOf(PluginRastermap::TYPEINFO));
+
+	// The plugin has the content itself as well, as the host has it.
+
+	{
+		Rastermap* pMine = byPlugin.pFigure->rastermap();
+		Rastermap* pTheirs = static_cast<Rastermap*>(reinterpret_cast<Object*>(static_cast<PluginRastermap*>(pMine)->cObject()));
+
+		TEST_ASSERT(pTheirs != pMine && pTheirs->isInstanceOf(SoftRastermap::TYPEINFO));
+		TEST_ASSERT(pTheirs->nbBands() == pMine->nbBands() && pTheirs->nbEdges() == pMine->nbEdges() && pTheirs->nbPositions() == pMine->nbPositions() && pMine->nbBands() > 0);
+		TEST_ASSERT(pTheirs->colors()[0] == pMine->colors()[0] && pTheirs->colors()[1] == pMine->colors()[1]);
+
+		Rastermap* pWave = byPlugin.pWave->rastermap();
+		Rastermap* pHostWave = static_cast<Rastermap*>(reinterpret_cast<Object*>(static_cast<PluginRastermap*>(pWave)->cObject()));
+
+		for (int i = 0; i < pWave->nbSamples(); i++)
+			TEST_ASSERT(std::memcmp(pWave->samples(i), pHostWave->samples(i), pWave->rowEdges() * sizeof(spx)) == 0);
+
+		TEST_ASSERT(pHostWave->tints()[0] != nullptr && pHostWave->tints()[0] != pTint && pHostWave->tints()[1] == nullptr);
+
+		Rastermap* pHostTiled = static_cast<Rastermap*>(reinterpret_cast<Object*>(static_cast<PluginRastermap*>(byPlugin.pTiled.rawPtr())->cObject()));
+
+		TEST_ASSERT(pHostTiled->renderEdges() == 2 && pHostTiled->isTiling() && pHostTiled->band(0, 0).pColors[1] == 0);
+	}
+
+	const Pixels hostPixels = draw(byHost, false);
+
+	TEST_ASSERT(hostPixels != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	if (!compare(output, "Plugin", draw(byPlugin, true), "the plugin", hostPixels, "the host", 0))
+		return false;
+
+	// A rastermap that is not the host's is not drawn, with an error.
+
+	{
+		int nErrors = 0;
+		auto pOldHandler = wax::Base::errorHandler();
+		wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+
+		auto drawn = render(TestBackend::Soft, background, [&](GfxDevice* pHost)
+		{
+			auto pDevice = PluginGfxDevice::create(handle(pHost), nullptr, nullptr);
+			pDevice->drawRastermap({ 64 * 4, 64 * 2 }, byHost.pFigure->rastermap());
+		});
+
+		wax::Base::setErrorHandler(pOldHandler);
+
+		TEST_ASSERT(nErrors == 1 && drawn == render(TestBackend::Soft, background, [](GfxDevice*) {}));
 	}
 
 	return true;

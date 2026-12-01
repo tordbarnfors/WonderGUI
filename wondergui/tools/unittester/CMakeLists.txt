@@ -65,6 +65,7 @@ target_include_directories(unittester PRIVATE
 	${WAXSOFTGFX_INCDIRS}
 	${WAXGFXSTREAM_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WGPLUGIN_INCDIRS}
 	"${CMAKE_CURRENT_BINARY_DIR}"  # For generated header
 )
 
@@ -73,5 +74,7 @@ target_link_libraries(unittester PRIVATE
 	wondergui
 	waxsoftgfx
 	waxgfxstream
+	wgplugin
+	wgpluginhost
 )
 

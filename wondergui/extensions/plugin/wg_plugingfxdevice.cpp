@@ -22,6 +22,7 @@
 #include <wg_plugincalls.h>
 #include <wg_plugingfxdevice.h>
 #include <wg_pluginwarpmap.h>
+#include <wg_pluginrastermap.h>
 #include <algorithm>
 #include <wg_pluginsurface.h>
 #include <wg_pluginedgemap.h>
@@ -124,6 +125,21 @@ namespace wg
         }
 
         return m_pWarpmapFactory;
+    }
+
+    //____ rastermapFactory() ____________________________________________________
+    // The factory of the host device, if it has one.
+
+    RastermapFactory_p PluginGfxDevice::rastermapFactory()
+    {
+        if (!m_pRastermapFactory)
+        {
+            wax_obj cFactory = PluginCalls::gfxDevice->rastermapFactory(m_cDevice);
+            if (cFactory)
+                m_pRastermapFactory = PluginRastermapFactory::create(cFactory);
+        }
+
+        return m_pRastermapFactory;
     }
 
     //____ setClipList() _________________________________________________________
@@ -721,30 +737,61 @@ namespace wg
     }
 
     //____ drawRastermap() ____________________________________________________
-    // Rastermaps have no C API yet, so nothing is drawn for a plugin.
+
+    // Rastermaps need to be the host's, created through our rastermapFactory().
+
+    static wax_obj hostRastermap(Rastermap* pRastermap, const Object* pCaller, const char* pFunc)
+    {
+        if (!pRastermap || !pRastermap->isInstanceOf(PluginRastermap::TYPEINFO))
+        {
+            wax::Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap not created by the RastermapFactory of the device.",
+                                pCaller, &PluginGfxDevice::TYPEINFO, pFunc, __FILE__, __LINE__);
+            return nullptr;
+        }
+
+        return static_cast<PluginRastermap*>(pRastermap)->cObject();
+    }
 
     void PluginGfxDevice::drawRastermap(CoordSPX dest, Rastermap * pRastermap)
     {
+        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
+            PluginCalls::gfxDevice->drawRastermap(m_cDevice, { dest.x, dest.y }, cRastermap);
     }
 
     void PluginGfxDevice::flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip)
     {
+        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
+            PluginCalls::gfxDevice->flipDrawRastermap(m_cDevice, { dest.x, dest.y }, cRastermap, (wax_gfxFlip) flip);
     }
 
     void PluginGfxDevice::tileRastermap(const RectSPX& dest, Rastermap * pRastermap, CoordSPX shift)
     {
+        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
+            PluginCalls::gfxDevice->tileRastermap(m_cDevice, (const wax_rectSPX*)&dest, cRastermap, { shift.x, shift.y });
     }
 
     void PluginGfxDevice::flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift)
     {
+        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
+            PluginCalls::gfxDevice->flipTileRastermap(m_cDevice, (const wax_rectSPX*)&dest, cRastermap, (wax_gfxFlip) flip, { shift.x, shift.y });
     }
 
     void PluginGfxDevice::warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset)
     {
+        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
+        wax_obj cRastermap = hostRastermap(pRastermap, this, __func__);
+
+        if (cWarpmap && cRastermap)
+            PluginCalls::gfxDevice->warpDrawRastermap(m_cDevice, { dest.x, dest.y }, cWarpmap, cRastermap, { sourceOffset.x, sourceOffset.y });
     }
 
     void PluginGfxDevice::flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset)
     {
+        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
+        wax_obj cRastermap = hostRastermap(pRastermap, this, __func__);
+
+        if (cWarpmap && cRastermap)
+            PluginCalls::gfxDevice->flipWarpDrawRastermap(m_cDevice, { dest.x, dest.y }, cWarpmap, cRastermap, (wax_gfxFlip) flip, { sourceOffset.x, sourceOffset.y });
     }
 
     //____ drawRing() _________________________________________________________
