@@ -131,6 +131,7 @@ bool backend_specific_init()
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
 	wg::Base::setDefaultEdgemapFactory(pBackend->edgemapFactory());
+	wg::Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 
 	return true;

@@ -26,6 +26,8 @@
 #include <wax_metalsurfacefactory.h>
 #include <wax_metaledgemapfactory.h>
 #include <wax_metaledgemap.h>
+#include <wax_metalrastermapfactory.h>
+#include <wax_metalrastermap.h>
 #include <wax_metalwarpmapfactory.h>
 #include <wax_metalwarpmap.h>
 #include <wax_base.h>
@@ -191,6 +193,16 @@ EdgemapFactory_p MetalBackend::edgemapFactory()
 	return m_pEdgemapFactory;
 }
 
+//____ rastermapFactory() ____________________________________________________
+
+RastermapFactory_p MetalBackend::rastermapFactory()
+{
+	if (!m_pRastermapFactory)
+		m_pRastermapFactory = MetalRastermapFactory::create();
+
+	return m_pRastermapFactory;
+}
+
 //____ warpmapFactory() ___________________________________________________
 
 WarpmapFactory_p MetalBackend::warpmapFactory()
@@ -302,6 +314,13 @@ bool MetalBackend::_isNativeSurface( const Object * pObject ) const
 bool MetalBackend::_isNativeEdgemap( const Object * pObject ) const
 {
 	return pObject && _isOfType(pObject->typeInfo(), MetalEdgemap::TYPEINFO);
+}
+
+//____ _isNativeRastermap() __________________________________________________
+
+bool MetalBackend::_isNativeRastermap( const Object * pObject ) const
+{
+	return pObject && _isOfType(pObject->typeInfo(), MetalRastermap::TYPEINFO);
 }
 
 //____ _isNativeWarpmap() ____________________________________________________
@@ -931,6 +950,21 @@ bool MetalBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 
 	[m_renderEncoder setFragmentBuffer:pMetalEdgemap->m_buffer offset:0 atIndex:BufferIndex::EdgemapOrPalette];
 	m_boundEdgemapOrPalette = pMetalEdgemap->m_buffer;
+	return true;
+}
+
+//____ _bindRastermap() ______________________________________________________
+// Where the buffer of an edgemap goes.
+
+bool MetalBackend::_bindRastermap( GpuRastermap * pRastermap )
+{
+	auto pMetalRastermap = static_cast<MetalRastermap*>(pRastermap);
+
+	if( !m_renderEncoder || pMetalRastermap->m_buffer == nil )
+		return false;
+
+	[m_renderEncoder setFragmentBuffer:pMetalRastermap->m_buffer offset:0 atIndex:BufferIndex::EdgemapOrPalette];
+	m_boundEdgemapOrPalette = pMetalRastermap->m_buffer;
 	return true;
 }
 

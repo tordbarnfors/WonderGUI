@@ -205,6 +205,7 @@ namespace wax
 
 		SurfaceFactory_p	surfaceFactory() override;
 		EdgemapFactory_p	edgemapFactory() override;
+		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		bool	canBeBlitSource(const TypeInfo& type) const override;
@@ -241,6 +242,7 @@ namespace wax
 
 		bool		_isNativeSurface(const Object* pObject) const override;
 		bool		_isNativeEdgemap(const Object* pObject) const override;
+		bool		_isNativeRastermap(const Object* pObject) const override;
 		bool		_isNativeWarpmap(const Object* pObject) const override;
 
 		void		_beginSessionOnDevice(Surface* pCanvas) override;
@@ -259,6 +261,7 @@ namespace wax
 		bool		_bindBlitTexture(Surface* pSurface) override;
 		void		_bindBlitSampler(Surface* pSurface, bool bClip) override;
 		bool		_bindEdgemap(GpuEdgemap* pEdgemap) override;
+		bool		_bindRastermap(GpuRastermap* pRastermap) override;
 		void		_drawWarpmap(Warpmap* pWarpmap, const RectI* pPatches, int nPatches) override;
 
 		//.____ Internal ______________________________________________________
@@ -331,6 +334,7 @@ namespace wax
 
 		SurfaceFactory_p	m_pSurfaceFactory;	
 		EdgemapFactory_p	m_pEdgemapFactory;
+		RastermapFactory_p	m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		D3D12_CPU_DESCRIPTOR_HANDLE	m_defaultCanvasRTV = {};

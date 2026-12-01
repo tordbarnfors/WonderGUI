@@ -15,6 +15,10 @@ set(SOURCES
 	wax_gledgemap.h
 	wax_gledgemapfactory.cpp
 	wax_gledgemapfactory.h
+	wax_glrastermap.cpp
+	wax_glrastermap.h
+	wax_glrastermapfactory.cpp
+	wax_glrastermapfactory.h
 	wax_glwarpmap.cpp
 	wax_glwarpmap.h
 	wax_glwarpmapfactory.cpp

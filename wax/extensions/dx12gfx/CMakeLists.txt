@@ -10,6 +10,10 @@ set(SOURCES
 	wax_dx12edgemap.h
 	wax_dx12edgemapfactory.cpp
 	wax_dx12edgemapfactory.h
+	wax_dx12rastermap.cpp
+	wax_dx12rastermap.h
+	wax_dx12rastermapfactory.cpp
+	wax_dx12rastermapfactory.h
 	wax_dx12warpmap.cpp
 	wax_dx12warpmap.h
 	wax_dx12warpmapfactory.cpp

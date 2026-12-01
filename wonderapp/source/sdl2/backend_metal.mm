@@ -25,6 +25,7 @@
 #include <wax_metalsurface.h>
 #include <wax_metalsurfacefactory.h>
 #include <wax_metaledgemapfactory.h>
+#include <wax_metalrastermapfactory.h>
 #include <wax_metalbackend.h>
 
 
@@ -71,6 +72,7 @@ bool backend_specific_init()
 
 	auto pEdgemapFactory = MetalEdgemapFactory::create();
 	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	wg::Base::setDefaultRastermapFactory(MetalRastermapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 

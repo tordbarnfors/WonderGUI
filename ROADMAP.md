@@ -1140,8 +1140,17 @@ edges of a row gone through.
   only Vulkan is run here: all tests as on VulkanBackend. So rastermaps can be tried on
   Metal and D3D12 through SDL_GPU, untested there, before MetalBackend and DX12Backend have
   them.
-- **Left:** MetalBackend and DX12Backend, which matter most and can't be run here, and
-  GlBackend, which can. And being drawn through a Warpmap.
+- **GlBackend has them,** GlRastermap and its factory, as GlEdgemap: a buffer texture uploaded
+  when a draw that reads it is rendered. All tests as on VulkanBackend, on the same GPU.
+- **MetalBackend and DX12Backend have them written and not compiled,** as neither builds
+  here: MetalRastermap and DX12Rastermap with their factories, made from MetalEdgemap and
+  DX12Edgemap line for line (a shared buffer; a buffer of DX12BufferPool that is let go of
+  and made anew when the device is replaced), and the backends binding them where an
+  edgemap goes. The Metal shaders are made here, by `metalgfx/compile_shaders.py`, the
+  shaders that were there coming out as they were. The DX12 ones are made by FXC, on
+  Windows only: `dx12gfx/compile_shaders.py` has to be run there before DX12Backend can draw
+  a rastermap. To be built and run by Tord.
+- **Left:** being drawn through a Warpmap, on all backends.
 
 ### Build setup (2026-11)
 

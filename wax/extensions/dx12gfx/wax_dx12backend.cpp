@@ -27,6 +27,8 @@
 #include <wax_dx12surfacefactory.h>
 #include <wax_dx12edgemap.h>
 #include <wax_dx12edgemapfactory.h>
+#include <wax_dx12rastermap.h>
+#include <wax_dx12rastermapfactory.h>
 #include <wax_dx12warpmap.h>
 #include <wax_dx12warpmapfactory.h>
 #include <wax_dx12bufferpool.h>
@@ -194,6 +196,7 @@ namespace wax
 
 			DX12Surface::evacuateAll();
 			DX12Edgemap::_evacuateAll();
+			DX12Rastermap::_evacuateAll();
 
 			for (auto pBackend : s_backends)
 				pBackend->_releaseDeviceObjects();
@@ -236,6 +239,7 @@ namespace wax
 
 			DX12Surface::migrateAll();
 			DX12Edgemap::_migrateAll();
+			DX12Rastermap::_migrateAll();
 		}
 
 		return true;
@@ -529,6 +533,7 @@ namespace wax
 	{
 		m_pSurfaceFactory = DX12SurfaceFactory::create();
 		m_pEdgemapFactory = DX12EdgemapFactory::create();
+		m_pRastermapFactory = DX12RastermapFactory::create();
 
 		s_backends.push_back(this);
 
@@ -1040,6 +1045,13 @@ namespace wax
 	bool DX12Backend::_isNativeEdgemap(const Object* pObject) const
 	{
 		return pObject && _isOfType(pObject->typeInfo(), DX12Edgemap::TYPEINFO);
+	}
+
+	//____ _isNativeRastermap() __________________________________________________
+
+	bool DX12Backend::_isNativeRastermap(const Object* pObject) const
+	{
+		return pObject && _isOfType(pObject->typeInfo(), DX12Rastermap::TYPEINFO);
 	}
 
 	//____ _isNativeWarpmap() ____________________________________________________
@@ -1860,6 +1872,21 @@ namespace wax
 		return true;
 	}
 
+	//____ _bindRastermap() ___________________________________________________
+	// Where the buffer of an edgemap goes, and kept by DX12BufferPool as that is until the
+	// GPU is done with what is recorded.
+
+	bool DX12Backend::_bindRastermap(GpuRastermap* pRastermap)
+	{
+		auto pDX12Rastermap = static_cast<DX12Rastermap*>(pRastermap);
+
+		if (!m_bCommandListOpen || pDX12Rastermap->_gpuAddress() == 0)
+			return false;
+
+		m_commandList->SetGraphicsRootShaderResourceView(5, pDX12Rastermap->_gpuAddress());
+		return true;
+	}
+
 	//____ _drawWarpmap() _____________________________________________________
 	//
 	// The triangles of the Warpmap, from its own buffer, see DX12Warpmap.
@@ -2062,6 +2089,13 @@ namespace wax
 	EdgemapFactory_p DX12Backend::edgemapFactory()
 	{
 		return m_pEdgemapFactory;
+	}
+
+	//____ rastermapFactory() ____________________________________________________
+
+	RastermapFactory_p DX12Backend::rastermapFactory()
+	{
+		return m_pRastermapFactory;
 	}
 
 	//____ warpmapFactory() _____________________________________________________

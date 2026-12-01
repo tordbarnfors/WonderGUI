@@ -14,6 +14,10 @@ set(SOURCES
 	wax_metaledgemap.mm
 	wax_metaledgemapfactory.h
 	wax_metaledgemapfactory.mm
+	wax_metalrastermap.h
+	wax_metalrastermap.mm
+	wax_metalrastermapfactory.h
+	wax_metalrastermapfactory.mm
 	wax_metalwarpmap.h
 	wax_metalwarpmap.mm
 	wax_metalwarpmapfactory.h

@@ -571,10 +571,11 @@ ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **Only the software backends, VulkanBackend and SdlGpuBackend have a rastermap factory.**
-  `Backend::rastermapFactory()` is null for the others, so RastermapPolyline and
-  RastermapFigure have nothing to make their rastermap with there and report an error.
-  WonderApp sets the default rastermap factory of Base where it sets up one of those.
+- **MetalBackend and DX12Backend have rastermaps that have never been compiled or run,** as
+  neither builds on the machine they were written on. DX12Backend also lacks the shader:
+  `wax/extensions/dx12gfx/compile_shaders.py` has to be run on Windows, as it says, and until
+  then it has no pipeline to draw a rastermap with. The software backends, VulkanBackend,
+  SdlGpuBackend (on Vulkan) and GlBackend are run.
 - **On GPU a figure of many edges in a row is slow,** as the shader goes through all edges of
   the row for every pixel: 300 triangles over each other take 37 ms on an Intel UHD 770
   where SoftBackend takes 4.9. And the whole rectangle of a rastermap is drawn, so a wire
