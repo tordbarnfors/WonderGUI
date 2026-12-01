@@ -576,7 +576,8 @@ of edgemaps" in ROADMAP.md for what is left to do.
   been written, and all edges of the samples that were imported. The mosaic of 300 triangles
   of gfxdevicetester is 1.75 MB each time it changes, the chart 198 KB.
 - **Through a Warpmap a rastermap takes 1.4 times as long as the same edgemap on GPU,** with
-  Layout::Simple, and a complex one more for each edge, as up to three rows are gone
+  Layout::Simple (Intel UHD 770, VulkanBackend; 2.1-2.2 times with DX12Backend on an Intel
+  Arc, not looked into), and a complex one more for each edge, as up to three rows are gone
   through for each pixel. On SoftBackend it is 5-10% longer. See "Rastermaps: through a
   Warpmap" in ROADMAP.md.
 - **Through a Warpmap that makes a rastermap much smaller, only three rows count for a
@@ -585,15 +586,20 @@ of edgemaps" in ROADMAP.md for what is left to do.
   seam of a rastermap that is not Layout::Simple in a Warpmap with a period across its
   rows: the rows on the other side of the seam are not looked at. Edgemaps through a
   Warpmap have one column for a pixel in the same way.
-- **MetalBackend and DX12Backend have rastermaps that have never been compiled or run,** as
-  neither builds on the machine they were written on. DX12Backend also lacks the shader:
-  `wax/extensions/dx12gfx/compile_shaders.py` has to be run on Windows, as it says, and until
-  then it has no pipeline to draw a rastermap with, as it is or through a Warpmap. The software backends, VulkanBackend,
-  SdlGpuBackend (on Vulkan) and GlBackend are run.
+- **MetalBackend has rastermaps that have never been compiled or run,** as it doesn't build
+  on the machine they were written on. The software backends, VulkanBackend, SdlGpuBackend
+  (on Vulkan) and GlBackend are run there, and DX12Backend by Tord on Windows (Intel Arc,
+  2026-12-01, all tests as on VulkanBackend).
+- **DX12Backend draws rastermaps with the shaders of b4951d89,** from before the index of a
+  color was read only where needed: `wax/extensions/dx12gfx/compile_shaders.py` is to be
+  run on Windows again. Until then it draws correctly, without that gain.
+- **Tiled, a rastermap takes 4-11% longer than the same edgemap on DX12Backend** (Intel
+  Arc), without gradients. Everything else not through a Warpmap is faster there. Not
+  looked into, and measured before the change above.
 - **On GPU a figure of many edges in a row is slow,** as the shader goes through the edges of
   a row from the left for every pixel, up to the pixel: 300 triangles over each other take
-  21 ms on an Intel UHD 770 where SoftBackend takes 4.9, and a RastermapRing with slices up
-  to 1.4 times what the EdgemapRing does. A search for where to begin makes that 7.6 ms but
+  16 ms on an Intel UHD 770 where SoftBackend takes 4.9, and a RastermapRing with slices up
+  to 1.2 times what the EdgemapRing does. A search for where to begin made 21 ms 7.6 but
   needs a shader of its own, see "Rastermaps: the generators ported" in ROADMAP.md. And
   the whole rectangle of a rastermap is drawn, so a wire going across costs its bounding
   box. See "Rastermaps: GPU backends" in ROADMAP.md.

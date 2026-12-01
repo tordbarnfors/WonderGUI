@@ -85,278 +85,305 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_CanvasInfo& Can
         float _145;
         float _138;
         float4 _141;
-        for (uint _146 = 0u; (_146 < _132) && (_144 > 0.0); _137 = _138, _140 = _141, _142 = _143, _144 = _145, _146++)
+        for (; (_142 < _132) && (_144 > 0.0); _137 = _138, _140 = _141, _142 = _143, _144 = _145)
         {
-            uint _153 = _127 + _146;
-            float _159 = (_92 - edgemap._m0[_153].x) * edgemap._m0[_153].y;
-            float _172;
-            if (_159 < 0.0)
+            uint _151 = _127 + _142;
+            float _157 = (_92 - edgemap._m0[_151].x) * edgemap._m0[_151].y;
+            float _170;
+            if (_157 < 0.0)
             {
-                _172 = edgemap._m0[_153].z;
+                _170 = edgemap._m0[_151].z;
             }
             else
             {
-                float _171;
-                if ((_159 + edgemap._m0[_153].y) > 1.000010013580322265625)
+                float _169;
+                if ((_157 + edgemap._m0[_151].y) > 1.000010013580322265625)
                 {
-                    _171 = edgemap._m0[_153].w;
+                    _169 = edgemap._m0[_151].w;
                 }
                 else
                 {
-                    _171 = edgemap._m0[_153].y * 0.5;
+                    _169 = edgemap._m0[_151].y * 0.5;
                 }
-                _172 = _171;
+                _170 = _169;
             }
-            _145 = precise::min(fast::clamp(_159 + _172, 0.0, 1.0), _144);
-            float _176 = (_144 - _145) * edgemap._m0[_123].z;
-            if ((_142 != 0u) && (_176 > 0.0))
+            _145 = precise::min(fast::clamp(_157 + _170, 0.0, 1.0), _144);
+            float _174 = (_144 - _145) * edgemap._m0[_123].z;
+            if ((_142 > 0u) && (_174 > 0.0))
             {
-                int _185 = int(((device float*)&edgemap._m0[_104 + _142])[0]);
-                float4 _371;
-                if (_185 < 0)
+                uint _181 = (_135 + _142) - 1u;
+                uint _187 = uint(((device float*)&edgemap._m0[_100 + (_181 >> 2u)])[_181 & 3u]);
+                float _391;
+                float4 _392;
+                if (_187 != 0u)
                 {
-                    _371 = edgemap._m0[_102 + _142];
+                    int _194 = int(((device float*)&edgemap._m0[_104 + _187])[0]);
+                    float4 _380;
+                    if (_194 < 0)
+                    {
+                        _380 = edgemap._m0[_102 + _187];
+                    }
+                    else
+                    {
+                        uint _203 = uint(max(_194, 0));
+                        uint _206 = uint(((device float*)&edgemap._m0[_203])[0]);
+                        uint _207 = _203 + 1u;
+                        float4 _212;
+                        _212 = float4(0.0);
+                        uint _210;
+                        float4 _213;
+                        for (uint _209 = _207, _214 = 0u; _214 < _206; _209 = _210, _212 = _213, _214++)
+                        {
+                            uint _221 = _209 + 1u;
+                            uint _228 = uint(edgemap._m0[_209].z);
+                            uint _229 = _209 + 3u;
+                            uint _232 = _229 + ((_228 + 3u) >> 2u);
+                            if (_228 > 0u)
+                            {
+                                float _253;
+                                if (edgemap._m0[_209].x < 0.5)
+                                {
+                                    _253 = ((edgemap._m0[_221].x * _93) + (edgemap._m0[_221].y * _95)) + edgemap._m0[_221].z;
+                                }
+                                else
+                                {
+                                    _253 = length((_96 - edgemap._m0[_221].xy) * edgemap._m0[_221].zw);
+                                }
+                                float _254 = fast::clamp(_253, -10000000.0, 10000000.0);
+                                uint _256 = uint(edgemap._m0[_209].y);
+                                float _276;
+                                if (_256 == 0u)
+                                {
+                                    _276 = fast::clamp(_254, 0.0, 1.0);
+                                }
+                                else
+                                {
+                                    float _275;
+                                    if (_256 == 1u)
+                                    {
+                                        _275 = _254 - floor(_254);
+                                    }
+                                    else
+                                    {
+                                        float _271 = _254 - (2.0 * floor(_254 * 0.5));
+                                        _275 = (_271 > 1.0) ? (2.0 - _271) : _271;
+                                    }
+                                    _276 = _275;
+                                }
+                                int _278;
+                                _278 = -1;
+                                int _279;
+                                for (uint _281 = 0u; _281 < _228; _278 = _279, _281++)
+                                {
+                                    uint _287 = _229 + (_281 >> 2u);
+                                    uint _290 = _281 & 3u;
+                                    if (((_290 == 0u) ? edgemap._m0[_287].x : ((_290 == 1u) ? edgemap._m0[_287].y : ((_290 == 2u) ? edgemap._m0[_287].z : edgemap._m0[_287].w))) <= _276)
+                                    {
+                                        _279 = int(_281);
+                                    }
+                                    else
+                                    {
+                                        _279 = _278;
+                                    }
+                                }
+                                float4 _363;
+                                if (_278 < 0)
+                                {
+                                    _363 = edgemap._m0[_232];
+                                }
+                                else
+                                {
+                                    uint _311 = uint(_278);
+                                    float4 _362;
+                                    if (_311 == (_228 - 1u))
+                                    {
+                                        _362 = edgemap._m0[_232 + _311];
+                                    }
+                                    else
+                                    {
+                                        uint _321 = _229 + (_311 >> 2u);
+                                        uint _324 = _311 & 3u;
+                                        float _334 = (_324 == 0u) ? edgemap._m0[_321].x : ((_324 == 1u) ? edgemap._m0[_321].y : ((_324 == 2u) ? edgemap._m0[_321].z : edgemap._m0[_321].w));
+                                        uint _335 = _311 + 1u;
+                                        uint _337 = _229 + (_335 >> 2u);
+                                        uint _340 = _335 & 3u;
+                                        uint _351 = _232 + _311;
+                                        _362 = mix(edgemap._m0[_351], edgemap._m0[_351 + 1u], float4((_276 - _334) / (((_340 == 0u) ? edgemap._m0[_337].x : ((_340 == 1u) ? edgemap._m0[_337].y : ((_340 == 2u) ? edgemap._m0[_337].z : edgemap._m0[_337].w))) - _334)));
+                                    }
+                                    _363 = _362;
+                                }
+                                float4 _376;
+                                if (((device float*)&edgemap._m0[_209 + 2u])[0] > 0.5)
+                                {
+                                    float3 _374 = mix(powr(abs((_363.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _363.xyz * float3(0.077399380505084991455078125), step(_363.xyz, float3(0.040449999272823333740234375)));
+                                    _376 = float4(_374.x, _374.y, _374.z, _363.w);
+                                }
+                                else
+                                {
+                                    _376 = _363;
+                                }
+                                _213 = _212 + (_376 * edgemap._m0[_209].w);
+                            }
+                            else
+                            {
+                                _213 = _212;
+                            }
+                            _210 = _232 + _228;
+                        }
+                        _380 = _212;
+                    }
+                    _391 = _137 + _174;
+                    _392 = _140 + (float4(_380.xyz * _380.w, _380.w) * _174);
                 }
                 else
                 {
-                    uint _194 = uint(max(_185, 0));
-                    uint _197 = uint(((device float*)&edgemap._m0[_194])[0]);
-                    uint _198 = _194 + 1u;
-                    float4 _203;
-                    _203 = float4(0.0);
-                    uint _201;
-                    float4 _204;
-                    for (uint _200 = _198, _205 = 0u; _205 < _197; _200 = _201, _203 = _204, _205++)
-                    {
-                        uint _212 = _200 + 1u;
-                        uint _219 = uint(edgemap._m0[_200].z);
-                        uint _220 = _200 + 3u;
-                        uint _223 = _220 + ((_219 + 3u) >> 2u);
-                        if (_219 > 0u)
-                        {
-                            float _244;
-                            if (edgemap._m0[_200].x < 0.5)
-                            {
-                                _244 = ((edgemap._m0[_212].x * _93) + (edgemap._m0[_212].y * _95)) + edgemap._m0[_212].z;
-                            }
-                            else
-                            {
-                                _244 = length((_96 - edgemap._m0[_212].xy) * edgemap._m0[_212].zw);
-                            }
-                            float _245 = fast::clamp(_244, -10000000.0, 10000000.0);
-                            uint _247 = uint(edgemap._m0[_200].y);
-                            float _267;
-                            if (_247 == 0u)
-                            {
-                                _267 = fast::clamp(_245, 0.0, 1.0);
-                            }
-                            else
-                            {
-                                float _266;
-                                if (_247 == 1u)
-                                {
-                                    _266 = _245 - floor(_245);
-                                }
-                                else
-                                {
-                                    float _262 = _245 - (2.0 * floor(_245 * 0.5));
-                                    _266 = (_262 > 1.0) ? (2.0 - _262) : _262;
-                                }
-                                _267 = _266;
-                            }
-                            int _269;
-                            _269 = -1;
-                            int _270;
-                            for (uint _272 = 0u; _272 < _219; _269 = _270, _272++)
-                            {
-                                uint _278 = _220 + (_272 >> 2u);
-                                uint _281 = _272 & 3u;
-                                if (((_281 == 0u) ? edgemap._m0[_278].x : ((_281 == 1u) ? edgemap._m0[_278].y : ((_281 == 2u) ? edgemap._m0[_278].z : edgemap._m0[_278].w))) <= _267)
-                                {
-                                    _270 = int(_272);
-                                }
-                                else
-                                {
-                                    _270 = _269;
-                                }
-                            }
-                            float4 _354;
-                            if (_269 < 0)
-                            {
-                                _354 = edgemap._m0[_223];
-                            }
-                            else
-                            {
-                                uint _302 = uint(_269);
-                                float4 _353;
-                                if (_302 == (_219 - 1u))
-                                {
-                                    _353 = edgemap._m0[_223 + _302];
-                                }
-                                else
-                                {
-                                    uint _312 = _220 + (_302 >> 2u);
-                                    uint _315 = _302 & 3u;
-                                    float _325 = (_315 == 0u) ? edgemap._m0[_312].x : ((_315 == 1u) ? edgemap._m0[_312].y : ((_315 == 2u) ? edgemap._m0[_312].z : edgemap._m0[_312].w));
-                                    uint _326 = _302 + 1u;
-                                    uint _328 = _220 + (_326 >> 2u);
-                                    uint _331 = _326 & 3u;
-                                    uint _342 = _223 + _302;
-                                    _353 = mix(edgemap._m0[_342], edgemap._m0[_342 + 1u], float4((_267 - _325) / (((_331 == 0u) ? edgemap._m0[_328].x : ((_331 == 1u) ? edgemap._m0[_328].y : ((_331 == 2u) ? edgemap._m0[_328].z : edgemap._m0[_328].w))) - _325)));
-                                }
-                                _354 = _353;
-                            }
-                            float4 _367;
-                            if (((device float*)&edgemap._m0[_200 + 2u])[0] > 0.5)
-                            {
-                                float3 _365 = mix(powr(abs((_354.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _354.xyz * float3(0.077399380505084991455078125), step(_354.xyz, float3(0.040449999272823333740234375)));
-                                _367 = float4(_365.x, _365.y, _365.z, _354.w);
-                            }
-                            else
-                            {
-                                _367 = _354;
-                            }
-                            _204 = _203 + (_367 * edgemap._m0[_200].w);
-                        }
-                        else
-                        {
-                            _204 = _203;
-                        }
-                        _201 = _223 + _219;
-                    }
-                    _371 = _203;
+                    _391 = _137;
+                    _392 = _140;
                 }
-                _138 = _137 + _176;
-                _141 = _140 + (float4(_371.xyz * _371.w, _371.w) * _176);
+                _138 = _391;
+                _141 = _392;
             }
             else
             {
                 _138 = _137;
                 _141 = _140;
             }
-            uint _382 = _135 + _146;
-            _143 = uint(((device float*)&edgemap._m0[_100 + (_382 >> 2u)])[_382 & 3u]);
+            _143 = _142 + 1u;
         }
-        float _388 = _144 * edgemap._m0[_123].z;
-        if ((_142 != 0u) && (_388 > 0.0))
+        float _393 = _144 * edgemap._m0[_123].z;
+        if ((_142 > 0u) && (_393 > 0.0))
         {
-            int _397 = int(((device float*)&edgemap._m0[_104 + _142])[0]);
-            float4 _583;
-            if (_397 < 0)
+            uint _400 = (_135 + _142) - 1u;
+            uint _406 = uint(((device float*)&edgemap._m0[_100 + (_400 >> 2u)])[_400 & 3u]);
+            float _610;
+            float4 _611;
+            if (_406 != 0u)
             {
-                _583 = edgemap._m0[_102 + _142];
+                int _413 = int(((device float*)&edgemap._m0[_104 + _406])[0]);
+                float4 _599;
+                if (_413 < 0)
+                {
+                    _599 = edgemap._m0[_102 + _406];
+                }
+                else
+                {
+                    uint _422 = uint(max(_413, 0));
+                    uint _425 = uint(((device float*)&edgemap._m0[_422])[0]);
+                    uint _426 = _422 + 1u;
+                    float4 _431;
+                    _431 = float4(0.0);
+                    uint _429;
+                    float4 _432;
+                    for (uint _428 = _426, _433 = 0u; _433 < _425; _428 = _429, _431 = _432, _433++)
+                    {
+                        uint _440 = _428 + 1u;
+                        uint _447 = uint(edgemap._m0[_428].z);
+                        uint _448 = _428 + 3u;
+                        uint _451 = _448 + ((_447 + 3u) >> 2u);
+                        if (_447 > 0u)
+                        {
+                            float _472;
+                            if (edgemap._m0[_428].x < 0.5)
+                            {
+                                _472 = ((edgemap._m0[_440].x * _93) + (edgemap._m0[_440].y * _95)) + edgemap._m0[_440].z;
+                            }
+                            else
+                            {
+                                _472 = length((_96 - edgemap._m0[_440].xy) * edgemap._m0[_440].zw);
+                            }
+                            float _473 = fast::clamp(_472, -10000000.0, 10000000.0);
+                            uint _475 = uint(edgemap._m0[_428].y);
+                            float _495;
+                            if (_475 == 0u)
+                            {
+                                _495 = fast::clamp(_473, 0.0, 1.0);
+                            }
+                            else
+                            {
+                                float _494;
+                                if (_475 == 1u)
+                                {
+                                    _494 = _473 - floor(_473);
+                                }
+                                else
+                                {
+                                    float _490 = _473 - (2.0 * floor(_473 * 0.5));
+                                    _494 = (_490 > 1.0) ? (2.0 - _490) : _490;
+                                }
+                                _495 = _494;
+                            }
+                            int _497;
+                            _497 = -1;
+                            int _498;
+                            for (uint _500 = 0u; _500 < _447; _497 = _498, _500++)
+                            {
+                                uint _506 = _448 + (_500 >> 2u);
+                                uint _509 = _500 & 3u;
+                                if (((_509 == 0u) ? edgemap._m0[_506].x : ((_509 == 1u) ? edgemap._m0[_506].y : ((_509 == 2u) ? edgemap._m0[_506].z : edgemap._m0[_506].w))) <= _495)
+                                {
+                                    _498 = int(_500);
+                                }
+                                else
+                                {
+                                    _498 = _497;
+                                }
+                            }
+                            float4 _582;
+                            if (_497 < 0)
+                            {
+                                _582 = edgemap._m0[_451];
+                            }
+                            else
+                            {
+                                uint _530 = uint(_497);
+                                float4 _581;
+                                if (_530 == (_447 - 1u))
+                                {
+                                    _581 = edgemap._m0[_451 + _530];
+                                }
+                                else
+                                {
+                                    uint _540 = _448 + (_530 >> 2u);
+                                    uint _543 = _530 & 3u;
+                                    float _553 = (_543 == 0u) ? edgemap._m0[_540].x : ((_543 == 1u) ? edgemap._m0[_540].y : ((_543 == 2u) ? edgemap._m0[_540].z : edgemap._m0[_540].w));
+                                    uint _554 = _530 + 1u;
+                                    uint _556 = _448 + (_554 >> 2u);
+                                    uint _559 = _554 & 3u;
+                                    uint _570 = _451 + _530;
+                                    _581 = mix(edgemap._m0[_570], edgemap._m0[_570 + 1u], float4((_495 - _553) / (((_559 == 0u) ? edgemap._m0[_556].x : ((_559 == 1u) ? edgemap._m0[_556].y : ((_559 == 2u) ? edgemap._m0[_556].z : edgemap._m0[_556].w))) - _553)));
+                                }
+                                _582 = _581;
+                            }
+                            float4 _595;
+                            if (((device float*)&edgemap._m0[_428 + 2u])[0] > 0.5)
+                            {
+                                float3 _593 = mix(powr(abs((_582.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _582.xyz * float3(0.077399380505084991455078125), step(_582.xyz, float3(0.040449999272823333740234375)));
+                                _595 = float4(_593.x, _593.y, _593.z, _582.w);
+                            }
+                            else
+                            {
+                                _595 = _582;
+                            }
+                            _432 = _431 + (_595 * edgemap._m0[_428].w);
+                        }
+                        else
+                        {
+                            _432 = _431;
+                        }
+                        _429 = _451 + _447;
+                    }
+                    _599 = _431;
+                }
+                _610 = _137 + _393;
+                _611 = _140 + (float4(_599.xyz * _599.w, _599.w) * _393);
             }
             else
             {
-                uint _406 = uint(max(_397, 0));
-                uint _409 = uint(((device float*)&edgemap._m0[_406])[0]);
-                uint _410 = _406 + 1u;
-                float4 _415;
-                _415 = float4(0.0);
-                uint _413;
-                float4 _416;
-                for (uint _412 = _410, _417 = 0u; _417 < _409; _412 = _413, _415 = _416, _417++)
-                {
-                    uint _424 = _412 + 1u;
-                    uint _431 = uint(edgemap._m0[_412].z);
-                    uint _432 = _412 + 3u;
-                    uint _435 = _432 + ((_431 + 3u) >> 2u);
-                    if (_431 > 0u)
-                    {
-                        float _456;
-                        if (edgemap._m0[_412].x < 0.5)
-                        {
-                            _456 = ((edgemap._m0[_424].x * _93) + (edgemap._m0[_424].y * _95)) + edgemap._m0[_424].z;
-                        }
-                        else
-                        {
-                            _456 = length((_96 - edgemap._m0[_424].xy) * edgemap._m0[_424].zw);
-                        }
-                        float _457 = fast::clamp(_456, -10000000.0, 10000000.0);
-                        uint _459 = uint(edgemap._m0[_412].y);
-                        float _479;
-                        if (_459 == 0u)
-                        {
-                            _479 = fast::clamp(_457, 0.0, 1.0);
-                        }
-                        else
-                        {
-                            float _478;
-                            if (_459 == 1u)
-                            {
-                                _478 = _457 - floor(_457);
-                            }
-                            else
-                            {
-                                float _474 = _457 - (2.0 * floor(_457 * 0.5));
-                                _478 = (_474 > 1.0) ? (2.0 - _474) : _474;
-                            }
-                            _479 = _478;
-                        }
-                        int _481;
-                        _481 = -1;
-                        int _482;
-                        for (uint _484 = 0u; _484 < _431; _481 = _482, _484++)
-                        {
-                            uint _490 = _432 + (_484 >> 2u);
-                            uint _493 = _484 & 3u;
-                            if (((_493 == 0u) ? edgemap._m0[_490].x : ((_493 == 1u) ? edgemap._m0[_490].y : ((_493 == 2u) ? edgemap._m0[_490].z : edgemap._m0[_490].w))) <= _479)
-                            {
-                                _482 = int(_484);
-                            }
-                            else
-                            {
-                                _482 = _481;
-                            }
-                        }
-                        float4 _566;
-                        if (_481 < 0)
-                        {
-                            _566 = edgemap._m0[_435];
-                        }
-                        else
-                        {
-                            uint _514 = uint(_481);
-                            float4 _565;
-                            if (_514 == (_431 - 1u))
-                            {
-                                _565 = edgemap._m0[_435 + _514];
-                            }
-                            else
-                            {
-                                uint _524 = _432 + (_514 >> 2u);
-                                uint _527 = _514 & 3u;
-                                float _537 = (_527 == 0u) ? edgemap._m0[_524].x : ((_527 == 1u) ? edgemap._m0[_524].y : ((_527 == 2u) ? edgemap._m0[_524].z : edgemap._m0[_524].w));
-                                uint _538 = _514 + 1u;
-                                uint _540 = _432 + (_538 >> 2u);
-                                uint _543 = _538 & 3u;
-                                uint _554 = _435 + _514;
-                                _565 = mix(edgemap._m0[_554], edgemap._m0[_554 + 1u], float4((_479 - _537) / (((_543 == 0u) ? edgemap._m0[_540].x : ((_543 == 1u) ? edgemap._m0[_540].y : ((_543 == 2u) ? edgemap._m0[_540].z : edgemap._m0[_540].w))) - _537)));
-                            }
-                            _566 = _565;
-                        }
-                        float4 _579;
-                        if (((device float*)&edgemap._m0[_412 + 2u])[0] > 0.5)
-                        {
-                            float3 _577 = mix(powr(abs((_566.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _566.xyz * float3(0.077399380505084991455078125), step(_566.xyz, float3(0.040449999272823333740234375)));
-                            _579 = float4(_577.x, _577.y, _577.z, _566.w);
-                        }
-                        else
-                        {
-                            _579 = _566;
-                        }
-                        _416 = _415 + (_579 * edgemap._m0[_412].w);
-                    }
-                    else
-                    {
-                        _416 = _415;
-                    }
-                    _413 = _435 + _431;
-                }
-                _583 = _415;
+                _610 = _137;
+                _611 = _140;
             }
-            _114 = _137 + _388;
-            _117 = _140 + (float4(_583.xyz * _583.w, _583.w) * _388);
+            _114 = _610;
+            _117 = _611;
         }
         else
         {
@@ -364,190 +391,190 @@ fragment main0_out main0(main0_in in [[stage_in]], constant type_CanvasInfo& Can
             _117 = _140;
         }
     }
-    float4 _780;
+    float4 _798;
     if (PixelInfo.tintOfs >= 0)
     {
-        uint _601 = uint(max(PixelInfo.tintOfs, 0));
-        uint _604 = uint(((device float*)&colors._m0[_601])[0]);
-        uint _605 = _601 + 1u;
-        float4 _610;
-        _610 = float4(0.0);
-        uint _608;
-        float4 _611;
-        for (uint _607 = _605, _612 = 0u; _612 < _604; _607 = _608, _610 = _611, _612++)
+        uint _619 = uint(max(PixelInfo.tintOfs, 0));
+        uint _622 = uint(((device float*)&colors._m0[_619])[0]);
+        uint _623 = _619 + 1u;
+        float4 _628;
+        _628 = float4(0.0);
+        uint _626;
+        float4 _629;
+        for (uint _625 = _623, _630 = 0u; _630 < _622; _625 = _626, _628 = _629, _630++)
         {
-            uint _619 = _607 + 1u;
-            uint _626 = uint(colors._m0[_607].z);
-            uint _627 = _607 + 3u;
-            uint _630 = _627 + ((_626 + 3u) >> 2u);
-            if (_626 > 0u)
+            uint _637 = _625 + 1u;
+            uint _644 = uint(colors._m0[_625].z);
+            uint _645 = _625 + 3u;
+            uint _648 = _645 + ((_644 + 3u) >> 2u);
+            if (_644 > 0u)
             {
-                float _653;
-                if (colors._m0[_607].x < 0.5)
+                float _671;
+                if (colors._m0[_625].x < 0.5)
                 {
-                    _653 = ((colors._m0[_619].x * gl_FragCoord.x) + (colors._m0[_619].y * gl_FragCoord.y)) + colors._m0[_619].z;
+                    _671 = ((colors._m0[_637].x * gl_FragCoord.x) + (colors._m0[_637].y * gl_FragCoord.y)) + colors._m0[_637].z;
                 }
                 else
                 {
-                    _653 = length((gl_FragCoord.xy - colors._m0[_619].xy) * colors._m0[_619].zw);
+                    _671 = length((gl_FragCoord.xy - colors._m0[_637].xy) * colors._m0[_637].zw);
                 }
-                float _654 = fast::clamp(_653, -10000000.0, 10000000.0);
-                uint _656 = uint(colors._m0[_607].y);
-                float _676;
-                if (_656 == 0u)
+                float _672 = fast::clamp(_671, -10000000.0, 10000000.0);
+                uint _674 = uint(colors._m0[_625].y);
+                float _694;
+                if (_674 == 0u)
                 {
-                    _676 = fast::clamp(_654, 0.0, 1.0);
+                    _694 = fast::clamp(_672, 0.0, 1.0);
                 }
                 else
                 {
-                    float _675;
-                    if (_656 == 1u)
+                    float _693;
+                    if (_674 == 1u)
                     {
-                        _675 = _654 - floor(_654);
+                        _693 = _672 - floor(_672);
                     }
                     else
                     {
-                        float _671 = _654 - (2.0 * floor(_654 * 0.5));
-                        _675 = (_671 > 1.0) ? (2.0 - _671) : _671;
+                        float _689 = _672 - (2.0 * floor(_672 * 0.5));
+                        _693 = (_689 > 1.0) ? (2.0 - _689) : _689;
                     }
-                    _676 = _675;
+                    _694 = _693;
                 }
-                int _678;
-                _678 = -1;
-                int _679;
-                for (uint _681 = 0u; _681 < _626; _678 = _679, _681++)
+                int _696;
+                _696 = -1;
+                int _697;
+                for (uint _699 = 0u; _699 < _644; _696 = _697, _699++)
                 {
-                    uint _687 = _627 + (_681 >> 2u);
-                    uint _690 = _681 & 3u;
-                    if (((_690 == 0u) ? colors._m0[_687].x : ((_690 == 1u) ? colors._m0[_687].y : ((_690 == 2u) ? colors._m0[_687].z : colors._m0[_687].w))) <= _676)
+                    uint _705 = _645 + (_699 >> 2u);
+                    uint _708 = _699 & 3u;
+                    if (((_708 == 0u) ? colors._m0[_705].x : ((_708 == 1u) ? colors._m0[_705].y : ((_708 == 2u) ? colors._m0[_705].z : colors._m0[_705].w))) <= _694)
                     {
-                        _679 = int(_681);
+                        _697 = int(_699);
                     }
                     else
                     {
-                        _679 = _678;
+                        _697 = _696;
                     }
                 }
-                float4 _763;
-                if (_678 < 0)
+                float4 _781;
+                if (_696 < 0)
                 {
-                    _763 = colors._m0[_630];
+                    _781 = colors._m0[_648];
                 }
                 else
                 {
-                    uint _711 = uint(_678);
-                    float4 _762;
-                    if (_711 == (_626 - 1u))
+                    uint _729 = uint(_696);
+                    float4 _780;
+                    if (_729 == (_644 - 1u))
                     {
-                        _762 = colors._m0[_630 + _711];
+                        _780 = colors._m0[_648 + _729];
                     }
                     else
                     {
-                        uint _721 = _627 + (_711 >> 2u);
-                        uint _724 = _711 & 3u;
-                        float _734 = (_724 == 0u) ? colors._m0[_721].x : ((_724 == 1u) ? colors._m0[_721].y : ((_724 == 2u) ? colors._m0[_721].z : colors._m0[_721].w));
-                        uint _735 = _711 + 1u;
-                        uint _737 = _627 + (_735 >> 2u);
-                        uint _740 = _735 & 3u;
-                        uint _751 = _630 + _711;
-                        _762 = mix(colors._m0[_751], colors._m0[_751 + 1u], float4((_676 - _734) / (((_740 == 0u) ? colors._m0[_737].x : ((_740 == 1u) ? colors._m0[_737].y : ((_740 == 2u) ? colors._m0[_737].z : colors._m0[_737].w))) - _734)));
+                        uint _739 = _645 + (_729 >> 2u);
+                        uint _742 = _729 & 3u;
+                        float _752 = (_742 == 0u) ? colors._m0[_739].x : ((_742 == 1u) ? colors._m0[_739].y : ((_742 == 2u) ? colors._m0[_739].z : colors._m0[_739].w));
+                        uint _753 = _729 + 1u;
+                        uint _755 = _645 + (_753 >> 2u);
+                        uint _758 = _753 & 3u;
+                        uint _769 = _648 + _729;
+                        _780 = mix(colors._m0[_769], colors._m0[_769 + 1u], float4((_694 - _752) / (((_758 == 0u) ? colors._m0[_755].x : ((_758 == 1u) ? colors._m0[_755].y : ((_758 == 2u) ? colors._m0[_755].z : colors._m0[_755].w))) - _752)));
                     }
-                    _763 = _762;
+                    _781 = _780;
                 }
-                float4 _776;
-                if (((device float*)&colors._m0[_607 + 2u])[0] > 0.5)
+                float4 _794;
+                if (((device float*)&colors._m0[_625 + 2u])[0] > 0.5)
                 {
-                    float3 _774 = mix(powr(abs((_763.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _763.xyz * float3(0.077399380505084991455078125), step(_763.xyz, float3(0.040449999272823333740234375)));
-                    _776 = float4(_774.x, _774.y, _774.z, _763.w);
+                    float3 _792 = mix(powr(abs((_781.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _781.xyz * float3(0.077399380505084991455078125), step(_781.xyz, float3(0.040449999272823333740234375)));
+                    _794 = float4(_792.x, _792.y, _792.z, _781.w);
                 }
                 else
                 {
-                    _776 = _763;
+                    _794 = _781;
                 }
-                _611 = _610 + (_776 * colors._m0[_607].w);
+                _629 = _628 + (_794 * colors._m0[_625].w);
             }
             else
             {
-                _611 = _610;
+                _629 = _628;
             }
-            _608 = _630 + _626;
+            _626 = _648 + _644;
         }
-        _780 = _610;
+        _798 = _628;
     }
     else
     {
-        _780 = float4(1.0);
+        _798 = float4(1.0);
     }
-    float4 _781 = in.in_var_COLOR * _780;
-    float _783 = _781.w;
-    float4 _789 = _116 * float4(_781.xyz * _783, _783);
-    float4 _867;
+    float4 _799 = in.in_var_COLOR * _798;
+    float _801 = _799.w;
+    float4 _807 = _116 * float4(_799.xyz * _801, _801);
+    float4 _885;
     if (PixelInfo.canvasKind == 2u)
     {
-        float _796 = _789.w;
-        float4 _816;
+        float _814 = _807.w;
+        float4 _834;
         if (PixelInfo.outputMode == 2u)
         {
-            _816 = float4((1.0 - _113) + _796);
+            _834 = float4((1.0 - _113) + _814);
         }
         else
         {
-            float4 _815;
+            float4 _833;
             if (PixelInfo.outputMode == 1u)
             {
-                _815 = float4(_796 * PixelInfo.morphFactor);
+                _833 = float4(_814 * PixelInfo.morphFactor);
             }
             else
             {
-                _815 = float4(_796);
+                _833 = float4(_814);
             }
-            _816 = _815;
+            _834 = _833;
         }
-        _867 = _816;
+        _885 = _834;
     }
     else
     {
-        float4 _866;
+        float4 _884;
         if (PixelInfo.outputMode == 3u)
         {
-            float _823 = _789.x;
-            _866 = float4(_823, _789.yz, precise::max(_823, precise::max(_789.y, _789.z)));
+            float _841 = _807.x;
+            _884 = float4(_841, _807.yz, precise::max(_841, precise::max(_807.y, _807.z)));
         }
         else
         {
-            float4 _865;
+            float4 _883;
             if (PixelInfo.outputMode == 2u)
             {
-                _865 = float4(float3(1.0 - _789.w) + _789.xyz, 1.0);
+                _883 = float4(float3(1.0 - _807.w) + _807.xyz, 1.0);
             }
             else
             {
-                float4 _864;
+                float4 _882;
                 if (PixelInfo.outputMode == 1u)
                 {
-                    float _861;
+                    float _879;
                     if (PixelInfo.canvasKind == 1u)
                     {
-                        float _857 = (1.0 - PixelInfo.morphFactor) + (((_113 > 0.0) ? (_789.w / _113) : 0.0) * PixelInfo.morphFactor);
-                        _861 = (_857 > 0.0) ? (1.0 / _857) : 0.0;
+                        float _875 = (1.0 - PixelInfo.morphFactor) + (((_113 > 0.0) ? (_807.w / _113) : 0.0) * PixelInfo.morphFactor);
+                        _879 = (_875 > 0.0) ? (1.0 / _875) : 0.0;
                     }
                     else
                     {
-                        _861 = 1.0;
+                        _879 = 1.0;
                     }
-                    _864 = _789 * (PixelInfo.morphFactor * _861);
+                    _882 = _807 * (PixelInfo.morphFactor * _879);
                 }
                 else
                 {
-                    _864 = _789;
+                    _882 = _807;
                 }
-                _865 = _864;
+                _883 = _882;
             }
-            _866 = _865;
+            _884 = _883;
         }
-        _867 = _866;
+        _885 = _884;
     }
-    out.out_var_SV_Target0 = _867;
+    out.out_var_SV_Target0 = _885;
     return out;
 }
 

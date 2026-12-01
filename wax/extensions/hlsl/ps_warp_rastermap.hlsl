@@ -303,7 +303,6 @@ PS_OUTPUT main(PS_INPUT input)
                         // its right side, which nothing is right of.
 
                         float right = stripRightOf(strip, mx, gmx);
-                        uint color = 0u;
 
                         // The edges are in order, so once nothing of the strip is right of one,
                         // nothing is right of those after it.
@@ -312,7 +311,6 @@ PS_OUTPUT main(PS_INPUT input)
                         for (uint i = 0u; i <= nEdges && right > 0.0f; i++)
                         {
                             float next;
-                            uint nextColor = 0u;
 
                             [branch]
                             if (i < nEdges)
@@ -324,24 +322,30 @@ PS_OUTPUT main(PS_INPUT input)
                                 float slope = (tb.y - tb.x) / height;
 
                                 next = min(right, stripRightOf(strip, mx - tb.x - slope * (my - bandTop), gmx - slope * gmy));
-
-                                uint at = colorsAt + i;
-                                nextColor = uint(edgemap[colorIndexOfs + (at >> 2u)][at & 3u]);
                             }
                             else
                                 next = min(right, stripRightOf(strip, mx - mapSize.x, gmx));
 
+                            // What is between this edge and the one before it has the color
+                            // right of that one, looked up only where there is any of it.
+
                             float part = (right - next) * atHeight;
 
                             [branch]
-                            if (color != 0u && part > 0.0f)
+                            if (i > 0u && part > 0.0f)
                             {
-                                acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mcolor)) * part;
-                                colored += part;
+                                uint at = colorsAt + i - 1u;
+                                uint color = uint(edgemap[colorIndexOfs + (at >> 2u)][at & 3u]);
+
+                                [branch]
+                                if (color != 0u)
+                                {
+                                    acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mcolor)) * part;
+                                    colored += part;
+                                }
                             }
 
                             right = next;
-                            color = nextColor;
                         }
                     }
                 }

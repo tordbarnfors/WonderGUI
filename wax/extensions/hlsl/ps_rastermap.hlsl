@@ -107,7 +107,7 @@ PS_OUTPUT main(PS_INPUT input)
         uint colorsAt = uint(band.w);
 
         float factor = 1.0f;
-        uint color = 0u;
+        uint visited = 0u;
 
         // The edges are in order from the left: once one has all of the pixel left of it,
         // those after it have nothing.
@@ -134,30 +134,45 @@ PS_OUTPUT main(PS_INPUT input)
 
             float factor2 = min(clamp(p + adder, 0.0f, 1.0f), factor);
 
+            // What is between this edge and the one before it has the color right of that
+            // one, which is only looked up where there is any of it in the pixel.
+
             float part = (factor - factor2) * weight;
 
             [branch]
-            if (color != 0u && part > 0.0f)
+            if (i > 0u && part > 0.0f)
             {
-                acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mpos)) * part;
-                covered += part;
+                uint at = colorsAt + i - 1u;
+                uint color = uint(edgemap[colorIndexOfs + (at >> 2u)][at & 3u]);
+
+                [branch]
+                if (color != 0u)
+                {
+                    acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mpos)) * part;
+                    covered += part;
+                }
             }
 
             factor = factor2;
-
-            uint at = colorsAt + i;
-            color = uint(edgemap[colorIndexOfs + (at >> 2u)][at & 3u]);
+            visited = i + 1u;
         }
 
-        // What is right of the last edge.
+        // What is right of the last edge gone through.
 
         float rest = factor * weight;
 
         [branch]
-        if (color != 0u && rest > 0.0f)
+        if (visited > 0u && rest > 0.0f)
         {
-            acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mpos)) * rest;
-            covered += rest;
+            uint at = colorsAt + visited - 1u;
+            uint color = uint(edgemap[colorIndexOfs + (at >> 2u)][at & 3u]);
+
+            [branch]
+            if (color != 0u)
+            {
+                acc += premul(rastermapColor(color, flatColorsOfs, tintTableOfs, mpos)) * rest;
+                covered += rest;
+            }
         }
     }
 

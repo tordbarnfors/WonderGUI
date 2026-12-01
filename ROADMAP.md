@@ -169,14 +169,14 @@ In this order:
    skins draw with those, see "Rastermaps: the generators ported" under Decided.
 6. **Left: edgemaps taken out, and rastermaps given their name.** The state before it is the
    tag `rastermaps-checkpoint-2`. Decided with Tord 2026-12-01:
-   - **Not before Tord has built and run MetalBackend and DX12Backend,** which have never
-     been compiled with rastermaps, while the edgemap suites of gfxdevicetester are there to
-     compare with. For DX12 `wax/extensions/dx12gfx/compile_shaders.py` is to be run on
-     Windows first: without it DX12Backend has no shader for a rastermap. What to run, with
-     and without `--performance`: RastermapTests, RastermapFigureTests, RastermapShapeTests,
-     RastermapEdgemapTests beside EdgemapTests, RastermapWaveTests, RastermapRingTests
-     beside EdgemapRingTests, RastermapBoxTests beside EdgemapBoxTests and
-     RastermapWarpTests. On the backends that run here all of them pass.
+   - **Not before Tord has built and run MetalBackend and DX12Backend,** while the edgemap
+     suites of gfxdevicetester are there to compare with. DX12Backend is done (2026-12-01,
+     see "Rastermaps: GPU backends" under Decided). MetalBackend is left, which has never
+     been compiled with rastermaps. What to run, with and without `--performance`:
+     RastermapTests, RastermapFigureTests, RastermapShapeTests, RastermapEdgemapTests beside
+     EdgemapTests, RastermapWaveTests, RastermapRingTests beside EdgemapRingTests,
+     RastermapBoxTests beside EdgemapBoxTests and RastermapWarpTests. On the backends that
+     run here and on DX12Backend all of them pass.
    - **The plugin interface loses its edgemap calls and breaks:** `wg_edgemap_calls`,
      `wg_edgemapfactory_calls` and the edgemap draws of `wg_gfxdevice_calls` go, no stubs.
      Plugins are rebuilt.
@@ -1159,14 +1159,41 @@ edges of a row gone through.
   them.
 - **GlBackend has them,** GlRastermap and its factory, as GlEdgemap: a buffer texture uploaded
   when a draw that reads it is rendered. All tests as on VulkanBackend, on the same GPU.
-- **MetalBackend and DX12Backend have them written and not compiled,** as neither builds
-  here: MetalRastermap and DX12Rastermap with their factories, made from MetalEdgemap and
-  DX12Edgemap line for line (a shared buffer; a buffer of DX12BufferPool that is let go of
-  and made anew when the device is replaced), and the backends binding them where an
-  edgemap goes. The Metal shaders are made here, by `metalgfx/compile_shaders.py`, the
-  shaders that were there coming out as they were. The DX12 ones are made by FXC, on
-  Windows only: `dx12gfx/compile_shaders.py` has to be run there before DX12Backend can draw
-  a rastermap. To be built and run by Tord.
+- **DX12Backend has them, built and run by Tord on Windows** (Intel Arc, 2026-12-01):
+  DX12Rastermap and its factory, made from DX12Edgemap line for line (a buffer of
+  DX12BufferPool that is let go of and made anew when the device is replaced). Its shaders
+  are made by FXC, on Windows only: `dx12gfx/compile_shaders.py` has to be run there when
+  the HLSL has changed, and until it had been, every rastermap test differed, drawn in
+  0.05 us. With them all 89 tests of the suites named in step 6 of the plan are as on
+  VulkanBackend here, the rastermap ones to the level. FXC took the shaders as they were
+  written for DXC. Time, edgemap and rastermap with the same samples:
+
+      |                         | Edgemap  | Rastermap |
+      |-------------------------|----------|-----------|
+      | SPX topdown             | 16.8 us  | 13.0 us   |
+      | Gradients (10 tests)    |   68 us  |   22 us   |
+      | Global tint             | 0.46 us  | 0.43 us   |
+      | Tile                    | 8.96 us  | 9.75 us   |
+      | Tile rot90 shifted      | 9.05 us  | 10.1 us   |
+      | Tile gradients XY       | 34.5 us  | 21.8 us   |
+      | Tile global tint        | 14.6 us  | 15.2 us   |
+      | RoundedBox              | 9.81 us  | 7.24 us   |
+      | BoxBetweenPixels        | 8.22 us  | 6.21 us   |
+      | Pill                    | 1.64 us  | 1.27 us   |
+      | Warped, wave in a ring  | 7.94 us  | 16.5 us   |
+      | Warped, in perspective  | 4.46 us  | 9.77 us   |
+
+  Faster but for tiling without gradients (4-11% more) and Warpmaps (2.1-2.2 times, where
+  it is 1.4 times on the UHD 770). Neither is looked into. The rings take 10.6, 9.1, 12.4
+  and 7.4 us, with nothing to compare with as EdgemapRingTests wasn't run, the chart 112 us
+  and the mosaic of 300 triangles 0.82 ms, a donut 7.7 us where `drawRing()` takes 8.5.
+  This is with the shaders as they were before the color indexes were read where needed,
+  see "Rastermaps: the generators ported".
+- **MetalBackend has them written and not compiled,** as it doesn't build here:
+  MetalRastermap and its factory, made from MetalEdgemap line for line (a shared buffer),
+  and the backend binding it where an edgemap goes. The Metal shaders are made here, by
+  `metalgfx/compile_shaders.py`, the shaders that were there coming out as they were. To
+  be built and run by Tord.
 - Being drawn through a Warpmap: see the next section.
 
 ### Rastermaps: through a Warpmap (2026-12-01)
@@ -1195,8 +1222,9 @@ edges of a row gone through.
   gap, magnified four times through a Warpmap, within 8 levels of the same figure made four
   times as large: spx are four times as large in the magnified one.
 - **The GPU backends have one shader for it, `ps_warp_rastermap.hlsl`,** on VulkanBackend,
-  SdlGpuBackend and GlBackend here, written but not compiled for MetalBackend, and without
-  bytecode for DX12Backend until `dx12gfx/compile_shaders.py` is run on Windows. For each
+  SdlGpuBackend and GlBackend here, on DX12Backend at Tord's (2.1-2.2 times the edgemap on
+  an Intel Arc, see "Rastermaps: GPU backends"), and written but not compiled for
+  MetalBackend. For each
   pixel it goes through the rows the pixel reaches, at most the row of its center and the one
   above and below, and in each their bands and edges, read from the positions GpuRastermap
   now keeps beside its strips (8 bytes more an edge). What the pixel has of a band is the
@@ -1429,7 +1457,9 @@ order itself.
   as slow: a row of the ring has the edges of both its halves, where a quarter in an
   edgemap of its own had its own few. The numbers are with the shader leaving a band at the
   first edge that has all of the pixel left of it, see the next point: before that the
-  rings took 382, 341, 521 and 259 us, 1.4-1.9 times the edgemap ones.
+  rings took 382, 341, 521 and 259 us, 1.4-1.9 times the edgemap ones. And they are
+  from before the index of a color was read only where needed, further down, which has
+  the rings at 0.8-1.2 times.
   On the three GPU backends that run here both are within 12 levels of ReferenceBackend in
   every pixel, where the edgemap ones have specks of 56 and 76.
 - **The rastermap shader leaves a band at the first edge that has all of the pixel left of
@@ -1445,6 +1475,21 @@ order itself.
   compiles for 16 pixels at a time ("SIMD16 FS compile failed: Failure to register
   allocate") and runs 8 at a time, whether a band is searched or not. So a search is for a
   shader of its own, chosen for rastermaps of many edges in a band. Not done.
+- **The index of a color is read where that color has part of the pixel,** in both
+  rastermap shaders (2026-12-01). They read the index for every edge they passed, to have
+  it for the next one, which is a read of the buffer for each edge left of the pixel and
+  none of them used. Now it is read behind `part > 0`, and once after the loop for what is
+  right of the last edge passed. VulkanBackend (Intel UHD 770), before and after: rings
+  270, 242, 332 and 186 us to 229, 209, 273 and 160, which is 0.8-1.2 times the edgemap
+  ones, boxes 175, 149 and 23.2 to 160, 138 and 21.8, a wave 196 to 179, the chart 2.9 to
+  2.3 ms, the mosaic 21.0 to 15.9 ms, and the edgemap tests drawn by rastermap 2-17% less.
+  Through a Warpmap it is within what can be measured for waves (283 to 281, 180 to 174)
+  and 3-5% for figures (446 to 424, 560 to 543, 1340 to 1282). All tests as before on
+  VulkanBackend, SdlGpuBackend and GlBackend. Not run on DX12Backend, whose bytecode has
+  to be made again on Windows for it.
+- **Tried with it and left out: a simple rastermap through a Warpmap working out where its
+  band is,** in place of reading the row and the band, as all its rows have one band of
+  the same number of edges. No gain: the waves the same, figures 1-5% more.
 - **CircleSkin and PieMeterSkin draw with RastermapRing** when given a factory, which is
   `Blueprint::rastermapFactory` for now, left where `edgemapFactory` was as it gets that
   name back. A unit test has both come out as close to what they draw without a factory as
