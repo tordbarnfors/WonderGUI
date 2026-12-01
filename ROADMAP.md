@@ -165,6 +165,24 @@ In this order:
    - Every class of rastermap has `create()`, as surfaces and edgemaps have. Factories are
      for what is to work with any backend.
 
+5. **Done:** what is built on edgemaps has twins built on rastermaps, and the widgets and
+   skins draw with those, see "Rastermaps: the generators ported" under Decided.
+6. **Left: edgemaps taken out, and rastermaps given their name.** The state before it is the
+   tag `rastermaps-checkpoint-2`. Decided with Tord 2026-12-01:
+   - **Not before Tord has built and run MetalBackend and DX12Backend,** which have never
+     been compiled with rastermaps, while the edgemap suites of gfxdevicetester are there to
+     compare with. For DX12 `wax/extensions/dx12gfx/compile_shaders.py` is to be run on
+     Windows first: without it DX12Backend has no shader for a rastermap. What to run, with
+     and without `--performance`: RastermapTests, RastermapFigureTests, RastermapShapeTests,
+     RastermapEdgemapTests beside EdgemapTests, RastermapWaveTests, RastermapRingTests
+     beside EdgemapRingTests, RastermapBoxTests beside EdgemapBoxTests and
+     RastermapWarpTests. On the backends that run here all of them pass.
+   - **The plugin interface loses its edgemap calls and breaks:** `wg_edgemap_calls`,
+     `wg_edgemapfactory_calls` and the edgemap draws of `wg_gfxdevice_calls` go, no stubs.
+     Plugins are rebuilt.
+   - **A StreamPlayer refuses streams older than 3.6,** as it does those older than 3.5
+     today, in place of skipping their edgemaps.
+
 An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
 same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
 EdgemapCompareTests writes the samples of a wave into both and gets the same pixels, within 2
