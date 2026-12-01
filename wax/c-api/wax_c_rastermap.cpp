@@ -193,6 +193,32 @@ int wax_rastermapSameRows(wax_obj rastermap, int y)
 	return pRastermap->sameRows(y);
 }
 
+wax_rastermapContent wax_rastermapGetContent(wax_obj rastermap)
+{
+	const Rastermap::Content content = getPtr(rastermap)->content();
+
+	return { content.pRows, content.nRows, content.pBands, content.nBands, (const wax_spx*) content.pPositions, content.nPositions, content.pEdgeColors, content.nEdgeColors };
+}
+
+int wax_importRastermapContent(wax_obj rastermap, const wax_rastermapContent* pContent)
+{
+	if (!pContent)
+		return 0;
+
+	Rastermap::Content content;
+
+	content.pRows = pContent->pRows;
+	content.nRows = pContent->nRows;
+	content.pBands = pContent->pBands;
+	content.nBands = pContent->nBands;
+	content.pPositions = (const spx*) pContent->pPositions;
+	content.nPositions = pContent->nPositions;
+	content.pEdgeColors = pContent->pEdgeColors;
+	content.nEdgeColors = pContent->nEdgeColors;
+
+	return getPtr(rastermap)->importContent(content);
+}
+
 int wax_rastermapContentBytes(wax_obj rastermap)
 {
 	return getPtr(rastermap)->contentBytes();

@@ -306,6 +306,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(renderEdgesTest);
 	ADD_TEST(warpTest);
 	ADD_TEST(cApiTest);
+	ADD_TEST(contentTransferTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -2045,6 +2046,239 @@ bool RastermapTest::cApiTest(std::ostream& output)
 	wax_release(cSimple);
 
 	return bSame;
+}
+
+//____ contentTransferTest() __________________________________________________
+// The content of a rastermap as it is kept, taken out and put into another one of the same
+// size, is that rastermap: the same rows, bands and edges, the same that are shared, the same
+// pixels. Also through the C API. Content that points outside itself or is more than a
+// rastermap keeps is refused and leaves the rastermap empty.
+
+bool RastermapTest::contentTransferTest(std::ostream& output)
+{
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	// A figure with rows that are the same, lists that are shared and bands inside rows.
+
+	auto pFigure = RastermapFigure::create();
+
+	const CoordSPX roof[5] = { { 64 * 2, 64 * 9 + 30 }, { 64 * 21 + 20, 64 * 2 + 40 }, { 64 * 40, 64 * 9 + 30 }, { 64 * 40, 64 * 37 + 50 }, { 64 * 2, 64 * 37 + 50 } };
+
+	pFigure->addPolygon(5, roof, Color(4096, 1200, 300, 4096));
+	pFigure->addEllipse({ 64 * 8, 64 * 14, 64 * 20, 64 * 15 + 20 }, Color(300, 2000, 4096, 3000));
+	pFigure->addRect({ 64 * 26, 64 * 20 + 20, 64 * 9, 64 * 12 + 30 }, Color(600, 4096, 900, 4096));
+	pFigure->generate();
+
+	Rastermap_p pSource = pFigure->rastermap();
+	TEST_ASSERT(pSource != nullptr);
+
+	const SizeI size = pSource->pixelSize();
+	const Rastermap::Content content = pSource->content();
+
+	TEST_ASSERT(content.nRows == size.h && content.nBands > 0 && content.nPositions == pSource->nbPositions() && content.nEdgeColors == pSource->nbColorEntries());
+	TEST_ASSERT(content.nRows * 4 + content.nBands * 8 + content.nPositions * 4 + content.nEdgeColors == pSource->contentBytes());
+
+	auto sameAsSource = [&](Rastermap* pMap)
+	{
+		if (pMap->nbBands() != pSource->nbBands() || pMap->nbEdges() != pSource->nbEdges() || pMap->maxBands() != pSource->maxBands() || pMap->maxEdges() != pSource->maxEdges() ||
+			pMap->nbPositions() != pSource->nbPositions() || pMap->nbColorEntries() != pSource->nbColorEntries())
+			return false;
+
+		for (int y = 0; y < size.h; y++)
+		{
+			if (pMap->rowBands(y) != pSource->rowBands(y) || pMap->sameRows(y) != pSource->sameRows(y))
+				return false;
+
+			for (int b = 0; b < pSource->rowBands(y); b++)
+			{
+				const Rastermap::Band mine = pMap->band(y, b), theirs = pSource->band(y, b);
+
+				if (mine.height != theirs.height || mine.nEdges != theirs.nEdges)
+					return false;
+
+				for (int e = 0; e < mine.nEdges; e++)
+				{
+					if (mine.pTop[e] != theirs.pTop[e] || mine.pBottom[e] != theirs.pBottom[e] || mine.pColors[e] != theirs.pColors[e])
+						return false;
+				}
+			}
+		}
+
+		return true;
+	};
+
+	auto draw = [&](Rastermap* pMap) { return render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawRastermap({ 64 * 10, 64 * 8 }, pMap); }); };
+
+	const Pixels sourcePixels = draw(pSource);
+	TEST_ASSERT(sourcePixels != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	// Into another rastermap, which has something else first.
+
+	auto pCopy = SoftRastermap::create(WGBP(Rastermap, _.size = size, _.colors = pSource->nbColors()));
+	pCopy->setColors(0, pSource->nbColors(), pSource->colors());
+
+	pCopy->beginContent();
+	pCopy->beginRow();
+	pCopy->addBand(64);
+	pCopy->addEdge(0, 64, 1);
+	pCopy->endContent();
+
+	TEST_ASSERT(pCopy->importContent(content));
+	TEST_ASSERT(sameAsSource(pCopy));
+	TEST_ASSERT(pCopy->content().pPositions != content.pPositions);				// Copied.
+
+	if (!compare(output, "Content imported", draw(pCopy), "copy", sourcePixels, "source", 0))
+		return false;
+
+	// It can be written anew afterwards, and take the content again.
+
+	pCopy->beginContent();
+	TEST_ASSERT(pCopy->endContent() && pCopy->nbBands() == 0 && draw(pCopy) != sourcePixels);
+	TEST_ASSERT(pCopy->importContent(content) && draw(pCopy) == sourcePixels);
+
+	// Through the C API.
+
+	{
+		auto pFactory = SoftRastermapFactory::create();
+
+		wax_rastermapBP bp = {};
+		bp.colors = pSource->nbColors();
+		bp.layout = WAX_RASTERMAPLAYOUT_COMPLEX;
+		bp.size = { size.w, size.h };
+
+		const wax_obj cCopy = wax_createRastermap((wax_obj) static_cast<Object*>(pFactory.rawPtr()), &bp);
+		TEST_ASSERT(cCopy != nullptr);
+
+		wax_setRastermapColors(cCopy, 0, pSource->nbColors(), (const wax_color*) pSource->colors());
+
+		const wax_rastermapContent cContent = wax_rastermapGetContent((wax_obj) static_cast<Object*>(pSource.rawPtr()));
+
+		TEST_ASSERT(cContent.pRows == content.pRows && cContent.nBands == content.nBands && cContent.pEdgeColors == content.pEdgeColors);
+		TEST_ASSERT(wax_importRastermapContent(cCopy, &cContent) && !wax_importRastermapContent(cCopy, nullptr));
+
+		Rastermap* pCCopy = static_cast<Rastermap*>(reinterpret_cast<Object*>(cCopy));
+
+		const bool bSame = sameAsSource(pCCopy) && draw(pCCopy) == sourcePixels;
+		wax_release(cCopy);
+		TEST_ASSERT(bSame);
+	}
+
+	// Content that does not hold. Each is refused, with an error, and leaves nothing.
+
+	std::vector<uint32_t> rows(content.pRows, content.pRows + content.nRows);
+	std::vector<uint32_t> bands(content.pBands, content.pBands + content.nBands * 2);
+	std::vector<spx> positions(content.pPositions, content.pPositions + content.nPositions);
+
+	int firstRow = 0;
+	while (rows[firstRow] == 0)
+		firstRow++;
+
+	int edgedBand = 0;
+	while (((bands[edgedBand * 2 + 1] >> 18) & 0xFF) == 0)
+		edgedBand++;
+
+	auto refused = [&](const char* pWhat, const Rastermap::Content& bad)
+	{
+		pCopy->importContent(content);
+
+		int nErrors = 0;
+		auto pOldHandler = wax::Base::errorHandler();
+		wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+
+		const bool bTaken = pCopy->importContent(bad);
+
+		wax::Base::setErrorHandler(pOldHandler);
+
+		if (bTaken || nErrors != 1 || pCopy->nbBands() != 0 || pCopy->nbPositions() != 0 || pCopy->rowBands(firstRow) != 0 || draw(pCopy) == sourcePixels)
+		{
+			output << pWhat << ": taken " << bTaken << ", errors " << nErrors << ", bands left " << pCopy->nbBands() << "." << std::endl;
+			return false;
+		}
+
+		return true;
+	};
+
+	Rastermap::Content bad;
+
+	bad = content; bad.nRows = content.nRows - 1;
+	TEST_ASSERT(refused("A row too few", bad));
+
+	bad = content; bad.pBands = nullptr;
+	TEST_ASSERT(refused("No bands", bad));
+
+	bad = content; bad.nBands = (rows[firstRow] >> 8);
+	TEST_ASSERT(refused("A row with bands beyond the bands", bad));
+
+	{
+		std::vector<uint32_t> badRows = rows;
+		badRows[firstRow] = (uint32_t(content.nBands) << 8) | 1;
+		bad = content; bad.pRows = badRows.data();
+		TEST_ASSERT(refused("A row pointing after the bands", bad));
+
+		badRows = rows;
+		badRows[0] = 5 << 8;
+		bad = content; bad.pRows = badRows.data();
+		TEST_ASSERT(refused("An empty row that is not 0", bad));
+	}
+
+	{
+		std::vector<uint32_t> badBands = bands;
+		badBands[edgedBand * 2] = uint32_t(content.nPositions) - 1;
+		bad = content; bad.pBands = badBands.data();
+		TEST_ASSERT(refused("A band with positions beyond the positions", bad));
+
+		badBands = bands;
+		badBands[edgedBand * 2 + 1] |= 0x3FFFF;
+		bad = content; bad.pBands = badBands.data();
+		TEST_ASSERT(refused("A band with colors beyond the colors", bad));
+
+		badBands = bands;
+		badBands[edgedBand * 2] = 0xFFFFFFF0;
+		bad = content; bad.pBands = badBands.data();
+		TEST_ASSERT(refused("A band with positions far beyond", bad));
+	}
+
+	bad = content; bad.nPositions = content.nPositions - 1;
+	TEST_ASSERT(refused("A position too few", bad));
+
+	bad = content; bad.nEdgeColors = Rastermap::maxColorEntries() + 1;
+	TEST_ASSERT(refused("More entries of color than can be kept", bad));
+
+	// Positions outside the rastermap are kept within it, as when written.
+
+	{
+		std::vector<spx> wide = positions;
+		wide[bands[edgedBand * 2]] = -5000;
+		wide[bands[edgedBand * 2] + 1] = 64 * 100000;
+
+		bad = content; bad.pPositions = wide.data();
+		TEST_ASSERT(pCopy->importContent(bad));
+
+		const spx* pKept = pCopy->content().pPositions + bands[edgedBand * 2];
+		TEST_ASSERT(pKept[0] == 0 && pKept[1] == size.w * 64);
+	}
+
+	// A rastermap with Layout::Simple has its content by samples, and takes none this way.
+
+	{
+		auto pSimple = SoftRastermap::create(WGBP(Rastermap, _.size = size, _.colors = 1, _.edges = 2, _.layout = Rastermap::Layout::Simple));
+
+		int nErrors = 0;
+		auto pOldHandler = wax::Base::errorHandler();
+		wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+
+		const bool bTaken = pSimple->importContent(content);
+
+		wax::Base::setErrorHandler(pOldHandler);
+
+		TEST_ASSERT(!bTaken && nErrors == 1);
+
+		// What it has can be taken out all the same: a band for each row.
+
+		TEST_ASSERT(pSimple->content().nRows == size.h && pSimple->content().nBands == size.h && pSimple->content().nPositions == (size.h + 1) * 2);
+	}
+
+	return true;
 }
 
 //____ colorsTest() ___________________________________________________________

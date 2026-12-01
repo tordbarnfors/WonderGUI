@@ -24,6 +24,7 @@ private:
 	bool renderEdgesTest(std::ostream& output);
 	bool warpTest(std::ostream& output);
 	bool cApiTest(std::ostream& output);
+	bool contentTransferTest(std::ostream& output);
 	bool colorsTest(std::ostream& output);
 	bool coverageTest(std::ostream& output);
 	bool toleranceTest(std::ostream& output);

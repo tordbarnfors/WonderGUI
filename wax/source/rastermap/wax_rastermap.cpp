@@ -324,6 +324,7 @@ namespace wax
 			return false;
 
 		m_renderEdges = std::min(nEdges, c_maxBandEdges);
+		_renderEdgesUpdated();
 		return true;
 	}
 
@@ -336,6 +337,136 @@ namespace wax
 
 		m_edgeColors[edge] = uint8_t(color);
 		_edgeColorsUpdated();
+		return true;
+	}
+
+	//____ content() __________________________________________________________
+
+	Rastermap::Content Rastermap::content() const
+	{
+		static_assert(sizeof(BandData) == 2 * sizeof(uint32_t), "A band is two words.");
+
+		Content content;
+
+		content.pRows = m_rows.data();
+		content.nRows = int(m_rows.size());
+		content.pBands = reinterpret_cast<const uint32_t*>(m_bands.data());
+		content.nBands = int(m_bands.size());
+		content.pPositions = m_positions.data();
+		content.nPositions = int(m_positions.size());
+		content.pEdgeColors = m_edgeColors.data();
+		content.nEdgeColors = int(m_edgeColors.size());
+
+		return content;
+	}
+
+	//____ importContent() ____________________________________________________
+	/*
+		What comes in is not trusted: it may be from another process or from a stream. All that
+		drawing relies on is checked before anything is taken, which is that every row has its
+		bands among the bands and every band its lists inside the lists. What the writer limits
+		is limited here too. The order of the edges is not checked, as it is not by the writer:
+		edges out of order are drawn as best they can.
+	*/
+
+	bool Rastermap::importContent(const Content& in)
+	{
+		const char* pError = nullptr;
+
+		if (m_layout != Layout::Complex)
+			pError = "Content can only be imported into a Rastermap with Layout::Complex.";
+		else if (in.nRows != m_size.h || in.nBands < 0 || in.nPositions < 0 || in.nEdgeColors < 0 ||
+				 (in.nRows > 0 && !in.pRows) || (in.nBands > 0 && !in.pBands) || (in.nPositions > 0 && !in.pPositions) || (in.nEdgeColors > 0 && !in.pEdgeColors))
+			pError = "Content imported into a Rastermap is to have a row for each of its rows, and its lists.";
+		else if (in.nBands > c_maxKeptBands || in.nEdgeColors > c_maxColorEntries)
+			pError = "Content imported into a Rastermap has more bands or entries of color than a Rastermap can keep.";
+
+		int nbBands = 0, nbEdges = 0, maxBands = 0, maxEdges = 0;
+
+		if (!pError)
+		{
+			// Bands first, each once, then the rows by what their bands were found to have.
+
+			for (int b = 0; b < in.nBands && !pError; b++)
+			{
+				const BandData band = { in.pBands[b * 2], in.pBands[b * 2 + 1] };
+				const int64_t nEdges = band.nEdges();
+
+				if (int64_t(band.top) + nEdges * 2 > in.nPositions || int64_t(band.colors()) + nEdges > in.nEdgeColors)
+					pError = "Content imported into a Rastermap has a band with lists outside the lists of the content.";
+			}
+
+			for (int y = 0; y < in.nRows && !pError; y++)
+			{
+				const uint32_t row = in.pRows[y];
+				const int n = int(row & 0xFF);
+				const int64_t first = row >> 8;
+
+				if (n == 0)
+				{
+					if (row != 0)
+						pError = "Content imported into a Rastermap has a row without bands that is not 0.";
+
+					continue;
+				}
+
+				if (first + n > in.nBands)
+				{
+					pError = "Content imported into a Rastermap has a row with bands outside the bands of the content.";
+					break;
+				}
+
+				nbBands += n;
+				maxBands = std::max(maxBands, n);
+
+				for (int b = 0; b < n; b++)
+				{
+					const int nEdges = BandData{ 0, in.pBands[(first + b) * 2 + 1] }.nEdges();
+
+					nbEdges += nEdges;
+					maxEdges = std::max(maxEdges, nEdges);
+				}
+			}
+		}
+
+		if (pError)
+		{
+			beginContent();
+			m_row = m_size.h;
+
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, pError, this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+			_contentUpdated();
+			return false;
+		}
+
+		// Taken. Positions are kept within the rastermap, as when written.
+
+		beginContent();
+
+		m_rows.assign(in.pRows, in.pRows + in.nRows);
+		m_bands.resize(in.nBands);
+
+		for (int b = 0; b < in.nBands; b++)
+			m_bands[b] = { in.pBands[b * 2], in.pBands[b * 2 + 1] };
+
+		const spx limit = spx(m_size.w) * 64;
+
+		m_positions.resize(in.nPositions);
+
+		for (int i = 0; i < in.nPositions; i++)
+			m_positions[i] = std::min(std::max(in.pPositions[i], spx(0)), limit);
+
+		m_edgeColors.assign(in.pEdgeColors, in.pEdgeColors + in.nEdgeColors);
+
+		m_row = m_size.h;
+
+		m_nbBands = nbBands;
+		m_nbEdges = nbEdges;
+		m_maxBands = maxBands;
+		m_maxEdges = maxEdges;
+
+		_contentUpdated();
 		return true;
 	}
 

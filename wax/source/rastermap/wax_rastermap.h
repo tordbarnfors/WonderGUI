@@ -272,6 +272,39 @@ namespace wax
 
 		inline int		sameRows(int y) const;
 
+		// The content as it is kept, for sending all of it somewhere at once: to a rastermap
+		// in another process, through a stream or into a file. It is the lists the bands point
+		// into and the bands and rows themselves, see the class:
+		//
+		// - pRows has a word for each row: which its first band is (upper 24 bits) and how many
+		//   it has (low 8). An empty row is 0, rows that are the same have the same word.
+		// - pBands has two words for each band: where its top list is in pPositions, its
+		//   bottom list coming right after, and one with where its colors are in pEdgeColors
+		//   (low 18 bits), its number of edges (8 bits) and its height - 1 (top 6 bits).
+		// - pPositions are in spx from the left, pEdgeColors what is right of each edge: 0 for
+		//   none, otherwise 1 + index of color.
+		//
+		// content() is valid until the content is next written. importContent() takes that of
+		// a rastermap of the same size, for one with Layout::Complex: it is checked, so that
+		// nothing points outside the lists and nothing is beyond what a rastermap can keep,
+		// and positions are kept within the rastermap. If it does not hold, an error is
+		// reported, the rastermap is left empty and false returned. The lists are copied.
+
+		struct Content
+		{
+			const uint32_t*	pRows = nullptr;
+			int				nRows = 0;
+			const uint32_t*	pBands = nullptr;
+			int				nBands = 0;
+			const spx*		pPositions = nullptr;
+			int				nPositions = 0;
+			const uint8_t*	pEdgeColors = nullptr;
+			int				nEdgeColors = 0;
+		};
+
+		Content	content() const;
+		bool	importContent(const Content& content);
+
 		// What the content takes and has. Bands and edges are counted as written, positions
 		// and color entries as kept: an edge has two positions and a color, less where lists
 		// are shared.
@@ -300,11 +333,12 @@ namespace wax
 		// And what is called when the content has been written anew (Layout::Complex), when
 		// samples sampleBegin up to sampleEnd have been imported, where any edge of those
 		// samples may have moved (Layout::Simple), and when the color right of an edge has
-		// been set.
+		// been set, or how many edges are drawn.
 
 		virtual void	_contentUpdated() {}
 		virtual void	_samplesUpdated(int sampleBegin, int sampleEnd) {}
 		virtual void	_edgeColorsUpdated() {}
+		virtual void	_renderEdgesUpdated() {}
 
 		// A band, 8 bytes: where its top list is in m_positions, with its
 		// bottom list right after, and in one word where its colors are in m_edgeColors (18

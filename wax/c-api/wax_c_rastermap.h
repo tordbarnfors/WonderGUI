@@ -67,6 +67,24 @@ extern "C" {
 	} wax_rastermapBand;
 
 
+	//____ wax_rastermapContent ___________________________________________________
+
+	// The content of a rastermap as it is kept, see Rastermap::Content.
+
+	typedef struct wax_rastermapContent_struct		// NOT BINARY EQUIVALENT!
+	{
+		const uint32_t*		pRows;					// For each row: its first band (upper 24 bits) and how many it has (low 8).
+		int					nRows;
+		const uint32_t*		pBands;					// Two words a band: where its lists are in pPositions, and colors, edges and height packed.
+		int					nBands;
+		const wax_spx*		pPositions;
+		int					nPositions;
+		const uint8_t*		pEdgeColors;
+		int					nEdgeColors;
+
+	} wax_rastermapContent;
+
+
 	//.____ Geometry ______________________________________________________
 
 	WAX_EXPORT wax_sizeI	wax_rastermapPixelSize(wax_obj rastermap);
@@ -118,6 +136,12 @@ extern "C" {
 	WAX_EXPORT int			wax_rastermapRowBands(wax_obj rastermap, int y);
 	WAX_EXPORT wax_rastermapBand	wax_rastermapGetBand(wax_obj rastermap, int y, int index);
 	WAX_EXPORT int			wax_rastermapSameRows(wax_obj rastermap, int y);
+
+	// All of the content at once: as it is kept, valid until it is next written, and taken
+	// from that of a rastermap of the same size, checked. For WAX_RASTERMAPLAYOUT_COMPLEX.
+
+	WAX_EXPORT wax_rastermapContent	wax_rastermapGetContent(wax_obj rastermap);
+	WAX_EXPORT int			wax_importRastermapContent(wax_obj rastermap, const wax_rastermapContent* pContent);
 
 	WAX_EXPORT int			wax_rastermapContentBytes(wax_obj rastermap);
 	WAX_EXPORT int			wax_rastermapNbBands(wax_obj rastermap);
