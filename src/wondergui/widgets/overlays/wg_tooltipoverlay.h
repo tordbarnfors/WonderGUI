@@ -151,9 +151,12 @@ namespace wg
 		CoordSPX	m_hoverPos			= { -1,-1 };
 		int			m_hoverCountdown	= 0;
 		Widget*		m_pHoverWidget = nullptr;
+		RectSPX		m_hoverWidgetGeo;							// Global geometry of m_pHoverWidget, to notice it moving under a still pointer.
+		CoordSPX	m_pointerPos		= { -1,-1 };			// Latest pointer position, which m_hoverPos is not while a tooltip is open.
 
 		int			m_openTooltipMaxMovement = 8;			// How many points the pointer may move in any direction
 															// from hoverPos once tooltip is displayed before it is closed.
+															// Only used when tooltip is placed around the pointer.
 		bool		m_bBlockReopen		= false;
 		bool		m_bDisplayTooltips	= true;
 
