@@ -109,8 +109,11 @@ PS_OUTPUT main(PS_INPUT input)
         float factor = 1.0f;
         uint color = 0u;
 
+        // The edges are in order from the left: once one has all of the pixel left of it,
+        // those after it have nothing.
+
         [loop]
-        for (uint i = 0u; i < nEdges; i++)
+        for (uint i = 0u; i < nEdges && factor > 0.0f; i++)
         {
             float4 edge = edgemap[stripOfs + i];
 

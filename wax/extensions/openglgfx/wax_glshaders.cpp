@@ -6765,288 +6765,288 @@ void main()
         float _138;
         vec4 _141;
         SPIRV_CROSS_LOOP
-        for (uint _146 = 0u; _146 < _132; _137 = _138, _140 = _141, _142 = _143, _144 = _145, _146++)
+        for (uint _146 = 0u; (_146 < _132) && (_144 > 0.0); _137 = _138, _140 = _141, _142 = _143, _144 = _145, _146++)
         {
-            uint _151 = _127 + _146;
-            float _157 = (_92 - texelFetch(waxBuffer3, int(_151)).x) * texelFetch(waxBuffer3, int(_151)).y;
-            float _170;
-            if (_157 < 0.0)
+            uint _153 = _127 + _146;
+            float _159 = (_92 - texelFetch(waxBuffer3, int(_153)).x) * texelFetch(waxBuffer3, int(_153)).y;
+            float _172;
+            if (_159 < 0.0)
             {
-                _170 = texelFetch(waxBuffer3, int(_151)).z;
+                _172 = texelFetch(waxBuffer3, int(_153)).z;
             }
             else
             {
-                float _169;
-                if ((_157 + texelFetch(waxBuffer3, int(_151)).y) > 1.000010013580322265625)
+                float _171;
+                if ((_159 + texelFetch(waxBuffer3, int(_153)).y) > 1.000010013580322265625)
                 {
-                    _169 = texelFetch(waxBuffer3, int(_151)).w;
+                    _171 = texelFetch(waxBuffer3, int(_153)).w;
                 }
                 else
                 {
-                    _169 = texelFetch(waxBuffer3, int(_151)).y * 0.5;
+                    _171 = texelFetch(waxBuffer3, int(_153)).y * 0.5;
                 }
-                _170 = _169;
+                _172 = _171;
             }
-            _145 = min(clamp(_157 + _170, 0.0, 1.0), _144);
-            float _174 = (_144 - _145) * texelFetch(waxBuffer3, int(_123)).z;
+            _145 = min(clamp(_159 + _172, 0.0, 1.0), _144);
+            float _176 = (_144 - _145) * texelFetch(waxBuffer3, int(_123)).z;
             SPIRV_CROSS_BRANCH
-            if ((_142 != 0u) && (_174 > 0.0))
+            if ((_142 != 0u) && (_176 > 0.0))
             {
-                int _183 = int(texelFetch(waxBuffer3, int(_104 + _142)).x);
-                vec4 _369;
+                int _185 = int(texelFetch(waxBuffer3, int(_104 + _142)).x);
+                vec4 _371;
                 SPIRV_CROSS_BRANCH
-                if (_183 < 0)
+                if (_185 < 0)
                 {
-                    _369 = texelFetch(waxBuffer3, int(_102 + _142));
+                    _371 = texelFetch(waxBuffer3, int(_102 + _142));
                 }
                 else
                 {
-                    uint _192 = uint(max(_183, 0));
-                    uint _195 = uint(texelFetch(waxBuffer3, int(_192)).x);
-                    uint _196 = _192 + 1u;
-                    vec4 _201;
-                    _201 = vec4(0.0);
-                    uint _199;
-                    vec4 _202;
+                    uint _194 = uint(max(_185, 0));
+                    uint _197 = uint(texelFetch(waxBuffer3, int(_194)).x);
+                    uint _198 = _194 + 1u;
+                    vec4 _203;
+                    _203 = vec4(0.0);
+                    uint _201;
+                    vec4 _204;
                     SPIRV_CROSS_LOOP
-                    for (uint _198 = _196, _203 = 0u; _203 < _195; _198 = _199, _201 = _202, _203++)
+                    for (uint _200 = _198, _205 = 0u; _205 < _197; _200 = _201, _203 = _204, _205++)
                     {
-                        uint _210 = _198 + 1u;
-                        uint _217 = uint(texelFetch(waxBuffer3, int(_198)).z);
-                        uint _218 = _198 + 3u;
-                        uint _221 = _218 + ((_217 + 3u) >> 2u);
+                        uint _212 = _200 + 1u;
+                        uint _219 = uint(texelFetch(waxBuffer3, int(_200)).z);
+                        uint _220 = _200 + 3u;
+                        uint _223 = _220 + ((_219 + 3u) >> 2u);
                         SPIRV_CROSS_BRANCH
-                        if (_217 > 0u)
+                        if (_219 > 0u)
                         {
-                            float _242;
-                            if (texelFetch(waxBuffer3, int(_198)).x < 0.5)
+                            float _244;
+                            if (texelFetch(waxBuffer3, int(_200)).x < 0.5)
                             {
-                                _242 = ((texelFetch(waxBuffer3, int(_210)).x * _93) + (texelFetch(waxBuffer3, int(_210)).y * _95)) + texelFetch(waxBuffer3, int(_210)).z;
+                                _244 = ((texelFetch(waxBuffer3, int(_212)).x * _93) + (texelFetch(waxBuffer3, int(_212)).y * _95)) + texelFetch(waxBuffer3, int(_212)).z;
                             }
                             else
                             {
-                                _242 = length((_96 - texelFetch(waxBuffer3, int(_210)).xy) * texelFetch(waxBuffer3, int(_210)).zw);
+                                _244 = length((_96 - texelFetch(waxBuffer3, int(_212)).xy) * texelFetch(waxBuffer3, int(_212)).zw);
                             }
-                            float _243 = clamp(_242, -10000000.0, 10000000.0);
-                            uint _245 = uint(texelFetch(waxBuffer3, int(_198)).y);
-                            float _265;
-                            if (_245 == 0u)
+                            float _245 = clamp(_244, -10000000.0, 10000000.0);
+                            uint _247 = uint(texelFetch(waxBuffer3, int(_200)).y);
+                            float _267;
+                            if (_247 == 0u)
                             {
-                                _265 = clamp(_243, 0.0, 1.0);
+                                _267 = clamp(_245, 0.0, 1.0);
                             }
                             else
                             {
-                                float _264;
-                                if (_245 == 1u)
+                                float _266;
+                                if (_247 == 1u)
                                 {
-                                    _264 = _243 - floor(_243);
+                                    _266 = _245 - floor(_245);
                                 }
                                 else
                                 {
-                                    float _260 = _243 - (2.0 * floor(_243 * 0.5));
-                                    _264 = (_260 > 1.0) ? (2.0 - _260) : _260;
+                                    float _262 = _245 - (2.0 * floor(_245 * 0.5));
+                                    _266 = (_262 > 1.0) ? (2.0 - _262) : _262;
                                 }
-                                _265 = _264;
+                                _267 = _266;
                             }
-                            int _267;
-                            _267 = -1;
-                            int _268;
+                            int _269;
+                            _269 = -1;
+                            int _270;
                             SPIRV_CROSS_LOOP
-                            for (uint _270 = 0u; _270 < _217; _267 = _268, _270++)
+                            for (uint _272 = 0u; _272 < _219; _269 = _270, _272++)
                             {
-                                uint _276 = _218 + (_270 >> 2u);
-                                uint _279 = _270 & 3u;
-                                if (((_279 == 0u) ? texelFetch(waxBuffer3, int(_276)).x : ((_279 == 1u) ? texelFetch(waxBuffer3, int(_276)).y : ((_279 == 2u) ? texelFetch(waxBuffer3, int(_276)).z : texelFetch(waxBuffer3, int(_276)).w))) <= _265)
+                                uint _278 = _220 + (_272 >> 2u);
+                                uint _281 = _272 & 3u;
+                                if (((_281 == 0u) ? texelFetch(waxBuffer3, int(_278)).x : ((_281 == 1u) ? texelFetch(waxBuffer3, int(_278)).y : ((_281 == 2u) ? texelFetch(waxBuffer3, int(_278)).z : texelFetch(waxBuffer3, int(_278)).w))) <= _267)
                                 {
-                                    _268 = int(_270);
+                                    _270 = int(_272);
                                 }
                                 else
                                 {
-                                    _268 = _267;
+                                    _270 = _269;
                                 }
                             }
-                            vec4 _352;
-                            if (_267 < 0)
+                            vec4 _354;
+                            if (_269 < 0)
                             {
-                                _352 = texelFetch(waxBuffer3, int(_221));
+                                _354 = texelFetch(waxBuffer3, int(_223));
                             }
                             else
                             {
-                                uint _300 = uint(_267);
-                                vec4 _351;
-                                if (_300 == (_217 - 1u))
+                                uint _302 = uint(_269);
+                                vec4 _353;
+                                if (_302 == (_219 - 1u))
                                 {
-                                    _351 = texelFetch(waxBuffer3, int(_221 + _300));
+                                    _353 = texelFetch(waxBuffer3, int(_223 + _302));
                                 }
                                 else
                                 {
-                                    uint _310 = _218 + (_300 >> 2u);
-                                    uint _313 = _300 & 3u;
-                                    float _323 = (_313 == 0u) ? texelFetch(waxBuffer3, int(_310)).x : ((_313 == 1u) ? texelFetch(waxBuffer3, int(_310)).y : ((_313 == 2u) ? texelFetch(waxBuffer3, int(_310)).z : texelFetch(waxBuffer3, int(_310)).w));
-                                    uint _324 = _300 + 1u;
-                                    uint _326 = _218 + (_324 >> 2u);
-                                    uint _329 = _324 & 3u;
-                                    uint _340 = _221 + _300;
-                                    _351 = mix(texelFetch(waxBuffer3, int(_340)), texelFetch(waxBuffer3, int(_340 + 1u)), vec4((_265 - _323) / (((_329 == 0u) ? texelFetch(waxBuffer3, int(_326)).x : ((_329 == 1u) ? texelFetch(waxBuffer3, int(_326)).y : ((_329 == 2u) ? texelFetch(waxBuffer3, int(_326)).z : texelFetch(waxBuffer3, int(_326)).w))) - _323)));
+                                    uint _312 = _220 + (_302 >> 2u);
+                                    uint _315 = _302 & 3u;
+                                    float _325 = (_315 == 0u) ? texelFetch(waxBuffer3, int(_312)).x : ((_315 == 1u) ? texelFetch(waxBuffer3, int(_312)).y : ((_315 == 2u) ? texelFetch(waxBuffer3, int(_312)).z : texelFetch(waxBuffer3, int(_312)).w));
+                                    uint _326 = _302 + 1u;
+                                    uint _328 = _220 + (_326 >> 2u);
+                                    uint _331 = _326 & 3u;
+                                    uint _342 = _223 + _302;
+                                    _353 = mix(texelFetch(waxBuffer3, int(_342)), texelFetch(waxBuffer3, int(_342 + 1u)), vec4((_267 - _325) / (((_331 == 0u) ? texelFetch(waxBuffer3, int(_328)).x : ((_331 == 1u) ? texelFetch(waxBuffer3, int(_328)).y : ((_331 == 2u) ? texelFetch(waxBuffer3, int(_328)).z : texelFetch(waxBuffer3, int(_328)).w))) - _325)));
                                 }
-                                _352 = _351;
+                                _354 = _353;
                             }
-                            vec4 _365;
-                            if (texelFetch(waxBuffer3, int(_198 + 2u)).x > 0.5)
+                            vec4 _367;
+                            if (texelFetch(waxBuffer3, int(_200 + 2u)).x > 0.5)
                             {
-                                vec3 _363 = mix(pow(abs((_352.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _352.xyz * vec3(0.077399380505084991455078125), step(_352.xyz, vec3(0.040449999272823333740234375)));
-                                _365 = vec4(_363.x, _363.y, _363.z, _352.w);
+                                vec3 _365 = mix(pow(abs((_354.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _354.xyz * vec3(0.077399380505084991455078125), step(_354.xyz, vec3(0.040449999272823333740234375)));
+                                _367 = vec4(_365.x, _365.y, _365.z, _354.w);
                             }
                             else
                             {
-                                _365 = _352;
+                                _367 = _354;
                             }
-                            _202 = _201 + (_365 * texelFetch(waxBuffer3, int(_198)).w);
+                            _204 = _203 + (_367 * texelFetch(waxBuffer3, int(_200)).w);
                         }
                         else
                         {
-                            _202 = _201;
+                            _204 = _203;
                         }
-                        _199 = _221 + _217;
+                        _201 = _223 + _219;
                     }
-                    _369 = _201;
+                    _371 = _203;
                 }
-                _138 = _137 + _174;
-                _141 = _140 + (vec4(_369.xyz * _369.w, _369.w) * _174);
+                _138 = _137 + _176;
+                _141 = _140 + (vec4(_371.xyz * _371.w, _371.w) * _176);
             }
             else
             {
                 _138 = _137;
                 _141 = _140;
             }
-            uint _380 = _135 + _146;
-            _143 = uint(texelFetch(waxBuffer3, int(_100 + (_380 >> 2u)))[_380 & 3u]);
+            uint _382 = _135 + _146;
+            _143 = uint(texelFetch(waxBuffer3, int(_100 + (_382 >> 2u)))[_382 & 3u]);
         }
-        float _386 = _144 * texelFetch(waxBuffer3, int(_123)).z;
+        float _388 = _144 * texelFetch(waxBuffer3, int(_123)).z;
         SPIRV_CROSS_BRANCH
-        if ((_142 != 0u) && (_386 > 0.0))
+        if ((_142 != 0u) && (_388 > 0.0))
         {
-            int _395 = int(texelFetch(waxBuffer3, int(_104 + _142)).x);
-            vec4 _581;
+            int _397 = int(texelFetch(waxBuffer3, int(_104 + _142)).x);
+            vec4 _583;
             SPIRV_CROSS_BRANCH
-            if (_395 < 0)
+            if (_397 < 0)
             {
-                _581 = texelFetch(waxBuffer3, int(_102 + _142));
+                _583 = texelFetch(waxBuffer3, int(_102 + _142));
             }
             else
             {
-                uint _404 = uint(max(_395, 0));
-                uint _407 = uint(texelFetch(waxBuffer3, int(_404)).x);
-                uint _408 = _404 + 1u;
-                vec4 _413;
-                _413 = vec4(0.0);
-                uint _411;
-                vec4 _414;
+                uint _406 = uint(max(_397, 0));
+                uint _409 = uint(texelFetch(waxBuffer3, int(_406)).x);
+                uint _410 = _406 + 1u;
+                vec4 _415;
+                _415 = vec4(0.0);
+                uint _413;
+                vec4 _416;
                 SPIRV_CROSS_LOOP
-                for (uint _410 = _408, _415 = 0u; _415 < _407; _410 = _411, _413 = _414, _415++)
+                for (uint _412 = _410, _417 = 0u; _417 < _409; _412 = _413, _415 = _416, _417++)
                 {
-                    uint _422 = _410 + 1u;
-                    uint _429 = uint(texelFetch(waxBuffer3, int(_410)).z);
-                    uint _430 = _410 + 3u;
-                    uint _433 = _430 + ((_429 + 3u) >> 2u);
+                    uint _424 = _412 + 1u;
+                    uint _431 = uint(texelFetch(waxBuffer3, int(_412)).z);
+                    uint _432 = _412 + 3u;
+                    uint _435 = _432 + ((_431 + 3u) >> 2u);
                     SPIRV_CROSS_BRANCH
-                    if (_429 > 0u)
+                    if (_431 > 0u)
                     {
-                        float _454;
-                        if (texelFetch(waxBuffer3, int(_410)).x < 0.5)
+                        float _456;
+                        if (texelFetch(waxBuffer3, int(_412)).x < 0.5)
                         {
-                            _454 = ((texelFetch(waxBuffer3, int(_422)).x * _93) + (texelFetch(waxBuffer3, int(_422)).y * _95)) + texelFetch(waxBuffer3, int(_422)).z;
+                            _456 = ((texelFetch(waxBuffer3, int(_424)).x * _93) + (texelFetch(waxBuffer3, int(_424)).y * _95)) + texelFetch(waxBuffer3, int(_424)).z;
                         }
                         else
                         {
-                            _454 = length((_96 - texelFetch(waxBuffer3, int(_422)).xy) * texelFetch(waxBuffer3, int(_422)).zw);
+                            _456 = length((_96 - texelFetch(waxBuffer3, int(_424)).xy) * texelFetch(waxBuffer3, int(_424)).zw);
                         }
-                        float _455 = clamp(_454, -10000000.0, 10000000.0);
-                        uint _457 = uint(texelFetch(waxBuffer3, int(_410)).y);
-                        float _477;
-                        if (_457 == 0u)
+                        float _457 = clamp(_456, -10000000.0, 10000000.0);
+                        uint _459 = uint(texelFetch(waxBuffer3, int(_412)).y);
+                        float _479;
+                        if (_459 == 0u)
                         {
-                            _477 = clamp(_455, 0.0, 1.0);
+                            _479 = clamp(_457, 0.0, 1.0);
                         }
                         else
                         {
-                            float _476;
-                            if (_457 == 1u)
+                            float _478;
+                            if (_459 == 1u)
                             {
-                                _476 = _455 - floor(_455);
+                                _478 = _457 - floor(_457);
                             }
                             else
                             {
-                                float _472 = _455 - (2.0 * floor(_455 * 0.5));
-                                _476 = (_472 > 1.0) ? (2.0 - _472) : _472;
+                                float _474 = _457 - (2.0 * floor(_457 * 0.5));
+                                _478 = (_474 > 1.0) ? (2.0 - _474) : _474;
                             }
-                            _477 = _476;
+                            _479 = _478;
                         }
-                        int _479;
-                        _479 = -1;
-                        int _480;
+                        int _481;
+                        _481 = -1;
+                        int _482;
                         SPIRV_CROSS_LOOP
-                        for (uint _482 = 0u; _482 < _429; _479 = _480, _482++)
+                        for (uint _484 = 0u; _484 < _431; _481 = _482, _484++)
                         {
-                            uint _488 = _430 + (_482 >> 2u);
-                            uint _491 = _482 & 3u;
-                            if (((_491 == 0u) ? texelFetch(waxBuffer3, int(_488)).x : ((_491 == 1u) ? texelFetch(waxBuffer3, int(_488)).y : ((_491 == 2u) ? texelFetch(waxBuffer3, int(_488)).z : texelFetch(waxBuffer3, int(_488)).w))) <= _477)
+                            uint _490 = _432 + (_484 >> 2u);
+                            uint _493 = _484 & 3u;
+                            if (((_493 == 0u) ? texelFetch(waxBuffer3, int(_490)).x : ((_493 == 1u) ? texelFetch(waxBuffer3, int(_490)).y : ((_493 == 2u) ? texelFetch(waxBuffer3, int(_490)).z : texelFetch(waxBuffer3, int(_490)).w))) <= _479)
                             {
-                                _480 = int(_482);
+                                _482 = int(_484);
                             }
                             else
                             {
-                                _480 = _479;
+                                _482 = _481;
                             }
                         }
-                        vec4 _564;
-                        if (_479 < 0)
+                        vec4 _566;
+                        if (_481 < 0)
                         {
-                            _564 = texelFetch(waxBuffer3, int(_433));
+                            _566 = texelFetch(waxBuffer3, int(_435));
                         }
                         else
                         {
-                            uint _512 = uint(_479);
-                            vec4 _563;
-                            if (_512 == (_429 - 1u))
+                            uint _514 = uint(_481);
+                            vec4 _565;
+                            if (_514 == (_431 - 1u))
                             {
-                                _563 = texelFetch(waxBuffer3, int(_433 + _512));
+                                _565 = texelFetch(waxBuffer3, int(_435 + _514));
                             }
                             else
                             {
-                                uint _522 = _430 + (_512 >> 2u);
-                                uint _525 = _512 & 3u;
-                                float _535 = (_525 == 0u) ? texelFetch(waxBuffer3, int(_522)).x : ((_525 == 1u) ? texelFetch(waxBuffer3, int(_522)).y : ((_525 == 2u) ? texelFetch(waxBuffer3, int(_522)).z : texelFetch(waxBuffer3, int(_522)).w));
-                                uint _536 = _512 + 1u;
-                                uint _538 = _430 + (_536 >> 2u);
-                                uint _541 = _536 & 3u;
-                                uint _552 = _433 + _512;
-                                _563 = mix(texelFetch(waxBuffer3, int(_552)), texelFetch(waxBuffer3, int(_552 + 1u)), vec4((_477 - _535) / (((_541 == 0u) ? texelFetch(waxBuffer3, int(_538)).x : ((_541 == 1u) ? texelFetch(waxBuffer3, int(_538)).y : ((_541 == 2u) ? texelFetch(waxBuffer3, int(_538)).z : texelFetch(waxBuffer3, int(_538)).w))) - _535)));
+                                uint _524 = _432 + (_514 >> 2u);
+                                uint _527 = _514 & 3u;
+                                float _537 = (_527 == 0u) ? texelFetch(waxBuffer3, int(_524)).x : ((_527 == 1u) ? texelFetch(waxBuffer3, int(_524)).y : ((_527 == 2u) ? texelFetch(waxBuffer3, int(_524)).z : texelFetch(waxBuffer3, int(_524)).w));
+                                uint _538 = _514 + 1u;
+                                uint _540 = _432 + (_538 >> 2u);
+                                uint _543 = _538 & 3u;
+                                uint _554 = _435 + _514;
+                                _565 = mix(texelFetch(waxBuffer3, int(_554)), texelFetch(waxBuffer3, int(_554 + 1u)), vec4((_479 - _537) / (((_543 == 0u) ? texelFetch(waxBuffer3, int(_540)).x : ((_543 == 1u) ? texelFetch(waxBuffer3, int(_540)).y : ((_543 == 2u) ? texelFetch(waxBuffer3, int(_540)).z : texelFetch(waxBuffer3, int(_540)).w))) - _537)));
                             }
-                            _564 = _563;
+                            _566 = _565;
                         }
-                        vec4 _577;
-                        if (texelFetch(waxBuffer3, int(_410 + 2u)).x > 0.5)
+                        vec4 _579;
+                        if (texelFetch(waxBuffer3, int(_412 + 2u)).x > 0.5)
                         {
-                            vec3 _575 = mix(pow(abs((_564.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _564.xyz * vec3(0.077399380505084991455078125), step(_564.xyz, vec3(0.040449999272823333740234375)));
-                            _577 = vec4(_575.x, _575.y, _575.z, _564.w);
+                            vec3 _577 = mix(pow(abs((_566.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _566.xyz * vec3(0.077399380505084991455078125), step(_566.xyz, vec3(0.040449999272823333740234375)));
+                            _579 = vec4(_577.x, _577.y, _577.z, _566.w);
                         }
                         else
                         {
-                            _577 = _564;
+                            _579 = _566;
                         }
-                        _414 = _413 + (_577 * texelFetch(waxBuffer3, int(_410)).w);
+                        _416 = _415 + (_579 * texelFetch(waxBuffer3, int(_412)).w);
                     }
                     else
                     {
-                        _414 = _413;
+                        _416 = _415;
                     }
-                    _411 = _433 + _429;
+                    _413 = _435 + _431;
                 }
-                _581 = _413;
+                _583 = _415;
             }
-            _114 = _137 + _386;
-            _117 = _140 + (vec4(_581.xyz * _581.w, _581.w) * _386);
+            _114 = _137 + _388;
+            _117 = _140 + (vec4(_583.xyz * _583.w, _583.w) * _388);
         }
         else
         {
@@ -7054,194 +7054,194 @@ void main()
             _117 = _140;
         }
     }
-    vec4 _778;
+    vec4 _780;
     SPIRV_CROSS_BRANCH
     if ((int(waxConstants[2].x)) >= 0)
     {
-        uint _599 = uint(max((int(waxConstants[2].x)), 0));
-        uint _602 = uint(texelFetch(waxBuffer0, int(_599)).x);
-        uint _603 = _599 + 1u;
-        vec4 _608;
-        _608 = vec4(0.0);
-        uint _606;
-        vec4 _609;
+        uint _601 = uint(max((int(waxConstants[2].x)), 0));
+        uint _604 = uint(texelFetch(waxBuffer0, int(_601)).x);
+        uint _605 = _601 + 1u;
+        vec4 _610;
+        _610 = vec4(0.0);
+        uint _608;
+        vec4 _611;
         SPIRV_CROSS_LOOP
-        for (uint _605 = _603, _610 = 0u; _610 < _602; _605 = _606, _608 = _609, _610++)
+        for (uint _607 = _605, _612 = 0u; _612 < _604; _607 = _608, _610 = _611, _612++)
         {
-            uint _617 = _605 + 1u;
-            uint _624 = uint(texelFetch(waxBuffer0, int(_605)).z);
-            uint _625 = _605 + 3u;
-            uint _628 = _625 + ((_624 + 3u) >> 2u);
+            uint _619 = _607 + 1u;
+            uint _626 = uint(texelFetch(waxBuffer0, int(_607)).z);
+            uint _627 = _607 + 3u;
+            uint _630 = _627 + ((_626 + 3u) >> 2u);
             SPIRV_CROSS_BRANCH
-            if (_624 > 0u)
+            if (_626 > 0u)
             {
-                float _651;
-                if (texelFetch(waxBuffer0, int(_605)).x < 0.5)
+                float _653;
+                if (texelFetch(waxBuffer0, int(_607)).x < 0.5)
                 {
-                    _651 = ((texelFetch(waxBuffer0, int(_617)).x * waxFragCoord().x) + (texelFetch(waxBuffer0, int(_617)).y * waxFragCoord().y)) + texelFetch(waxBuffer0, int(_617)).z;
+                    _653 = ((texelFetch(waxBuffer0, int(_619)).x * waxFragCoord().x) + (texelFetch(waxBuffer0, int(_619)).y * waxFragCoord().y)) + texelFetch(waxBuffer0, int(_619)).z;
                 }
                 else
                 {
-                    _651 = length((waxFragCoord().xy - texelFetch(waxBuffer0, int(_617)).xy) * texelFetch(waxBuffer0, int(_617)).zw);
+                    _653 = length((waxFragCoord().xy - texelFetch(waxBuffer0, int(_619)).xy) * texelFetch(waxBuffer0, int(_619)).zw);
                 }
-                float _652 = clamp(_651, -10000000.0, 10000000.0);
-                uint _654 = uint(texelFetch(waxBuffer0, int(_605)).y);
-                float _674;
-                if (_654 == 0u)
+                float _654 = clamp(_653, -10000000.0, 10000000.0);
+                uint _656 = uint(texelFetch(waxBuffer0, int(_607)).y);
+                float _676;
+                if (_656 == 0u)
                 {
-                    _674 = clamp(_652, 0.0, 1.0);
+                    _676 = clamp(_654, 0.0, 1.0);
                 }
                 else
                 {
-                    float _673;
-                    if (_654 == 1u)
+                    float _675;
+                    if (_656 == 1u)
                     {
-                        _673 = _652 - floor(_652);
+                        _675 = _654 - floor(_654);
                     }
                     else
                     {
-                        float _669 = _652 - (2.0 * floor(_652 * 0.5));
-                        _673 = (_669 > 1.0) ? (2.0 - _669) : _669;
+                        float _671 = _654 - (2.0 * floor(_654 * 0.5));
+                        _675 = (_671 > 1.0) ? (2.0 - _671) : _671;
                     }
-                    _674 = _673;
+                    _676 = _675;
                 }
-                int _676;
-                _676 = -1;
-                int _677;
+                int _678;
+                _678 = -1;
+                int _679;
                 SPIRV_CROSS_LOOP
-                for (uint _679 = 0u; _679 < _624; _676 = _677, _679++)
+                for (uint _681 = 0u; _681 < _626; _678 = _679, _681++)
                 {
-                    uint _685 = _625 + (_679 >> 2u);
-                    uint _688 = _679 & 3u;
-                    if (((_688 == 0u) ? texelFetch(waxBuffer0, int(_685)).x : ((_688 == 1u) ? texelFetch(waxBuffer0, int(_685)).y : ((_688 == 2u) ? texelFetch(waxBuffer0, int(_685)).z : texelFetch(waxBuffer0, int(_685)).w))) <= _674)
+                    uint _687 = _627 + (_681 >> 2u);
+                    uint _690 = _681 & 3u;
+                    if (((_690 == 0u) ? texelFetch(waxBuffer0, int(_687)).x : ((_690 == 1u) ? texelFetch(waxBuffer0, int(_687)).y : ((_690 == 2u) ? texelFetch(waxBuffer0, int(_687)).z : texelFetch(waxBuffer0, int(_687)).w))) <= _676)
                     {
-                        _677 = int(_679);
+                        _679 = int(_681);
                     }
                     else
                     {
-                        _677 = _676;
+                        _679 = _678;
                     }
                 }
-                vec4 _761;
-                if (_676 < 0)
+                vec4 _763;
+                if (_678 < 0)
                 {
-                    _761 = texelFetch(waxBuffer0, int(_628));
+                    _763 = texelFetch(waxBuffer0, int(_630));
                 }
                 else
                 {
-                    uint _709 = uint(_676);
-                    vec4 _760;
-                    if (_709 == (_624 - 1u))
+                    uint _711 = uint(_678);
+                    vec4 _762;
+                    if (_711 == (_626 - 1u))
                     {
-                        _760 = texelFetch(waxBuffer0, int(_628 + _709));
+                        _762 = texelFetch(waxBuffer0, int(_630 + _711));
                     }
                     else
                     {
-                        uint _719 = _625 + (_709 >> 2u);
-                        uint _722 = _709 & 3u;
-                        float _732 = (_722 == 0u) ? texelFetch(waxBuffer0, int(_719)).x : ((_722 == 1u) ? texelFetch(waxBuffer0, int(_719)).y : ((_722 == 2u) ? texelFetch(waxBuffer0, int(_719)).z : texelFetch(waxBuffer0, int(_719)).w));
-                        uint _733 = _709 + 1u;
-                        uint _735 = _625 + (_733 >> 2u);
-                        uint _738 = _733 & 3u;
-                        uint _749 = _628 + _709;
-                        _760 = mix(texelFetch(waxBuffer0, int(_749)), texelFetch(waxBuffer0, int(_749 + 1u)), vec4((_674 - _732) / (((_738 == 0u) ? texelFetch(waxBuffer0, int(_735)).x : ((_738 == 1u) ? texelFetch(waxBuffer0, int(_735)).y : ((_738 == 2u) ? texelFetch(waxBuffer0, int(_735)).z : texelFetch(waxBuffer0, int(_735)).w))) - _732)));
+                        uint _721 = _627 + (_711 >> 2u);
+                        uint _724 = _711 & 3u;
+                        float _734 = (_724 == 0u) ? texelFetch(waxBuffer0, int(_721)).x : ((_724 == 1u) ? texelFetch(waxBuffer0, int(_721)).y : ((_724 == 2u) ? texelFetch(waxBuffer0, int(_721)).z : texelFetch(waxBuffer0, int(_721)).w));
+                        uint _735 = _711 + 1u;
+                        uint _737 = _627 + (_735 >> 2u);
+                        uint _740 = _735 & 3u;
+                        uint _751 = _630 + _711;
+                        _762 = mix(texelFetch(waxBuffer0, int(_751)), texelFetch(waxBuffer0, int(_751 + 1u)), vec4((_676 - _734) / (((_740 == 0u) ? texelFetch(waxBuffer0, int(_737)).x : ((_740 == 1u) ? texelFetch(waxBuffer0, int(_737)).y : ((_740 == 2u) ? texelFetch(waxBuffer0, int(_737)).z : texelFetch(waxBuffer0, int(_737)).w))) - _734)));
                     }
-                    _761 = _760;
+                    _763 = _762;
                 }
-                vec4 _774;
-                if (texelFetch(waxBuffer0, int(_605 + 2u)).x > 0.5)
+                vec4 _776;
+                if (texelFetch(waxBuffer0, int(_607 + 2u)).x > 0.5)
                 {
-                    vec3 _772 = mix(pow(abs((_761.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _761.xyz * vec3(0.077399380505084991455078125), step(_761.xyz, vec3(0.040449999272823333740234375)));
-                    _774 = vec4(_772.x, _772.y, _772.z, _761.w);
+                    vec3 _774 = mix(pow(abs((_763.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _763.xyz * vec3(0.077399380505084991455078125), step(_763.xyz, vec3(0.040449999272823333740234375)));
+                    _776 = vec4(_774.x, _774.y, _774.z, _763.w);
                 }
                 else
                 {
-                    _774 = _761;
+                    _776 = _763;
                 }
-                _609 = _608 + (_774 * texelFetch(waxBuffer0, int(_605)).w);
+                _611 = _610 + (_776 * texelFetch(waxBuffer0, int(_607)).w);
             }
             else
             {
-                _609 = _608;
+                _611 = _610;
             }
-            _606 = _628 + _624;
+            _608 = _630 + _626;
         }
-        _778 = _608;
+        _780 = _610;
     }
     else
     {
-        _778 = vec4(1.0);
+        _780 = vec4(1.0);
     }
-    vec4 _779 = wax_COLOR * _778;
-    float _781 = _779.w;
-    vec4 _787 = _116 * vec4(_779.xyz * _781, _781);
-    vec4 _865;
+    vec4 _781 = wax_COLOR * _780;
+    float _783 = _781.w;
+    vec4 _789 = _116 * vec4(_781.xyz * _783, _783);
+    vec4 _867;
     if ((waxConstants[2].z) == 2u)
     {
-        float _794 = _787.w;
-        vec4 _814;
+        float _796 = _789.w;
+        vec4 _816;
         if ((waxConstants[2].y) == 2u)
         {
-            _814 = vec4((1.0 - _113) + _794);
+            _816 = vec4((1.0 - _113) + _796);
         }
         else
         {
-            vec4 _813;
+            vec4 _815;
             if ((waxConstants[2].y) == 1u)
             {
-                _813 = vec4(_794 * (uintBitsToFloat(waxConstants[2].w)));
+                _815 = vec4(_796 * (uintBitsToFloat(waxConstants[2].w)));
             }
             else
             {
-                _813 = vec4(_794);
+                _815 = vec4(_796);
             }
-            _814 = _813;
+            _816 = _815;
         }
-        _865 = _814;
+        _867 = _816;
     }
     else
     {
-        vec4 _864;
+        vec4 _866;
         if ((waxConstants[2].y) == 3u)
         {
-            float _821 = _787.x;
-            _864 = vec4(_821, _787.yz, max(_821, max(_787.y, _787.z)));
+            float _823 = _789.x;
+            _866 = vec4(_823, _789.yz, max(_823, max(_789.y, _789.z)));
         }
         else
         {
-            vec4 _863;
+            vec4 _865;
             if ((waxConstants[2].y) == 2u)
             {
-                _863 = vec4(vec3(1.0 - _787.w) + _787.xyz, 1.0);
+                _865 = vec4(vec3(1.0 - _789.w) + _789.xyz, 1.0);
             }
             else
             {
-                vec4 _862;
+                vec4 _864;
                 if ((waxConstants[2].y) == 1u)
                 {
-                    float _859;
+                    float _861;
                     if ((waxConstants[2].z) == 1u)
                     {
-                        float _855 = (1.0 - (uintBitsToFloat(waxConstants[2].w))) + (((_113 > 0.0) ? (_787.w / _113) : 0.0) * (uintBitsToFloat(waxConstants[2].w)));
-                        _859 = (_855 > 0.0) ? (1.0 / _855) : 0.0;
+                        float _857 = (1.0 - (uintBitsToFloat(waxConstants[2].w))) + (((_113 > 0.0) ? (_789.w / _113) : 0.0) * (uintBitsToFloat(waxConstants[2].w)));
+                        _861 = (_857 > 0.0) ? (1.0 / _857) : 0.0;
                     }
                     else
                     {
-                        _859 = 1.0;
+                        _861 = 1.0;
                     }
-                    _862 = _787 * ((uintBitsToFloat(waxConstants[2].w)) * _859);
+                    _864 = _789 * ((uintBitsToFloat(waxConstants[2].w)) * _861);
                 }
                 else
                 {
-                    _862 = _787;
+                    _864 = _789;
                 }
-                _863 = _862;
+                _865 = _864;
             }
-            _864 = _863;
+            _866 = _865;
         }
-        _865 = _864;
+        _867 = _866;
     }
-    out_var_SV_Target0 = _865;
+    out_var_SV_Target0 = _867;
 }
 )glsl" },
 
@@ -7321,288 +7321,288 @@ void main()
         float _139;
         vec4 _142;
         SPIRV_CROSS_LOOP
-        for (uint _147 = 0u; _147 < _133; _138 = _139, _141 = _142, _143 = _144, _145 = _146, _147++)
+        for (uint _147 = 0u; (_147 < _133) && (_145 > 0.0); _138 = _139, _141 = _142, _143 = _144, _145 = _146, _147++)
         {
-            uint _152 = _128 + _147;
-            float _158 = (_93 - texelFetch(waxBuffer3, int(_152)).x) * texelFetch(waxBuffer3, int(_152)).y;
-            float _171;
-            if (_158 < 0.0)
+            uint _154 = _128 + _147;
+            float _160 = (_93 - texelFetch(waxBuffer3, int(_154)).x) * texelFetch(waxBuffer3, int(_154)).y;
+            float _173;
+            if (_160 < 0.0)
             {
-                _171 = texelFetch(waxBuffer3, int(_152)).z;
+                _173 = texelFetch(waxBuffer3, int(_154)).z;
             }
             else
             {
-                float _170;
-                if ((_158 + texelFetch(waxBuffer3, int(_152)).y) > 1.000010013580322265625)
+                float _172;
+                if ((_160 + texelFetch(waxBuffer3, int(_154)).y) > 1.000010013580322265625)
                 {
-                    _170 = texelFetch(waxBuffer3, int(_152)).w;
+                    _172 = texelFetch(waxBuffer3, int(_154)).w;
                 }
                 else
                 {
-                    _170 = texelFetch(waxBuffer3, int(_152)).y * 0.5;
+                    _172 = texelFetch(waxBuffer3, int(_154)).y * 0.5;
                 }
-                _171 = _170;
+                _173 = _172;
             }
-            _146 = min(clamp(_158 + _171, 0.0, 1.0), _145);
-            float _175 = (_145 - _146) * texelFetch(waxBuffer3, int(_124)).z;
+            _146 = min(clamp(_160 + _173, 0.0, 1.0), _145);
+            float _177 = (_145 - _146) * texelFetch(waxBuffer3, int(_124)).z;
             SPIRV_CROSS_BRANCH
-            if ((_143 != 0u) && (_175 > 0.0))
+            if ((_143 != 0u) && (_177 > 0.0))
             {
-                int _184 = int(texelFetch(waxBuffer3, int(_105 + _143)).x);
-                vec4 _370;
+                int _186 = int(texelFetch(waxBuffer3, int(_105 + _143)).x);
+                vec4 _372;
                 SPIRV_CROSS_BRANCH
-                if (_184 < 0)
+                if (_186 < 0)
                 {
-                    _370 = texelFetch(waxBuffer3, int(_103 + _143));
+                    _372 = texelFetch(waxBuffer3, int(_103 + _143));
                 }
                 else
                 {
-                    uint _193 = uint(max(_184, 0));
-                    uint _196 = uint(texelFetch(waxBuffer3, int(_193)).x);
-                    uint _197 = _193 + 1u;
-                    vec4 _202;
-                    _202 = vec4(0.0);
-                    uint _200;
-                    vec4 _203;
+                    uint _195 = uint(max(_186, 0));
+                    uint _198 = uint(texelFetch(waxBuffer3, int(_195)).x);
+                    uint _199 = _195 + 1u;
+                    vec4 _204;
+                    _204 = vec4(0.0);
+                    uint _202;
+                    vec4 _205;
                     SPIRV_CROSS_LOOP
-                    for (uint _199 = _197, _204 = 0u; _204 < _196; _199 = _200, _202 = _203, _204++)
+                    for (uint _201 = _199, _206 = 0u; _206 < _198; _201 = _202, _204 = _205, _206++)
                     {
-                        uint _211 = _199 + 1u;
-                        uint _218 = uint(texelFetch(waxBuffer3, int(_199)).z);
-                        uint _219 = _199 + 3u;
-                        uint _222 = _219 + ((_218 + 3u) >> 2u);
+                        uint _213 = _201 + 1u;
+                        uint _220 = uint(texelFetch(waxBuffer3, int(_201)).z);
+                        uint _221 = _201 + 3u;
+                        uint _224 = _221 + ((_220 + 3u) >> 2u);
                         SPIRV_CROSS_BRANCH
-                        if (_218 > 0u)
+                        if (_220 > 0u)
                         {
-                            float _243;
-                            if (texelFetch(waxBuffer3, int(_199)).x < 0.5)
+                            float _245;
+                            if (texelFetch(waxBuffer3, int(_201)).x < 0.5)
                             {
-                                _243 = ((texelFetch(waxBuffer3, int(_211)).x * _94) + (texelFetch(waxBuffer3, int(_211)).y * _96)) + texelFetch(waxBuffer3, int(_211)).z;
+                                _245 = ((texelFetch(waxBuffer3, int(_213)).x * _94) + (texelFetch(waxBuffer3, int(_213)).y * _96)) + texelFetch(waxBuffer3, int(_213)).z;
                             }
                             else
                             {
-                                _243 = length((_97 - texelFetch(waxBuffer3, int(_211)).xy) * texelFetch(waxBuffer3, int(_211)).zw);
+                                _245 = length((_97 - texelFetch(waxBuffer3, int(_213)).xy) * texelFetch(waxBuffer3, int(_213)).zw);
                             }
-                            float _244 = clamp(_243, -10000000.0, 10000000.0);
-                            uint _246 = uint(texelFetch(waxBuffer3, int(_199)).y);
-                            float _266;
-                            if (_246 == 0u)
+                            float _246 = clamp(_245, -10000000.0, 10000000.0);
+                            uint _248 = uint(texelFetch(waxBuffer3, int(_201)).y);
+                            float _268;
+                            if (_248 == 0u)
                             {
-                                _266 = clamp(_244, 0.0, 1.0);
+                                _268 = clamp(_246, 0.0, 1.0);
                             }
                             else
                             {
-                                float _265;
-                                if (_246 == 1u)
+                                float _267;
+                                if (_248 == 1u)
                                 {
-                                    _265 = _244 - floor(_244);
+                                    _267 = _246 - floor(_246);
                                 }
                                 else
                                 {
-                                    float _261 = _244 - (2.0 * floor(_244 * 0.5));
-                                    _265 = (_261 > 1.0) ? (2.0 - _261) : _261;
+                                    float _263 = _246 - (2.0 * floor(_246 * 0.5));
+                                    _267 = (_263 > 1.0) ? (2.0 - _263) : _263;
                                 }
-                                _266 = _265;
+                                _268 = _267;
                             }
-                            int _268;
-                            _268 = -1;
-                            int _269;
+                            int _270;
+                            _270 = -1;
+                            int _271;
                             SPIRV_CROSS_LOOP
-                            for (uint _271 = 0u; _271 < _218; _268 = _269, _271++)
+                            for (uint _273 = 0u; _273 < _220; _270 = _271, _273++)
                             {
-                                uint _277 = _219 + (_271 >> 2u);
-                                uint _280 = _271 & 3u;
-                                if (((_280 == 0u) ? texelFetch(waxBuffer3, int(_277)).x : ((_280 == 1u) ? texelFetch(waxBuffer3, int(_277)).y : ((_280 == 2u) ? texelFetch(waxBuffer3, int(_277)).z : texelFetch(waxBuffer3, int(_277)).w))) <= _266)
+                                uint _279 = _221 + (_273 >> 2u);
+                                uint _282 = _273 & 3u;
+                                if (((_282 == 0u) ? texelFetch(waxBuffer3, int(_279)).x : ((_282 == 1u) ? texelFetch(waxBuffer3, int(_279)).y : ((_282 == 2u) ? texelFetch(waxBuffer3, int(_279)).z : texelFetch(waxBuffer3, int(_279)).w))) <= _268)
                                 {
-                                    _269 = int(_271);
+                                    _271 = int(_273);
                                 }
                                 else
                                 {
-                                    _269 = _268;
+                                    _271 = _270;
                                 }
                             }
-                            vec4 _353;
-                            if (_268 < 0)
+                            vec4 _355;
+                            if (_270 < 0)
                             {
-                                _353 = texelFetch(waxBuffer3, int(_222));
+                                _355 = texelFetch(waxBuffer3, int(_224));
                             }
                             else
                             {
-                                uint _301 = uint(_268);
-                                vec4 _352;
-                                if (_301 == (_218 - 1u))
+                                uint _303 = uint(_270);
+                                vec4 _354;
+                                if (_303 == (_220 - 1u))
                                 {
-                                    _352 = texelFetch(waxBuffer3, int(_222 + _301));
+                                    _354 = texelFetch(waxBuffer3, int(_224 + _303));
                                 }
                                 else
                                 {
-                                    uint _311 = _219 + (_301 >> 2u);
-                                    uint _314 = _301 & 3u;
-                                    float _324 = (_314 == 0u) ? texelFetch(waxBuffer3, int(_311)).x : ((_314 == 1u) ? texelFetch(waxBuffer3, int(_311)).y : ((_314 == 2u) ? texelFetch(waxBuffer3, int(_311)).z : texelFetch(waxBuffer3, int(_311)).w));
-                                    uint _325 = _301 + 1u;
-                                    uint _327 = _219 + (_325 >> 2u);
-                                    uint _330 = _325 & 3u;
-                                    uint _341 = _222 + _301;
-                                    _352 = mix(texelFetch(waxBuffer3, int(_341)), texelFetch(waxBuffer3, int(_341 + 1u)), vec4((_266 - _324) / (((_330 == 0u) ? texelFetch(waxBuffer3, int(_327)).x : ((_330 == 1u) ? texelFetch(waxBuffer3, int(_327)).y : ((_330 == 2u) ? texelFetch(waxBuffer3, int(_327)).z : texelFetch(waxBuffer3, int(_327)).w))) - _324)));
+                                    uint _313 = _221 + (_303 >> 2u);
+                                    uint _316 = _303 & 3u;
+                                    float _326 = (_316 == 0u) ? texelFetch(waxBuffer3, int(_313)).x : ((_316 == 1u) ? texelFetch(waxBuffer3, int(_313)).y : ((_316 == 2u) ? texelFetch(waxBuffer3, int(_313)).z : texelFetch(waxBuffer3, int(_313)).w));
+                                    uint _327 = _303 + 1u;
+                                    uint _329 = _221 + (_327 >> 2u);
+                                    uint _332 = _327 & 3u;
+                                    uint _343 = _224 + _303;
+                                    _354 = mix(texelFetch(waxBuffer3, int(_343)), texelFetch(waxBuffer3, int(_343 + 1u)), vec4((_268 - _326) / (((_332 == 0u) ? texelFetch(waxBuffer3, int(_329)).x : ((_332 == 1u) ? texelFetch(waxBuffer3, int(_329)).y : ((_332 == 2u) ? texelFetch(waxBuffer3, int(_329)).z : texelFetch(waxBuffer3, int(_329)).w))) - _326)));
                                 }
-                                _353 = _352;
+                                _355 = _354;
                             }
-                            vec4 _366;
-                            if (texelFetch(waxBuffer3, int(_199 + 2u)).x > 0.5)
+                            vec4 _368;
+                            if (texelFetch(waxBuffer3, int(_201 + 2u)).x > 0.5)
                             {
-                                vec3 _364 = mix(pow(abs((_353.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _353.xyz * vec3(0.077399380505084991455078125), step(_353.xyz, vec3(0.040449999272823333740234375)));
-                                _366 = vec4(_364.x, _364.y, _364.z, _353.w);
+                                vec3 _366 = mix(pow(abs((_355.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _355.xyz * vec3(0.077399380505084991455078125), step(_355.xyz, vec3(0.040449999272823333740234375)));
+                                _368 = vec4(_366.x, _366.y, _366.z, _355.w);
                             }
                             else
                             {
-                                _366 = _353;
+                                _368 = _355;
                             }
-                            _203 = _202 + (_366 * texelFetch(waxBuffer3, int(_199)).w);
+                            _205 = _204 + (_368 * texelFetch(waxBuffer3, int(_201)).w);
                         }
                         else
                         {
-                            _203 = _202;
+                            _205 = _204;
                         }
-                        _200 = _222 + _218;
+                        _202 = _224 + _220;
                     }
-                    _370 = _202;
+                    _372 = _204;
                 }
-                _139 = _138 + _175;
-                _142 = _141 + (vec4(_370.xyz * _370.w, _370.w) * _175);
+                _139 = _138 + _177;
+                _142 = _141 + (vec4(_372.xyz * _372.w, _372.w) * _177);
             }
             else
             {
                 _139 = _138;
                 _142 = _141;
             }
-            uint _381 = _136 + _147;
-            _144 = uint(texelFetch(waxBuffer3, int(_101 + (_381 >> 2u)))[_381 & 3u]);
+            uint _383 = _136 + _147;
+            _144 = uint(texelFetch(waxBuffer3, int(_101 + (_383 >> 2u)))[_383 & 3u]);
         }
-        float _387 = _145 * texelFetch(waxBuffer3, int(_124)).z;
+        float _389 = _145 * texelFetch(waxBuffer3, int(_124)).z;
         SPIRV_CROSS_BRANCH
-        if ((_143 != 0u) && (_387 > 0.0))
+        if ((_143 != 0u) && (_389 > 0.0))
         {
-            int _396 = int(texelFetch(waxBuffer3, int(_105 + _143)).x);
-            vec4 _582;
+            int _398 = int(texelFetch(waxBuffer3, int(_105 + _143)).x);
+            vec4 _584;
             SPIRV_CROSS_BRANCH
-            if (_396 < 0)
+            if (_398 < 0)
             {
-                _582 = texelFetch(waxBuffer3, int(_103 + _143));
+                _584 = texelFetch(waxBuffer3, int(_103 + _143));
             }
             else
             {
-                uint _405 = uint(max(_396, 0));
-                uint _408 = uint(texelFetch(waxBuffer3, int(_405)).x);
-                uint _409 = _405 + 1u;
-                vec4 _414;
-                _414 = vec4(0.0);
-                uint _412;
-                vec4 _415;
+                uint _407 = uint(max(_398, 0));
+                uint _410 = uint(texelFetch(waxBuffer3, int(_407)).x);
+                uint _411 = _407 + 1u;
+                vec4 _416;
+                _416 = vec4(0.0);
+                uint _414;
+                vec4 _417;
                 SPIRV_CROSS_LOOP
-                for (uint _411 = _409, _416 = 0u; _416 < _408; _411 = _412, _414 = _415, _416++)
+                for (uint _413 = _411, _418 = 0u; _418 < _410; _413 = _414, _416 = _417, _418++)
                 {
-                    uint _423 = _411 + 1u;
-                    uint _430 = uint(texelFetch(waxBuffer3, int(_411)).z);
-                    uint _431 = _411 + 3u;
-                    uint _434 = _431 + ((_430 + 3u) >> 2u);
+                    uint _425 = _413 + 1u;
+                    uint _432 = uint(texelFetch(waxBuffer3, int(_413)).z);
+                    uint _433 = _413 + 3u;
+                    uint _436 = _433 + ((_432 + 3u) >> 2u);
                     SPIRV_CROSS_BRANCH
-                    if (_430 > 0u)
+                    if (_432 > 0u)
                     {
-                        float _455;
-                        if (texelFetch(waxBuffer3, int(_411)).x < 0.5)
+                        float _457;
+                        if (texelFetch(waxBuffer3, int(_413)).x < 0.5)
                         {
-                            _455 = ((texelFetch(waxBuffer3, int(_423)).x * _94) + (texelFetch(waxBuffer3, int(_423)).y * _96)) + texelFetch(waxBuffer3, int(_423)).z;
+                            _457 = ((texelFetch(waxBuffer3, int(_425)).x * _94) + (texelFetch(waxBuffer3, int(_425)).y * _96)) + texelFetch(waxBuffer3, int(_425)).z;
                         }
                         else
                         {
-                            _455 = length((_97 - texelFetch(waxBuffer3, int(_423)).xy) * texelFetch(waxBuffer3, int(_423)).zw);
+                            _457 = length((_97 - texelFetch(waxBuffer3, int(_425)).xy) * texelFetch(waxBuffer3, int(_425)).zw);
                         }
-                        float _456 = clamp(_455, -10000000.0, 10000000.0);
-                        uint _458 = uint(texelFetch(waxBuffer3, int(_411)).y);
-                        float _478;
-                        if (_458 == 0u)
+                        float _458 = clamp(_457, -10000000.0, 10000000.0);
+                        uint _460 = uint(texelFetch(waxBuffer3, int(_413)).y);
+                        float _480;
+                        if (_460 == 0u)
                         {
-                            _478 = clamp(_456, 0.0, 1.0);
+                            _480 = clamp(_458, 0.0, 1.0);
                         }
                         else
                         {
-                            float _477;
-                            if (_458 == 1u)
+                            float _479;
+                            if (_460 == 1u)
                             {
-                                _477 = _456 - floor(_456);
+                                _479 = _458 - floor(_458);
                             }
                             else
                             {
-                                float _473 = _456 - (2.0 * floor(_456 * 0.5));
-                                _477 = (_473 > 1.0) ? (2.0 - _473) : _473;
+                                float _475 = _458 - (2.0 * floor(_458 * 0.5));
+                                _479 = (_475 > 1.0) ? (2.0 - _475) : _475;
                             }
-                            _478 = _477;
+                            _480 = _479;
                         }
-                        int _480;
-                        _480 = -1;
-                        int _481;
+                        int _482;
+                        _482 = -1;
+                        int _483;
                         SPIRV_CROSS_LOOP
-                        for (uint _483 = 0u; _483 < _430; _480 = _481, _483++)
+                        for (uint _485 = 0u; _485 < _432; _482 = _483, _485++)
                         {
-                            uint _489 = _431 + (_483 >> 2u);
-                            uint _492 = _483 & 3u;
-                            if (((_492 == 0u) ? texelFetch(waxBuffer3, int(_489)).x : ((_492 == 1u) ? texelFetch(waxBuffer3, int(_489)).y : ((_492 == 2u) ? texelFetch(waxBuffer3, int(_489)).z : texelFetch(waxBuffer3, int(_489)).w))) <= _478)
+                            uint _491 = _433 + (_485 >> 2u);
+                            uint _494 = _485 & 3u;
+                            if (((_494 == 0u) ? texelFetch(waxBuffer3, int(_491)).x : ((_494 == 1u) ? texelFetch(waxBuffer3, int(_491)).y : ((_494 == 2u) ? texelFetch(waxBuffer3, int(_491)).z : texelFetch(waxBuffer3, int(_491)).w))) <= _480)
                             {
-                                _481 = int(_483);
+                                _483 = int(_485);
                             }
                             else
                             {
-                                _481 = _480;
+                                _483 = _482;
                             }
                         }
-                        vec4 _565;
-                        if (_480 < 0)
+                        vec4 _567;
+                        if (_482 < 0)
                         {
-                            _565 = texelFetch(waxBuffer3, int(_434));
+                            _567 = texelFetch(waxBuffer3, int(_436));
                         }
                         else
                         {
-                            uint _513 = uint(_480);
-                            vec4 _564;
-                            if (_513 == (_430 - 1u))
+                            uint _515 = uint(_482);
+                            vec4 _566;
+                            if (_515 == (_432 - 1u))
                             {
-                                _564 = texelFetch(waxBuffer3, int(_434 + _513));
+                                _566 = texelFetch(waxBuffer3, int(_436 + _515));
                             }
                             else
                             {
-                                uint _523 = _431 + (_513 >> 2u);
-                                uint _526 = _513 & 3u;
-                                float _536 = (_526 == 0u) ? texelFetch(waxBuffer3, int(_523)).x : ((_526 == 1u) ? texelFetch(waxBuffer3, int(_523)).y : ((_526 == 2u) ? texelFetch(waxBuffer3, int(_523)).z : texelFetch(waxBuffer3, int(_523)).w));
-                                uint _537 = _513 + 1u;
-                                uint _539 = _431 + (_537 >> 2u);
-                                uint _542 = _537 & 3u;
-                                uint _553 = _434 + _513;
-                                _564 = mix(texelFetch(waxBuffer3, int(_553)), texelFetch(waxBuffer3, int(_553 + 1u)), vec4((_478 - _536) / (((_542 == 0u) ? texelFetch(waxBuffer3, int(_539)).x : ((_542 == 1u) ? texelFetch(waxBuffer3, int(_539)).y : ((_542 == 2u) ? texelFetch(waxBuffer3, int(_539)).z : texelFetch(waxBuffer3, int(_539)).w))) - _536)));
+                                uint _525 = _433 + (_515 >> 2u);
+                                uint _528 = _515 & 3u;
+                                float _538 = (_528 == 0u) ? texelFetch(waxBuffer3, int(_525)).x : ((_528 == 1u) ? texelFetch(waxBuffer3, int(_525)).y : ((_528 == 2u) ? texelFetch(waxBuffer3, int(_525)).z : texelFetch(waxBuffer3, int(_525)).w));
+                                uint _539 = _515 + 1u;
+                                uint _541 = _433 + (_539 >> 2u);
+                                uint _544 = _539 & 3u;
+                                uint _555 = _436 + _515;
+                                _566 = mix(texelFetch(waxBuffer3, int(_555)), texelFetch(waxBuffer3, int(_555 + 1u)), vec4((_480 - _538) / (((_544 == 0u) ? texelFetch(waxBuffer3, int(_541)).x : ((_544 == 1u) ? texelFetch(waxBuffer3, int(_541)).y : ((_544 == 2u) ? texelFetch(waxBuffer3, int(_541)).z : texelFetch(waxBuffer3, int(_541)).w))) - _538)));
                             }
-                            _565 = _564;
+                            _567 = _566;
                         }
-                        vec4 _578;
-                        if (texelFetch(waxBuffer3, int(_411 + 2u)).x > 0.5)
+                        vec4 _580;
+                        if (texelFetch(waxBuffer3, int(_413 + 2u)).x > 0.5)
                         {
-                            vec3 _576 = mix(pow(abs((_565.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _565.xyz * vec3(0.077399380505084991455078125), step(_565.xyz, vec3(0.040449999272823333740234375)));
-                            _578 = vec4(_576.x, _576.y, _576.z, _565.w);
+                            vec3 _578 = mix(pow(abs((_567.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _567.xyz * vec3(0.077399380505084991455078125), step(_567.xyz, vec3(0.040449999272823333740234375)));
+                            _580 = vec4(_578.x, _578.y, _578.z, _567.w);
                         }
                         else
                         {
-                            _578 = _565;
+                            _580 = _567;
                         }
-                        _415 = _414 + (_578 * texelFetch(waxBuffer3, int(_411)).w);
+                        _417 = _416 + (_580 * texelFetch(waxBuffer3, int(_413)).w);
                     }
                     else
                     {
-                        _415 = _414;
+                        _417 = _416;
                     }
-                    _412 = _434 + _430;
+                    _414 = _436 + _432;
                 }
-                _582 = _414;
+                _584 = _416;
             }
-            _115 = _138 + _387;
-            _118 = _141 + (vec4(_582.xyz * _582.w, _582.w) * _387);
+            _115 = _138 + _389;
+            _118 = _141 + (vec4(_584.xyz * _584.w, _584.w) * _389);
         }
         else
         {
@@ -7610,214 +7610,214 @@ void main()
             _118 = _141;
         }
     }
-    vec4 _779;
+    vec4 _781;
     SPIRV_CROSS_BRANCH
     if ((int(waxConstants[2].x)) >= 0)
     {
-        uint _600 = uint(max((int(waxConstants[2].x)), 0));
-        uint _603 = uint(texelFetch(waxBuffer0, int(_600)).x);
-        uint _604 = _600 + 1u;
-        vec4 _609;
-        _609 = vec4(0.0);
-        uint _607;
-        vec4 _610;
+        uint _602 = uint(max((int(waxConstants[2].x)), 0));
+        uint _605 = uint(texelFetch(waxBuffer0, int(_602)).x);
+        uint _606 = _602 + 1u;
+        vec4 _611;
+        _611 = vec4(0.0);
+        uint _609;
+        vec4 _612;
         SPIRV_CROSS_LOOP
-        for (uint _606 = _604, _611 = 0u; _611 < _603; _606 = _607, _609 = _610, _611++)
+        for (uint _608 = _606, _613 = 0u; _613 < _605; _608 = _609, _611 = _612, _613++)
         {
-            uint _618 = _606 + 1u;
-            uint _625 = uint(texelFetch(waxBuffer0, int(_606)).z);
-            uint _626 = _606 + 3u;
-            uint _629 = _626 + ((_625 + 3u) >> 2u);
+            uint _620 = _608 + 1u;
+            uint _627 = uint(texelFetch(waxBuffer0, int(_608)).z);
+            uint _628 = _608 + 3u;
+            uint _631 = _628 + ((_627 + 3u) >> 2u);
             SPIRV_CROSS_BRANCH
-            if (_625 > 0u)
+            if (_627 > 0u)
             {
-                float _652;
-                if (texelFetch(waxBuffer0, int(_606)).x < 0.5)
+                float _654;
+                if (texelFetch(waxBuffer0, int(_608)).x < 0.5)
                 {
-                    _652 = ((texelFetch(waxBuffer0, int(_618)).x * waxFragCoord().x) + (texelFetch(waxBuffer0, int(_618)).y * waxFragCoord().y)) + texelFetch(waxBuffer0, int(_618)).z;
+                    _654 = ((texelFetch(waxBuffer0, int(_620)).x * waxFragCoord().x) + (texelFetch(waxBuffer0, int(_620)).y * waxFragCoord().y)) + texelFetch(waxBuffer0, int(_620)).z;
                 }
                 else
                 {
-                    _652 = length((waxFragCoord().xy - texelFetch(waxBuffer0, int(_618)).xy) * texelFetch(waxBuffer0, int(_618)).zw);
+                    _654 = length((waxFragCoord().xy - texelFetch(waxBuffer0, int(_620)).xy) * texelFetch(waxBuffer0, int(_620)).zw);
                 }
-                float _653 = clamp(_652, -10000000.0, 10000000.0);
-                uint _655 = uint(texelFetch(waxBuffer0, int(_606)).y);
-                float _675;
-                if (_655 == 0u)
+                float _655 = clamp(_654, -10000000.0, 10000000.0);
+                uint _657 = uint(texelFetch(waxBuffer0, int(_608)).y);
+                float _677;
+                if (_657 == 0u)
                 {
-                    _675 = clamp(_653, 0.0, 1.0);
+                    _677 = clamp(_655, 0.0, 1.0);
                 }
                 else
                 {
-                    float _674;
-                    if (_655 == 1u)
+                    float _676;
+                    if (_657 == 1u)
                     {
-                        _674 = _653 - floor(_653);
+                        _676 = _655 - floor(_655);
                     }
                     else
                     {
-                        float _670 = _653 - (2.0 * floor(_653 * 0.5));
-                        _674 = (_670 > 1.0) ? (2.0 - _670) : _670;
+                        float _672 = _655 - (2.0 * floor(_655 * 0.5));
+                        _676 = (_672 > 1.0) ? (2.0 - _672) : _672;
                     }
-                    _675 = _674;
+                    _677 = _676;
                 }
-                int _677;
-                _677 = -1;
-                int _678;
+                int _679;
+                _679 = -1;
+                int _680;
                 SPIRV_CROSS_LOOP
-                for (uint _680 = 0u; _680 < _625; _677 = _678, _680++)
+                for (uint _682 = 0u; _682 < _627; _679 = _680, _682++)
                 {
-                    uint _686 = _626 + (_680 >> 2u);
-                    uint _689 = _680 & 3u;
-                    if (((_689 == 0u) ? texelFetch(waxBuffer0, int(_686)).x : ((_689 == 1u) ? texelFetch(waxBuffer0, int(_686)).y : ((_689 == 2u) ? texelFetch(waxBuffer0, int(_686)).z : texelFetch(waxBuffer0, int(_686)).w))) <= _675)
+                    uint _688 = _628 + (_682 >> 2u);
+                    uint _691 = _682 & 3u;
+                    if (((_691 == 0u) ? texelFetch(waxBuffer0, int(_688)).x : ((_691 == 1u) ? texelFetch(waxBuffer0, int(_688)).y : ((_691 == 2u) ? texelFetch(waxBuffer0, int(_688)).z : texelFetch(waxBuffer0, int(_688)).w))) <= _677)
                     {
-                        _678 = int(_680);
+                        _680 = int(_682);
                     }
                     else
                     {
-                        _678 = _677;
+                        _680 = _679;
                     }
                 }
-                vec4 _762;
-                if (_677 < 0)
+                vec4 _764;
+                if (_679 < 0)
                 {
-                    _762 = texelFetch(waxBuffer0, int(_629));
+                    _764 = texelFetch(waxBuffer0, int(_631));
                 }
                 else
                 {
-                    uint _710 = uint(_677);
-                    vec4 _761;
-                    if (_710 == (_625 - 1u))
+                    uint _712 = uint(_679);
+                    vec4 _763;
+                    if (_712 == (_627 - 1u))
                     {
-                        _761 = texelFetch(waxBuffer0, int(_629 + _710));
+                        _763 = texelFetch(waxBuffer0, int(_631 + _712));
                     }
                     else
                     {
-                        uint _720 = _626 + (_710 >> 2u);
-                        uint _723 = _710 & 3u;
-                        float _733 = (_723 == 0u) ? texelFetch(waxBuffer0, int(_720)).x : ((_723 == 1u) ? texelFetch(waxBuffer0, int(_720)).y : ((_723 == 2u) ? texelFetch(waxBuffer0, int(_720)).z : texelFetch(waxBuffer0, int(_720)).w));
-                        uint _734 = _710 + 1u;
-                        uint _736 = _626 + (_734 >> 2u);
-                        uint _739 = _734 & 3u;
-                        uint _750 = _629 + _710;
-                        _761 = mix(texelFetch(waxBuffer0, int(_750)), texelFetch(waxBuffer0, int(_750 + 1u)), vec4((_675 - _733) / (((_739 == 0u) ? texelFetch(waxBuffer0, int(_736)).x : ((_739 == 1u) ? texelFetch(waxBuffer0, int(_736)).y : ((_739 == 2u) ? texelFetch(waxBuffer0, int(_736)).z : texelFetch(waxBuffer0, int(_736)).w))) - _733)));
+                        uint _722 = _628 + (_712 >> 2u);
+                        uint _725 = _712 & 3u;
+                        float _735 = (_725 == 0u) ? texelFetch(waxBuffer0, int(_722)).x : ((_725 == 1u) ? texelFetch(waxBuffer0, int(_722)).y : ((_725 == 2u) ? texelFetch(waxBuffer0, int(_722)).z : texelFetch(waxBuffer0, int(_722)).w));
+                        uint _736 = _712 + 1u;
+                        uint _738 = _628 + (_736 >> 2u);
+                        uint _741 = _736 & 3u;
+                        uint _752 = _631 + _712;
+                        _763 = mix(texelFetch(waxBuffer0, int(_752)), texelFetch(waxBuffer0, int(_752 + 1u)), vec4((_677 - _735) / (((_741 == 0u) ? texelFetch(waxBuffer0, int(_738)).x : ((_741 == 1u) ? texelFetch(waxBuffer0, int(_738)).y : ((_741 == 2u) ? texelFetch(waxBuffer0, int(_738)).z : texelFetch(waxBuffer0, int(_738)).w))) - _735)));
                     }
-                    _762 = _761;
+                    _764 = _763;
                 }
-                vec4 _775;
-                if (texelFetch(waxBuffer0, int(_606 + 2u)).x > 0.5)
+                vec4 _777;
+                if (texelFetch(waxBuffer0, int(_608 + 2u)).x > 0.5)
                 {
-                    vec3 _773 = mix(pow(abs((_762.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _762.xyz * vec3(0.077399380505084991455078125), step(_762.xyz, vec3(0.040449999272823333740234375)));
-                    _775 = vec4(_773.x, _773.y, _773.z, _762.w);
+                    vec3 _775 = mix(pow(abs((_764.xyz + vec3(0.054999999701976776123046875)) * vec3(0.947867333889007568359375)), vec3(2.400000095367431640625)), _764.xyz * vec3(0.077399380505084991455078125), step(_764.xyz, vec3(0.040449999272823333740234375)));
+                    _777 = vec4(_775.x, _775.y, _775.z, _764.w);
                 }
                 else
                 {
-                    _775 = _762;
+                    _777 = _764;
                 }
-                _610 = _609 + (_775 * texelFetch(waxBuffer0, int(_606)).w);
+                _612 = _611 + (_777 * texelFetch(waxBuffer0, int(_608)).w);
             }
             else
             {
-                _610 = _609;
+                _612 = _611;
             }
-            _607 = _629 + _625;
+            _609 = _631 + _627;
         }
-        _779 = _609;
+        _781 = _611;
     }
     else
     {
-        _779 = vec4(1.0);
+        _781 = vec4(1.0);
     }
-    vec4 _780 = wax_COLOR * _779;
-    float _782 = _780.w;
-    vec4 _788 = _117 * vec4(_780.xyz * _782, _782);
-    vec4 _880;
-    vec4 _881;
+    vec4 _782 = wax_COLOR * _781;
+    float _784 = _782.w;
+    vec4 _790 = _117 * vec4(_782.xyz * _784, _784);
+    vec4 _882;
+    vec4 _883;
     if ((waxConstants[2].z) == 2u)
     {
-        float _795 = _788.w;
-        vec4 _818;
-        vec4 _819;
+        float _797 = _790.w;
+        vec4 _820;
+        vec4 _821;
         if ((waxConstants[2].y) == 2u)
         {
-            _818 = vec4(0.0);
-            _819 = vec4((1.0 - _114) + _795);
+            _820 = vec4(0.0);
+            _821 = vec4((1.0 - _114) + _797);
         }
         else
         {
-            vec4 _816;
-            vec4 _817;
+            vec4 _818;
+            vec4 _819;
             if ((waxConstants[2].y) == 1u)
             {
-                _816 = vec4(_114 * (uintBitsToFloat(waxConstants[2].w)));
-                _817 = vec4(_795 * (uintBitsToFloat(waxConstants[2].w)));
+                _818 = vec4(_114 * (uintBitsToFloat(waxConstants[2].w)));
+                _819 = vec4(_797 * (uintBitsToFloat(waxConstants[2].w)));
             }
             else
             {
-                vec4 _815 = vec4(_795);
-                _816 = _815;
-                _817 = _815;
+                vec4 _817 = vec4(_797);
+                _818 = _817;
+                _819 = _817;
             }
-            _818 = _816;
-            _819 = _817;
+            _820 = _818;
+            _821 = _819;
         }
-        _880 = _818;
-        _881 = _819;
+        _882 = _820;
+        _883 = _821;
     }
     else
     {
-        vec4 _878;
-        vec4 _879;
+        vec4 _880;
+        vec4 _881;
         if ((waxConstants[2].y) == 3u)
         {
-            float _826 = _788.x;
-            _878 = vec4(0.0);
-            _879 = vec4(_826, _788.yz, max(_826, max(_788.y, _788.z)));
+            float _828 = _790.x;
+            _880 = vec4(0.0);
+            _881 = vec4(_828, _790.yz, max(_828, max(_790.y, _790.z)));
         }
         else
         {
-            vec4 _876;
-            vec4 _877;
+            vec4 _878;
+            vec4 _879;
             if ((waxConstants[2].y) == 2u)
             {
-                _876 = vec4(0.0);
-                _877 = vec4(vec3(1.0 - _788.w) + _788.xyz, 1.0);
+                _878 = vec4(0.0);
+                _879 = vec4(vec3(1.0 - _790.w) + _790.xyz, 1.0);
             }
             else
             {
-                vec4 _874;
-                vec4 _875;
+                vec4 _876;
+                vec4 _877;
                 if ((waxConstants[2].y) == 1u)
                 {
-                    float _864;
+                    float _866;
                     if ((waxConstants[2].z) == 1u)
                     {
-                        float _860 = (1.0 - (uintBitsToFloat(waxConstants[2].w))) + (((_114 > 0.0) ? (_788.w / _114) : 0.0) * (uintBitsToFloat(waxConstants[2].w)));
-                        _864 = (_860 > 0.0) ? (1.0 / _860) : 0.0;
+                        float _862 = (1.0 - (uintBitsToFloat(waxConstants[2].w))) + (((_114 > 0.0) ? (_790.w / _114) : 0.0) * (uintBitsToFloat(waxConstants[2].w)));
+                        _866 = (_862 > 0.0) ? (1.0 / _862) : 0.0;
                     }
                     else
                     {
-                        _864 = 1.0;
+                        _866 = 1.0;
                     }
-                    _874 = vec4(_114 * (1.0 - ((1.0 - (uintBitsToFloat(waxConstants[2].w))) * _864)));
-                    _875 = _788 * ((uintBitsToFloat(waxConstants[2].w)) * _864);
+                    _876 = vec4(_114 * (1.0 - ((1.0 - (uintBitsToFloat(waxConstants[2].w))) * _866)));
+                    _877 = _790 * ((uintBitsToFloat(waxConstants[2].w)) * _866);
                 }
                 else
                 {
-                    _874 = vec4(_788.w);
-                    _875 = _788;
+                    _876 = vec4(_790.w);
+                    _877 = _790;
                 }
-                _876 = _874;
-                _877 = _875;
+                _878 = _876;
+                _879 = _877;
             }
-            _878 = _876;
-            _879 = _877;
+            _880 = _878;
+            _881 = _879;
         }
-        _880 = _878;
-        _881 = _879;
+        _882 = _880;
+        _883 = _881;
     }
-    out_var_SV_Target0 = _881;
-    out_var_SV_Target1 = _880;
+    out_var_SV_Target0 = _883;
+    out_var_SV_Target1 = _882;
 }
 )glsl" },
 

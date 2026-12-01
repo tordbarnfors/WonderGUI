@@ -1342,27 +1342,43 @@ order itself.
 
       |                  | SoftBackend      | VulkanBackend    |
       |------------------|------------------|------------------|
-      | OutlinedDonut    |  95   108 us     | 276   382 us     |
-      | PieChart         |  96    97 us     | 178   341 us     |
-      | DonutChart       | 121   130 us     | 305   521 us     |
-      | Gauge            | 154   141 us     | 146   259 us     |
-      | RoundedBox       |  30    30 us     | 243   203 us     |
-      | BoxBetweenPixels |  32    32 us     | 204   172 us     |
-      | Pill             | 6.4   7.2 us     |  31    27 us     |
+      | OutlinedDonut    |  95   108 us     | 279   271 us     |
+      | PieChart         |  96    97 us     | 177   243 us     |
+      | DonutChart       | 121   130 us     | 305   332 us     |
+      | Gauge            | 154   141 us     | 146   186 us     |
+      | RoundedBox       |  30    30 us     | 243   174 us     |
+      | BoxBetweenPixels |  32    32 us     | 204   149 us     |
+      | Pill             | 6.4   7.2 us     |  31    24 us     |
 
-  On SoftBackend the two are level. On GPU boxes are faster and rings 1.4-1.9 times as
-  slow: a row of the ring has the edges of both its halves, and the shader goes through all
-  edges of a row for each pixel, where a quarter in an edgemap of its own had its own few.
-  This is the case the search within a band was left for, see "Rastermaps: GPU backends".
+  On SoftBackend the two are level. On GPU boxes are faster, and rings level to 1.4 times
+  as slow: a row of the ring has the edges of both its halves, where a quarter in an
+  edgemap of its own had its own few. The numbers are with the shader leaving a band at the
+  first edge that has all of the pixel left of it, see the next point: before that the
+  rings took 382, 341, 521 and 259 us, 1.4-1.9 times the edgemap ones.
   On the three GPU backends that run here both are within 12 levels of ReferenceBackend in
   every pixel, where the edgemap ones have specks of 56 and 76.
+- **The rastermap shader leaves a band at the first edge that has all of the pixel left of
+  it,** as the edges after it have nothing of the pixel: one more condition in its loop.
+  On VulkanBackend (Intel UHD 770) that took nothing from any of 61 rastermap tests (the
+  most is +1.0%) and 28-36% off the rings, 13% off boxes and waves, 43% off the chart
+  (5.0 to 2.9 ms) and the mosaic of 300 triangles (36.8 to 21.2 ms).
+- **A search for the first edge that is not left of the pixel was tried in the same shader
+  and taken out again.** Bands of more than 8 edges searched the positions GpuRastermap
+  keeps for warps, in at most 8 steps. With it the chart took 1.3 ms and the mosaic 7.6,
+  but everything of few edges 30-60% more than before: a triangle 193 us for 122, a wave
+  322 for 226. Mesa says why (`INTEL_DEBUG=fs`): with the search in it the shader no longer
+  compiles for 16 pixels at a time ("SIMD16 FS compile failed: Failure to register
+  allocate") and runs 8 at a time, whether a band is searched or not. So a search is for a
+  shader of its own, chosen for rastermaps of many edges in a band. Not done.
 - **CircleSkin and PieMeterSkin draw with RastermapRing** when given a factory, which is
   `Blueprint::rastermapFactory` for now, left where `edgemapFactory` was as it gets that
   name back. A unit test has both come out as close to what they draw without a factory as
   a ring made into a rastermap is to `drawRing()`.
 - **To do when the names change:** `rastermapFactory` of AreaChart and AreaScrollChart was
   moved to its place among the members of the blueprint, and goes back.
-- **Left to port:** EdgemapDisplay. Then stream and plugin, and the names.
+- **EdgemapDisplay needs no twin:** it draws an edgemap it is given and asks it for its size,
+  which is the same with the class that takes over the name.
+- **Left:** stream and plugin, and the names.
 
 ### Build setup (2026-11)
 
