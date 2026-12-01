@@ -245,6 +245,7 @@ RastermapWaveTest::RastermapWaveTest()
 	ADD_TEST(tintTest);
 	ADD_TEST(origoTest);
 	ADD_TEST(updateTest);
+	ADD_TEST(areaChartTest);
 }
 
 RastermapWaveTest::~RastermapWaveTest()
@@ -660,6 +661,142 @@ bool RastermapWaveTest::updateTest(std::ostream& output)
 	pAtOnce->setFlatTopLine(3, 3, spx(0));
 	pAtOnce->generate();
 	TEST_ASSERT(pAtOnce->rastermap() == pHeld);
+
+	return true;
+}
+
+//____ areaChartTest() ________________________________________________________
+// An AreaChart draws its entries with RastermapWave, flipped as the chart is. It comes out as
+// the wave of each entry drawn by an EdgemapWave made with that flip, where the chart has it:
+// for each flip, with two entries over parts of the chart, one of them with a Tint.
+
+bool RastermapWaveTest::areaChartTest(std::ostream& output)
+{
+	const Color background(500, 900, 1400, 4096);
+
+	struct Entry
+	{
+		float	begin, end;
+		Color	color, outlineColor;
+		Tint_p	tint;
+		pts		topOutline, bottomOutline;
+		float	topBase, topSwing, bottomBase, bottomSwing;
+	};
+
+	const Entry entries[2] = { { 0.1f, 0.8f, Color(4096, 800, 300, 4096), Color(4096, 4096, 4096, 3000), nullptr, 3, 1, 0.3f, 0.15f, 0.8f, 0.05f },
+							   { 0.45f, 1.f, Color(300, 4096, 800, 2500), Color(0, 0, 0, 4096), Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.6f }), 0, 2, 0.5f, 0.3f, 0.6f, 0.25f } };
+
+	auto pRastermapFactory = SoftRastermapFactory::create();
+	auto pEdgemapFactory = SoftEdgemapFactory::create();
+
+	for (int i = 0; i < GfxFlip_size; i++)
+	{
+		const GfxFlip flip = GfxFlip(i);
+		const bool bAxisSwapped = (flip == GfxFlip::Rot90 || flip == GfxFlip::Rot90FlipX || flip == GfxFlip::Rot90FlipY ||
+								   flip == GfxFlip::Rot270 || flip == GfxFlip::Rot270FlipX || flip == GfxFlip::Rot270FlipY);
+
+		// The chart is all of the canvas. Before the flip it is this large.
+
+		const SizeSPX canvasSize = { c_canvasSize.w * 64, c_canvasSize.h * 64 };
+		const SizeSPX chartSize = bAxisSwapped ? SizeSPX(canvasSize.h, canvasSize.w) : canvasSize;
+
+		// What each entry is to be made from: its part of the chart and a sample for each
+		// pixel along it, as many as its wave has, so that the chart has none to work out.
+
+		struct Wave
+		{
+			RectSPX				rect;
+			std::vector<float>	top, bottom;
+		};
+
+		Wave waves[2];
+
+		for (int e = 0; e < 2; e++)
+		{
+			waves[e].rect = wax::Util::align(RectSPX(chartSize.w * entries[e].begin, 0, chartSize.w * (entries[e].end - entries[e].begin), chartSize.h));
+
+			const int nSamples = waves[e].rect.w / 64 + 1;
+
+			for (int s = 0; s < nSamples; s++)
+			{
+				waves[e].top.push_back(entries[e].topBase + entries[e].topSwing * float(std::sin(s * 0.13 + e)));
+				waves[e].bottom.push_back(entries[e].bottomBase + entries[e].bottomSwing * float(std::cos(s * 0.09)));
+			}
+		}
+
+		// By the chart.
+
+		auto pChart = AreaChart::create(WGBP(AreaChart, _.displayCeiling = 0.f, _.displayFloor = 1.f, _.flip = flip, _.rastermapFactory = pRastermapFactory));
+
+		for (int e = 0; e < 2; e++)
+		{
+			pChart->entries.pushBack(WGBP(AreaChartEntry, _.bottomOutlineThickness = entries[e].bottomOutline, _.color = entries[e].color, _.outlineColor = entries[e].outlineColor,
+										  _.outlineTint = nullptr, _.rangeBegin = entries[e].begin, _.rangeEnd = entries[e].end, _.tint = entries[e].tint,
+										  _.topOutlineThickness = entries[e].topOutline));
+
+			pChart->entries.back().setTopSamples(int(waves[e].top.size()), waves[e].top.data());
+			pChart->entries.back().setBottomSamples(int(waves[e].bottom.size()), waves[e].bottom.data());
+		}
+
+		Pixels byChart(c_canvasSize.w * c_canvasSize.h * 4);
+
+		{
+			auto pBackend = SoftBackend::create();
+			addDefaultSoftKernels(pBackend);
+			auto pDevice = GfxDeviceGen2::create(pBackend);
+
+			auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true));
+
+			pDevice->beginRender();
+			pDevice->beginCanvasUpdate(pCanvas);
+			pDevice->fill(background);
+			pDevice->endCanvasUpdate();
+			pDevice->endRender();
+
+			auto pRoot = RootPanel::create(pCanvas, pDevice);
+			pRoot->slot = pChart;
+			pRoot->render();
+			pRoot->slot = nullptr;
+
+			auto buffer = pCanvas->allocPixelBuffer();
+			pCanvas->pushPixels(buffer);
+			for (int y = 0; y < c_canvasSize.h; y++)
+				std::memcpy(byChart.data() + y * c_canvasSize.w * 4, buffer.pixels + y * buffer.pitch, c_canvasSize.w * 4);
+			pCanvas->freePixelBuffer(buffer);
+		}
+
+		// By edgemap waves, the last entry first as the chart draws them.
+
+		auto byWaves = render([&](GfxDevice* pDevice)
+		{
+			for (int e = 1; e >= 0; e--)
+			{
+				auto pWave = EdgemapWave::create(WGBP(EdgemapWave, _.size = waves[e].rect.size(), _.color = entries[e].color, _.outlineColor = entries[e].outlineColor,
+													  _.topOutlineThickness = entries[e].topOutline * 64, _.bottomOutlineThickness = entries[e].bottomOutline * 64,
+													  _.tint = entries[e].tint, _.flip = flip, _.factory = pEdgemapFactory));
+
+				const int nSamples = int(waves[e].top.size());
+
+				std::vector<spx> top(nSamples), bottom(nSamples);
+
+				for (int s = 0; s < nSamples; s++)
+				{
+					top[s] = int(waves[e].top[s] * chartSize.h);
+					bottom[s] = int(waves[e].bottom[s] * chartSize.h);
+				}
+
+				pWave->setSamples(0, nSamples, top.data(), bottom.data());
+				pWave->draw(pDevice, wax::Util::roundToPixels(wax::Util::flipRect(waves[e].rect, flip, chartSize).pos()) * 64);
+			}
+		});
+
+		TEST_ASSERT(isDrawn(byWaves));
+
+		// A Tint along the wave is taken a little differently for a rastermap, see the top of the file.
+
+		if (!compare(output, std::string("AreaChart, ") + toString(flip), byChart, "the chart", byWaves, "edgemap waves", 5))
+			return false;
+	}
 
 	return true;
 }

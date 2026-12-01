@@ -234,7 +234,7 @@ namespace wg
 		{
 			p--;
 			if (p->m_bVisible && p->m_pWave)
-				p->m_pWave->draw(pDevice, canvas.pos() + p->m_waveOffset);
+				p->m_pWave->draw(pDevice, canvas.pos() + p->m_waveOffset, m_flip);
 		}
 
 		Util::popClipList(pDevice, popData);
@@ -383,11 +383,12 @@ namespace wg
 
 						graph.m_waveOffset = Util::roundToPixels(Util::flipRect(rect, m_flip, chartSize).pos()) * 64;
 
-						graph.m_pWave = EdgemapWave::create(WGBP(EdgemapWave,
+						// The wave has no flip of its own: it is drawn with that of the chart.
+
+						graph.m_pWave = RastermapWave::create(WGBP(RastermapWave,
 							_.bottomOutlineThickness = graph.m_bottomOutlineThickness*m_scale,
 							_.color = graph.m_fillColor,
-							_.factory = m_pEdgemapFactory,
-							_.flip = m_flip,
+							_.factory = m_pRastermapFactory,
 							_.origo = SampleOrigo::Top,
 							_.outlineColor = graph.m_outlineColor,
 							_.outlineTint = graph.m_pOutlineTint,
@@ -448,7 +449,7 @@ namespace wg
 
 	//____ _updateWaveformEdge() _________________________________________________
 
-	void AreaChart::_updateWaveformEdge(int entry, EdgemapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped )
+	void AreaChart::_updateWaveformEdge(int entry, RastermapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped )
 	{
 		// TODO: Better interpolation, especially when shrinking.
 
@@ -604,13 +605,16 @@ namespace wg
 				if ((entry.m_bTopSamplesChanged || entry.m_bBottomSamplesChanged) && entry.m_bVisible && entry.m_pWave )
 				{
 					entry.m_pWave->generate();
-					Edgemap * pEdgemap = entry.m_pWave->edgemap();
+					Rastermap * pRastermap = entry.m_pWave->rastermap();
+
+					if( !pRastermap )
+						continue;
 
 					if( entry.m_sectionBounds.size() == nSections )
 					{
 						auto pBuffer = (SectionBounds*) Base::memStackAlloc(sizeof(SectionBounds) * nSections );
 
-						_importSegmentBounds(pEdgemap, pBuffer, nSections, dirtySectionWidth/64, entry.m_wavePos.x/64);
+						_importSegmentBounds(pRastermap, pBuffer, nSections, dirtySectionWidth/64, entry.m_wavePos.x/64);
 
 						SectionBounds * pOld = &entry.m_sectionBounds.front();
 						SectionBounds * pNew = pBuffer;
@@ -642,7 +646,7 @@ namespace wg
 					{
 						entry.m_sectionBounds.resize(nSections);
 
-						_importSegmentBounds(pEdgemap, &entry.m_sectionBounds.front(), nSections, dirtySectionWidth/64, entry.m_wavePos.x/64);
+						_importSegmentBounds(pRastermap, &entry.m_sectionBounds.front(), nSections, dirtySectionWidth/64, entry.m_wavePos.x/64);
 
 //						for( int section = 0 ; section < nSections ; section++ )
 //							_requestRenderEntrySection(&entry, section, pBounds[section].topBeg, pBounds[section].bottomEnd);
@@ -687,21 +691,27 @@ namespace wg
 
 	//____ _importSegmentBounds() ________________________________________________
 
-	void AreaChart::_importSegmentBounds(Edgemap * pEdgemap, SectionBounds * pDest, int nSections, int sectionWidth, int mapOffset)
+	/*
+		The rastermap of a wave has a row for each column of the wave, and its edges are the
+		lines of the wave: two of them, or four with outlines, see RastermapWave. So the
+		sections of rows are sections of the wave along x, and the bounds are along its y.
+	*/
+
+	void AreaChart::_importSegmentBounds(Rastermap * pRastermap, SectionBounds * pDest, int nSections, int sectionWidth, int mapOffset)
 	{
 		int boundsPitch = sizeof(SectionBounds) / sizeof(spx);
 
-		if( pEdgemap->segments() == 3 )
+		if( pRastermap->rowEdges() == 2 )
 		{
-			pEdgemap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 0, mapOffset, boundsPitch );
-			pEdgemap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 1, 1, mapOffset, boundsPitch );
+			pRastermap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 0, mapOffset, boundsPitch );
+			pRastermap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 1, 1, mapOffset, boundsPitch );
 		}
 		else
 		{
-			assert( pEdgemap->segments() == 5);
+			assert( pRastermap->rowEdges() == 4);
 
-			pEdgemap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 1, mapOffset, boundsPitch );
-			pEdgemap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 2, 3, mapOffset, boundsPitch );
+			pRastermap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 1, mapOffset, boundsPitch );
+			pRastermap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 2, 3, mapOffset, boundsPitch );
 		}
 
 	}

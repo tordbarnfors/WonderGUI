@@ -24,7 +24,7 @@
 #pragma once
 
 #include <wg_chart.h>
-#include <wax_edgemapwave.h>
+#include <wax_rastermapwave.h>
 #include <wax_spans.h>
 
 namespace wg
@@ -163,7 +163,7 @@ namespace wg
 
 		std::vector<SectionBounds>	m_sectionBounds;
 
-		EdgemapWave_p		m_pWave;
+		RastermapWave_p		m_pWave;
 		CoordSPX			m_wavePos;				// In chart before flip. Only x has any impact for now, y should be fixed at 0.
 		CoordSPX			m_waveOffset;			// Where wave is drawn in chart, after flip. Whole pixels.
 	};
@@ -196,7 +196,6 @@ namespace wg
 
 			bool			dropTarget = false;
 			bool			disabled = false;
-			EdgemapFactory_p	edgemapFactory = nullptr;
 			Finalizer_p		finalizer = nullptr;
 
 			GfxFlip			flip = GfxFlip::None;
@@ -220,6 +219,8 @@ namespace wg
 			PointerStyle	pointer = PointerStyle::Undefined;
 
 			bool			preservePeaks = false;
+
+			RastermapFactory_p	rastermapFactory = nullptr;				// Default rastermap factory of Base if not set.
 
 			std::function<bool(int,bool,int,float*,int,float*)>	resampler;
 
@@ -265,7 +266,7 @@ namespace wg
 
 		template<class BP> AreaChart( const BP& bp ) : Chart(bp), entries(this)
 		{
-			m_pEdgemapFactory = bp.edgemapFactory;
+			m_pRastermapFactory = bp.rastermapFactory;
 			m_dirtySectionWidth = bp.dirtySectionWidth;
 			m_pResampler = bp.resampler;
 			m_bPreservePeaks = bp.preservePeaks;
@@ -288,7 +289,7 @@ namespace wg
 		void		_didMoveEntries(AreaChartEntry* pFrom, AreaChartEntry* pTo, int nb) override;
 		void		_willEraseEntries(AreaChartEntry* pEntry, int nb) override;
 
-		void		_updateWaveformEdge(int entry, EdgemapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped);
+		void		_updateWaveformEdge(int entry, RastermapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped);
 
 		void		_update(int microPassed, int64_t microsecTimestamp) override;
 
@@ -303,7 +304,7 @@ namespace wg
 
 		void		_waveformNeedsRefresh(AreaChartEntry* pAreaChartEntry, bool bGeo, bool bTopSamples, bool bBottomSamples, bool bColor);
 
-		void 		_importSegmentBounds(Edgemap * pEdgemap, SectionBounds * pDest, int nSections, int sectionWidth, int mapOffset);
+		void 		_importSegmentBounds(Rastermap * pRastermap, SectionBounds * pDest, int nSections, int sectionWidth, int mapOffset);
 
 		//
 
@@ -316,7 +317,7 @@ namespace wg
 
 		bool			m_bPreRenderRequested = false;
 		bool			m_bTransitioning = false;
-		EdgemapFactory_p	m_pEdgemapFactory;
+		RastermapFactory_p	m_pRastermapFactory;
 
 		bool			m_bPreservePeaks = false;
 

@@ -1297,9 +1297,19 @@ order itself.
       | All samples set    | 0.318  0.331 ms  | 0.283  0.241 ms  |
       | Tinted and turned  | 0.441  0.411 ms  | 0.457  0.315 ms  |
 
-- **Left to port:** AreaChart and AreaScrollChart, the charts of legacygui, EdgemapRing,
-  EdgemapBox and what draws with them (CircleSkin, PieMeterSkin), EdgemapDisplay. Then
-  stream and plugin, and the names.
+- **AreaChart and AreaScrollChart draw with RastermapWave.** The chart gives its flip to
+  each draw, where it gave it to each wave it made. `Blueprint::edgemapFactory` is
+  `Blueprint::rastermapFactory` for now, which the change of names makes `edgemapFactory`
+  again. What the chart asks its wave for to know what to redraw, the bounds of its lines
+  in sections, comes from the rastermap as it came from the edgemap. A unit test has an
+  AreaChart of two entries, one with a Tint, come out as EdgemapWaves drawn where the chart
+  has them, for each of the 12 flips. AreaScrollChart is changed the same way and builds,
+  but nothing here draws one.
+- **A chart in a plugin draws nothing until plugins have rastermaps,** and a default
+  rastermap factory is needed where a default edgemap factory was: WonderApp and the
+  workbench set one, legacyworkbench does not yet.
+- **Left to port:** the charts of legacygui, EdgemapRing, EdgemapBox and what draws with
+  them (CircleSkin, PieMeterSkin), EdgemapDisplay. Then stream and plugin, and the names.
 
 ### Build setup (2026-11)
 

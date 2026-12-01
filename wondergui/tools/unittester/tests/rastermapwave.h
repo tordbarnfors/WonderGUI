@@ -17,4 +17,5 @@ private:
 	bool tintTest(std::ostream& output);
 	bool origoTest(std::ostream& output);
 	bool updateTest(std::ostream& output);
+	bool areaChartTest(std::ostream& output);
 };

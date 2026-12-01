@@ -139,6 +139,7 @@ namespace workbench
 		wg::Base::setDefaultDevice(GfxDeviceGen2::create(pBackend));
 		wg::Base::setDefaultSurfaceFactory(SoftSurfaceFactory::create());
 		wg::Base::setDefaultEdgemapFactory(SoftEdgemapFactory::create());
+		wg::Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
 		wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 
 		_mapKeys();

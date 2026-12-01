@@ -164,7 +164,7 @@ namespace wg
 
 	//____ _updateWaveformEdge() _________________________________________________
 
-	void AreaScrollChart::_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples)
+	void AreaScrollChart::_updateWaveformEdge(RastermapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples)
 	{
 		// TODO: Better interpolation, especially when shrinking.
 
@@ -264,10 +264,10 @@ namespace wg
 
 			int edgesNeeded = (dirtLen/64) + 1;
 
-			auto pWave = EdgemapWave::create(WGBP(EdgemapWave,
+			auto pWave = RastermapWave::create(WGBP(RastermapWave,
 				_.bottomOutlineThickness = entry.m_bottomOutlineThickness*m_scale,
 				_.color = entry.m_fillColor,
-				_.factory = m_pEdgemapFactory,
+				_.factory = m_pRastermapFactory,
 				_.origo = SampleOrigo::Top,
 				_.outlineColor = entry.m_outlineColor,
 				_.outlineTint = entry.m_pOutlineTint,
@@ -287,7 +287,7 @@ namespace wg
 			if( pSample != entry.m_samples.begin() )
 				pSample--;
 
-			// Update wave and its edgemap
+			// Update wave and its rastermap
 
 			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, true, &(*pSample));
 			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, false, &(*pSample));

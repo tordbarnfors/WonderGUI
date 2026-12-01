@@ -570,7 +570,8 @@ in ROADMAP.md for what is left.
 - **Don't draw a rastermap through a stream.** StreamBackend doesn't know the object and throws
   an error for the object table of the layer, which then isn't sent, while the commands are. What
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
-- **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` and the others are
+- **Nothing is drawn for a plugin, which leaves AreaChart and AreaScrollChart empty there,**
+  as they draw with rastermaps now. `PluginGfxDevice::drawRastermap()` and the others are
   empty: the C API has rastermaps, but the plugin interface has no calls for them and there
   is no PluginRastermap. How the content of a complex one gets to the host is not decided,
   see "Rastermaps: C API" in ROADMAP.md.
