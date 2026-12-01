@@ -150,9 +150,19 @@ In this order:
    samples" under Decided. For complex ones only if a use for it turns up.
 3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
    is where it varies, see "Rastermaps: tints" under Decided.
-4. Asked for 2026-11-30, needed before the name can change: a GPU backend, the simple kind
-   first. Then stream, C API and plugin, `renderSegments` and being drawn through a Warpmap.
-   **Done of these:** tiling, see "Rastermaps: tiling" under Decided.
+4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
+   and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
+   plugin. **Done of these:** tiling, factories and render edges, see under Decided.
+   Decided with Tord 2026-12-01 for the GPU backends:
+   - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
+     those that runs here, then the others from the same shaders.
+   - One buffer for each rastermap with a strip worked out beforehand for each edge of each
+     band, as GpuEdgemap has for each edge of each column, though they can't be shared
+     between bands as the lists are: about 20 bytes an edge.
+   - The shader goes through all edges of the bands of a row, to begin with. A search, which
+     the lists being in order allows, if figures of many edges turn out to matter.
+   - Every class of rastermap has `create()`, as surfaces and edgemaps have. Factories are
+     for what is to work with any backend.
 
 An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
 same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
@@ -163,10 +173,8 @@ and EdgemapBox turn and mirror several.
 
 What rastermaps lack to stand in for them:
 
-- **`renderSegments` and being drawn through a Warpmap.** WonderGUI's own widgets use
-  neither, tests and the plugin interface do.
-- **`setRenderSegments()`,** which draws only the first segments of an edgemap, and
-  `exportSamples()`, which edgemaps declare and don't have. (A sample origo is left out for
+- **Being drawn through a Warpmap,** which is needed: decided with Tord.
+- **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
 - GPU backends, stream, C API and plugin, which rastermaps lack for everything.
 
@@ -1062,6 +1070,20 @@ Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tor
   blueprint, as EdgemapWave has it. WonderApp sets it where it sets up a software backend.
 - **The color of the device is no longer part of a prepared tint,** as that is kept. Colors
   made from a Tint are multiplied by it when it is not white.
+
+### Rastermaps: render edges (2026-12-01)
+
+- **`Rastermap::setRenderEdges()`, decided with Tord, in place of
+  `Edgemap::setRenderSegments()`:** a rastermap, most often a simple one, is made with room
+  for many edges and has as many of them drawn as are needed at the time, without being made
+  anew and without the others being gone through, which matters most on GPU. Used as
+  min(edges of the band, render edges), for any layout.
+- **It is applied where bands are read,** `Rastermap::band()`, whose nEdges is what is to be
+  drawn while its bottom list is where it was, after all edges of the top list. So the lists
+  and the bands are untouched and all edges can be imported whatever is drawn. The color
+  right of the last edge drawn goes on to the right side, as the last render segment of an
+  edgemap goes on to its bottom: n render edges are n + 1 render segments, which a unit test
+  draws both of.
 
 ### Build setup (2026-11)
 

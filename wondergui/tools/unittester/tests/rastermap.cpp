@@ -299,6 +299,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(tintsTest);
 	ADD_TEST(edgemapTintsTest);
 	ADD_TEST(tileTest);
+	ADD_TEST(renderEdgesTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -1572,6 +1573,84 @@ bool RastermapTest::tileTest(std::ostream& output)
 
 	auto pNot = SoftRastermap::create(WGBP(Rastermap, _.size = { 10, 10 }, _.tiling = true));
 	TEST_ASSERT(pNot && !pNot->isTiling());
+
+	return true;
+}
+
+//____ renderEdgesTest() _____________________________________________________
+// With fewer edges to draw than a band has, its first ones are drawn and the color right of
+// the last of them goes on to the right side, as the segments of an edgemap with fewer render
+// segments. The edges not drawn are kept and come back, and can be imported meanwhile.
+
+bool RastermapTest::renderEdgesTest(std::ostream& output)
+{
+	const int c_length = 60, c_across = 50, c_edges = 6;
+	const int nSamples = c_length + 1;
+
+	std::vector<spx> samples;
+
+	for (int e = 0; e < c_edges; e++)
+		for (int i = 0; i < nSamples; i++)
+			samples.push_back(spx((4 + e * 7 + std::sin(i / 6.0 + e) * 2.5) * 64));
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color(600, 4096, 900, 4096),
+										Color(4096, 4096, 300, 3000), Color(2000, 300, 4096, 4096), Color::Transparent };
+
+	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }), SampleOrigo::Top, samples.data(), c_edges);
+	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges - 1, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+	pMap->setColors(0, c_edges - 1, colors + 1);
+	pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples);
+
+	TEST_ASSERT(pMap->renderEdges() == Rastermap::maxBandEdges() && pMap->band(0, 0).nEdges == c_edges);
+	TEST_ASSERT(!pMap->setRenderEdges(-1));
+
+	const Color background = Color(800, 1500, 2600, 4096);
+	const CoordSPX dest = { 64 * 20, 64 * 30 };
+
+	auto drawMap = [&](TestBackend backend) { return render(backend, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }); };
+	auto drawEdgemap = [&]() { return render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap); }); };
+
+	const auto all = drawMap(TestBackend::Soft);
+
+	for (int n : { 3, 1, 5, 6, 2 })
+	{
+		TEST_ASSERT(pMap->setRenderEdges(n) && pEdgemap->setRenderSegments(n + 1));
+		TEST_ASSERT(pMap->renderEdges() == n && pMap->band(7, 0).nEdges == n);
+
+		// The lists are as they were: the bottom of a row is the top of the next, all edges.
+
+		TEST_ASSERT(pMap->band(7, 0).pBottom == pMap->band(8, 0).pTop && pMap->band(7, 0).pBottom == pMap->band(7, 0).pTop + c_edges);
+
+		const auto soft = drawMap(TestBackend::Soft);
+
+		TEST_ASSERT((soft == all) == (n == c_edges));
+
+		char what[40];
+		snprintf(what, 40, "%d edges", n);
+
+		if (!compare(output, what, soft, "rastermap", drawEdgemap(), "edgemap", 2))
+			return false;
+
+		if (!compare(output, what, soft, "SoftBackend", drawMap(TestBackend::Reference), "ReferenceBackend", 2))
+			return false;
+
+		if (!compare(output, what, drawMap(TestBackend::Linear), "LinearBackend", soft, "SoftBackend", 0))
+			return false;
+	}
+
+	// None of them: nothing is drawn. Samples of edges not drawn are imported as any.
+
+	TEST_ASSERT(pMap->setRenderEdges(0));
+	TEST_ASSERT(drawMap(TestBackend::Soft) == render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	const std::vector<spx> moved(nSamples, 64 * 45);
+	TEST_ASSERT(pMap->importSamples(moved.data(), 5, 6, 0, nSamples) && pMap->samples(3)[5] == 64 * 45);
+
+	// More than there are is all of them.
+
+	TEST_ASSERT(pMap->setRenderEdges(1000) && pMap->renderEdges() == Rastermap::maxBandEdges() && pMap->band(0, 0).nEdges == c_edges);
+	TEST_ASSERT(drawMap(TestBackend::Soft) != all);
 
 	return true;
 }

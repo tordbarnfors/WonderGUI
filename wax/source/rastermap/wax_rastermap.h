@@ -235,15 +235,26 @@ namespace wax
 
 		bool		setEdgeColor(int edge, int color);
 
+		// How many of the edges of each band that are drawn, from the left: a band with more
+		// has only its first renderEdges() drawn, and the color right of the last of those
+		// goes on to the right side. So a rastermap, most often one with Layout::Simple, can
+		// be made with room for many edges and have as many of them drawn as are needed at
+		// the time, without being made anew and without the others being gone through.
+		// All of them to begin with.
+
+		bool	setRenderEdges(int nEdges);
+		int		renderEdges() const { return m_renderEdges; }
+
 		// Reading, the same whatever the layout: row y has rowBands(y) bands, each with its
-		// height and three lists of nEdges entries.
+		// height and three lists of nEdges entries. nEdges is what is to be drawn, at most
+		// renderEdges().
 
 		struct Band
 		{
 			int					height;				// 1 to c_fullHeight.
 			int					nEdges;
 			const spx*			pTop;				// Where the edges are at the top of the band, from the left of the rastermap...
-			const spx*			pBottom;			// ...and at its bottom, which is pTop + nEdges.
+			const spx*			pBottom;			// ...and at its bottom.
 			const uint8_t*		pColors;			// Right of each edge: 0 for none, otherwise 1 + index of color.
 		};
 
@@ -317,6 +328,7 @@ namespace wax
 		int						m_nbTints = 0;
 
 		Layout					m_layout = Layout::Complex;
+		int						m_renderEdges = c_maxBandEdges;
 		bool					m_bTiling = false;			// Layout::Simple: the samples at the bottom of the last row are a copy of the first.
 		int						m_simpleEdges = 0;			// Edges of each row with Layout::Simple, otherwise 0.
 
@@ -369,7 +381,7 @@ namespace wax
 		const int nEdges = data.nEdges();
 		const spx* pTop = m_positions.data() + data.top;
 
-		return { data.height(), nEdges, pTop, pTop + nEdges, m_edgeColors.data() + data.colors() };
+		return { data.height(), nEdges < m_renderEdges ? nEdges : m_renderEdges, pTop, pTop + nEdges, m_edgeColors.data() + data.colors() };
 	}
 
 	//____ sameRows() _________________________________________________________

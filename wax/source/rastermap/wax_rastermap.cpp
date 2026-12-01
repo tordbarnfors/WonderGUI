@@ -315,6 +315,17 @@ namespace wax
 		}
 	}
 
+	//____ setRenderEdges() ___________________________________________________
+
+	bool Rastermap::setRenderEdges(int nEdges)
+	{
+		if (nEdges < 0)
+			return false;
+
+		m_renderEdges = std::min(nEdges, c_maxBandEdges);
+		return true;
+	}
+
 	//____ setEdgeColor() _____________________________________________________
 
 	bool Rastermap::setEdgeColor(int edge, int color)
