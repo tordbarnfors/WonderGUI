@@ -1134,8 +1134,14 @@ edges of a row gone through.
   1.3 ms (0.25), most of it pixels with nothing in them. The lists being in order allows a
   search for the edges at a pixel, which is the thing to do if such figures are to be drawn
   on GPU.
-- **Left:** the other GPU backends, from the same shader: Metal and DX12, which matter most
-  and can't be run here, OpenGL and SDL_GPU, which can. And being drawn through a Warpmap.
+- **SdlGpuBackend has them too,** SdlGpuRastermap and its factory, as SdlGpuEdgemap: the
+  content in memory, uploaded whole when a session that draws it ends if it has changed. Its
+  shaders come out of `sdlgpugfx/compile_shaders.py` for Vulkan, Metal and D3D12, of which
+  only Vulkan is run here: all tests as on VulkanBackend. So rastermaps can be tried on
+  Metal and D3D12 through SDL_GPU, untested there, before MetalBackend and DX12Backend have
+  them.
+- **Left:** MetalBackend and DX12Backend, which matter most and can't be run here, and
+  GlBackend, which can. And being drawn through a Warpmap.
 
 ### Build setup (2026-11)
 

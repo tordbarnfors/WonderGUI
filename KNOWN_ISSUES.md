@@ -571,7 +571,7 @@ ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **Only the software backends and VulkanBackend have a rastermap factory.**
+- **Only the software backends, VulkanBackend and SdlGpuBackend have a rastermap factory.**
   `Backend::rastermapFactory()` is null for the others, so RastermapPolyline and
   RastermapFigure have nothing to make their rastermap with there and report an error.
   WonderApp sets the default rastermap factory of Base where it sets up one of those.

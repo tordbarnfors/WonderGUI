@@ -14,6 +14,10 @@ set(SOURCES
 	wax_sdlgpuedgemap.h
 	wax_sdlgpuedgemapfactory.cpp
 	wax_sdlgpuedgemapfactory.h
+	wax_sdlgpurastermap.cpp
+	wax_sdlgpurastermap.h
+	wax_sdlgpurastermapfactory.cpp
+	wax_sdlgpurastermapfactory.h
 	wax_sdlgpuwarpmap.cpp
 	wax_sdlgpuwarpmap.h
 	wax_sdlgpuwarpmapfactory.cpp

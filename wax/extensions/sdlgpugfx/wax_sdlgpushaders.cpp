@@ -54,6 +54,8 @@ namespace SdlGpuShaders
 		{ "linePSDual", Stage::Pixel, 0, 1, { Resource::Colors }, 4 },
 		{ "segmentsPS", Stage::Pixel, 0, 2, { Resource::Colors, Resource::EdgemapOrPalette }, 3 },
 		{ "segmentsPSDual", Stage::Pixel, 0, 2, { Resource::Colors, Resource::EdgemapOrPalette }, 4 },
+		{ "rastermapPS", Stage::Pixel, 0, 2, { Resource::Colors, Resource::EdgemapOrPalette }, 3 },
+		{ "rastermapPSDual", Stage::Pixel, 0, 2, { Resource::Colors, Resource::EdgemapOrPalette }, 4 },
 		{ "shapeBoxPS", Stage::Pixel, 0, 2, { Resource::Colors, Resource::Extras }, 3 },
 		{ "shapeBoxPSDual", Stage::Pixel, 0, 2, { Resource::Colors, Resource::Extras }, 4 },
 		{ "shapeRingPS", Stage::Pixel, 0, 2, { Resource::Colors, Resource::Extras }, 3 },
