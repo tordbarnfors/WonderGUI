@@ -92,6 +92,18 @@ wax_obj wax_defaultEdgemapFactory()
 	return (wax_obj) static_cast<Object*>(pFactory);
 }
 
+void wax_setDefaultRastermapFactory( wax_obj factory )
+{
+	RastermapFactory* pFactory = static_cast<RastermapFactory*>(reinterpret_cast<Object*>(factory));
+	return Base::setDefaultRastermapFactory(pFactory);
+}
+
+wax_obj wax_defaultRastermapFactory()
+{
+	RastermapFactory * pFactory = Base::defaultRastermapFactory();
+	return (wax_obj) static_cast<Object*>(pFactory);
+}
+
 void wax_setDefaultWarpmapFactory( wax_obj factory )
 {
 	WarpmapFactory* pFactory = static_cast<WarpmapFactory*>(reinterpret_cast<Object*>(factory));

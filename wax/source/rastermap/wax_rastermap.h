@@ -217,9 +217,10 @@ namespace wax
 		//
 		// exportBounds() gives, for each of nSections sections of sectionWidth rows, the least
 		// position of edge firstEdge and the greatest of edge lastEdge among the samples of the
-		// section, as two values minMaxPitch apart. The first section begins mapOffset rows
-		// before the rastermap, which may be negative. Sections with no samples get INT_MAX
-		// and INT_MIN.
+		// section, as two values after each other, those of each section minMaxPitch values
+		// after those of the section before. The first section begins mapOffset rows before
+		// the rastermap, which may be negative. Sections with no samples get INT_MAX and
+		// INT_MIN.
 		//
 		// Edge i has color i + 1 right of it to begin with, none if there is no such color.
 		// These return false, and exportBounds() does nothing, with another layout.

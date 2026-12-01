@@ -39,6 +39,10 @@ inline Edgemap* getEdgemapPtr(wax_obj obj) {
 	return static_cast<Edgemap*>(reinterpret_cast<Object*>(obj));
 }
 
+inline Rastermap* getRastermapPtr(wax_obj obj) {
+	return static_cast<Rastermap*>(reinterpret_cast<Object*>(obj));
+}
+
 
 wax_obj wax_createDevice( wax_obj backend )
 {
@@ -87,6 +91,11 @@ wax_obj wax_surfaceFactory(wax_obj device)
 wax_obj wax_edgemapFactory(wax_obj device)
 {
 	return getPtr(device)->edgemapFactory().rawPtr();
+}
+
+wax_obj wax_rastermapFactory(wax_obj device)
+{
+	return static_cast<Object*>(getPtr(device)->rastermapFactory().rawPtr());
 }
 
 wax_obj wax_warpmapFactory(wax_obj device)
@@ -514,6 +523,36 @@ void wax_tileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, w
 void wax_flipTileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX shift)
 {
 	getPtr(device)->flipTileEdgemap(*(const RectSPX*)dest, getEdgemapPtr(edgemap), (GfxFlip) flip, { shift.x, shift.y });
+}
+
+void wax_drawRastermap(wax_obj device, wax_coordSPX dest, wax_obj rastermap)
+{
+	getPtr(device)->drawRastermap({ dest.x, dest.y }, getRastermapPtr(rastermap));
+}
+
+void wax_flipDrawRastermap(wax_obj device, wax_coordSPX dest, wax_obj rastermap, wax_gfxFlip flip)
+{
+	getPtr(device)->flipDrawRastermap({ dest.x, dest.y }, getRastermapPtr(rastermap), (GfxFlip) flip);
+}
+
+void wax_tileRastermap(wax_obj device, const wax_rectSPX* dest, wax_obj rastermap, wax_coordSPX shift)
+{
+	getPtr(device)->tileRastermap(*(const RectSPX*)dest, getRastermapPtr(rastermap), { shift.x, shift.y });
+}
+
+void wax_flipTileRastermap(wax_obj device, const wax_rectSPX* dest, wax_obj rastermap, wax_gfxFlip flip, wax_coordSPX shift)
+{
+	getPtr(device)->flipTileRastermap(*(const RectSPX*)dest, getRastermapPtr(rastermap), (GfxFlip) flip, { shift.x, shift.y });
+}
+
+void wax_warpDrawRastermap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj rastermap, wax_coordSPX sourceOffset)
+{
+	getPtr(device)->warpDrawRastermap({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), getRastermapPtr(rastermap), { sourceOffset.x, sourceOffset.y });
+}
+
+void wax_flipWarpDrawRastermap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj rastermap, wax_gfxFlip flip, wax_coordSPX sourceOffset)
+{
+	getPtr(device)->flipWarpDrawRastermap({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), getRastermapPtr(rastermap), (GfxFlip) flip, { sourceOffset.x, sourceOffset.y });
 }
 
 

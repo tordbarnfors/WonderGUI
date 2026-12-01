@@ -73,6 +73,15 @@ void convertEdgemapBlueprint(Edgemap::Blueprint* pDest, const wax_edgemapBP* pSo
 		pDest->tints		= nullptr;
 }
 
+void convertRastermapBlueprint(Rastermap::Blueprint* pDest, const wax_rastermapBP* pSource)
+{
+	pDest->colors		= pSource->colors;
+	pDest->edges		= pSource->edges;
+	pDest->layout		= (Rastermap::Layout) pSource->layout;
+	pDest->size			= { pSource->size.w, pSource->size.h };
+	pDest->tiling		= pSource->tiling != 0;
+}
+
 void convertWarpmapBlueprint(Warpmap::Blueprint* pDest, const wax_warpmapBP* pSource)
 {
 	pDest->size			= { pSource->size.w, pSource->size.h };

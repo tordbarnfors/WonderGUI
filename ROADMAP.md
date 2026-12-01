@@ -153,7 +153,9 @@ In this order:
 4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
    and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
    plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
-   drawn through a Warpmap, see under Decided. **Left:** stream, C API and plugin.
+   drawn through a Warpmap, and the C API, see under Decided. **Left:** stream and plugin,
+   which both need the content of a rastermap sent as a whole: to be decided with Tord, see
+   "Rastermaps: C API".
    Decided with Tord 2026-12-01 for the GPU backends:
    - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
      those that runs here, then the others from the same shaders.
@@ -176,7 +178,7 @@ What rastermaps lack to stand in for them:
 
 - **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
-- Stream, C API and plugin, which rastermaps lack for everything.
+- Stream and plugin, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
@@ -1243,6 +1245,23 @@ edges of a row gone through.
 - **The unit test has SoftBackend draw the rastermap and the edgemap through the same
   Warpmaps within 1 level of each other,** the magnified figure within 8 of the large one,
   and LinearBackend the same pixels as SoftBackend for all of it.
+
+### Rastermaps: C API (2026-12-01)
+
+- **`wax_c_rastermap.h` and `wax_c_rastermapfactory.h` have what the classes have, call for
+  call:** colors and Tints, the bands written row by row, samples imported and bounds
+  exported, render edges, and bands read back as `wax_rastermapBand`. `wax_c_device.h` has
+  the six draws, `wax_rastermapFactory()` and its like for backend and base. The blueprint
+  is `wax_rastermapBP`, the layout `wax_rastermapLayout`.
+- **A unit test makes, writes and draws a complex and a simple rastermap through the C API
+  and through the C++ one,** as they are, flipped, tiled and through Warpmaps, and gets the
+  same content and the same pixels.
+- **Not there: the content of a rastermap as a whole,** in or out. A plugin and a stream
+  both need it, as a call for each edge is no way to get a figure of thousands of edges
+  across. The question is whether what is sent is the lists as they are kept (rows, bands,
+  positions, colors), which is small and direct but has to be checked where it comes in and
+  makes the layout of the lists a format others depend on, or the calls that wrote them,
+  packed. Not decided.
 
 ### Build setup (2026-11)
 

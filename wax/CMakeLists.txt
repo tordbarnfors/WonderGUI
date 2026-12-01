@@ -174,6 +174,10 @@ set( SOURCES
 	c-api/wax_c_lenswarp.h
 	c-api/wax_c_perspectivewarp.cpp
 	c-api/wax_c_perspectivewarp.h
+	c-api/wax_c_rastermap.cpp
+	c-api/wax_c_rastermap.h
+	c-api/wax_c_rastermapfactory.cpp
+	c-api/wax_c_rastermapfactory.h
 	c-api/wax_c_roundedrectwarp.cpp
 	c-api/wax_c_roundedrectwarp.h
 	c-api/wax_c_color.cpp

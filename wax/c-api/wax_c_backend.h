@@ -100,6 +100,7 @@ WAX_EXPORT wax_canvasInfo wax_backendCanvasInfo(wax_obj backend, wax_canvasRef r
 
 WAX_EXPORT wax_obj	wax_backendSurfaceFactory(wax_obj backend);
 WAX_EXPORT wax_obj	wax_backendEdgemapFactory(wax_obj backend);
+WAX_EXPORT wax_obj	wax_backendRastermapFactory(wax_obj backend);		// Null if the backend draws no rastermaps.
 WAX_EXPORT wax_obj	wax_backendWarpmapFactory(wax_obj backend);
 
 

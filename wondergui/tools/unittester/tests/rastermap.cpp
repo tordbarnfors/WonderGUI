@@ -16,6 +16,8 @@
 #include <wax_rastermap.h>
 #include <wax_rastermappolyline.h>
 #include <wax_rastermapfigure.h>
+#include <wax_c.h>
+#include <wax_c_object.h>
 
 #include <algorithm>
 #include <cmath>
@@ -303,6 +305,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(tileTest);
 	ADD_TEST(renderEdgesTest);
 	ADD_TEST(warpTest);
+	ADD_TEST(cApiTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -1828,6 +1831,220 @@ bool RastermapTest::warpTest(std::ostream& output)
 		return false;
 
 	return compare(output, "Magnified by LinearBackend", render(TestBackend::Linear, background, drawMagnified), "LinearBackend", softMagnified, "SoftBackend", 0);
+}
+
+//____ cApiTest() ____________________________________________________________
+// A rastermap made, written and drawn through the C API is the one made, written and drawn
+// through the C++ one: with bands written, with samples imported, tinted, tiled, flipped and
+// through a Warpmap.
+
+bool RastermapTest::cApiTest(std::ostream& output)
+{
+	auto handle = [](Object* pObject) { return (wax_obj) pObject; };
+
+	auto pFactory = SoftRastermapFactory::create();
+
+	const Color colors[2] = { Color(4096, 1000, 500, 4096), Color(500, 4096, 1000, 2600) };
+	const Tint_p pTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.4f });
+
+	// Bands as written.
+
+	wax_rastermapBP complexBP = {};
+	complexBP.colors = 2;
+	complexBP.layout = WAX_RASTERMAPLAYOUT_COMPLEX;
+	complexBP.size = { 40, 30 };
+
+	wax_obj cComplex = wax_createRastermap(handle(pFactory), &complexBP);
+	auto pComplex = SoftRastermap::create(WGBP(Rastermap, _.size = { 40, 30 }, _.colors = 2));
+
+	TEST_ASSERT(cComplex != nullptr && wax_refcount(cComplex) == 1);
+	TEST_ASSERT(wax_rastermapPixelSize(cComplex).w == 40 && wax_rastermapPixelSize(cComplex).h == 30 && wax_rastermapNbColors(cComplex) == 2);
+	TEST_ASSERT(wax_rastermapGetLayout(cComplex) == WAX_RASTERMAPLAYOUT_COMPLEX && wax_rastermapRowEdges(cComplex) == 0 && !wax_rastermapIsTiling(cComplex));
+
+	TEST_ASSERT(wax_setRastermapColors(cComplex, 0, 2, (const wax_color*) colors));
+	pComplex->setColors(0, 2, colors);
+
+	wax_beginRastermapContent(cComplex);
+	pComplex->beginContent();
+
+	for (int row = 0; row < 30; row++)
+	{
+		wax_beginRastermapRow(cComplex);
+		pComplex->beginRow();
+
+		if (row < 3 || row == 14)
+			continue;
+
+		const int heights[2] = { row % 5 == 0 ? 24 : 64, 30 };
+
+		for (int b = 0; b < (row % 5 == 0 ? 2 : 1); b++)
+		{
+			const spx left = 64 * 3 + row * 20 + b * 300, right = 64 * 30 - row * 9;
+
+			wax_addRastermapBand(cComplex, heights[b]);
+			wax_addRastermapEdge(cComplex, left, left + 20, 1 + b);
+			wax_addRastermapEdge(cComplex, left + 400, left + 380, 2);
+			wax_addRastermapEdge(cComplex, right, right - 9, 0);
+
+			pComplex->addBand(heights[b]);
+			pComplex->addEdge(left, left + 20, 1 + b);
+			pComplex->addEdge(left + 400, left + 380, 2);
+			pComplex->addEdge(right, right - 9, 0);
+		}
+	}
+
+	TEST_ASSERT(wax_endRastermapContent(cComplex));
+	TEST_ASSERT(pComplex->endContent());
+
+	TEST_ASSERT(wax_rastermapNbBands(cComplex) == pComplex->nbBands() && wax_rastermapNbEdges(cComplex) == pComplex->nbEdges());
+	TEST_ASSERT(wax_rastermapMaxBands(cComplex) == 2 && wax_rastermapMaxEdges(cComplex) == 3 && wax_rastermapContentBytes(cComplex) == pComplex->contentBytes());
+
+	for (int row = 0; row < 30; row++)
+	{
+		TEST_ASSERT(wax_rastermapRowBands(cComplex, row) == pComplex->rowBands(row) && wax_rastermapSameRows(cComplex, row) == pComplex->sameRows(row));
+
+		for (int b = 0; b < pComplex->rowBands(row); b++)
+		{
+			const wax_rastermapBand cBand = wax_rastermapGetBand(cComplex, row, b);
+			const Rastermap::Band band = pComplex->band(row, b);
+
+			TEST_ASSERT(cBand.height == band.height && cBand.nEdges == band.nEdges);
+
+			for (int e = 0; e < band.nEdges; e++)
+				TEST_ASSERT(cBand.pTop[e] == band.pTop[e] && cBand.pBottom[e] == band.pBottom[e] && cBand.pColors[e] == band.pColors[e]);
+		}
+	}
+
+	TEST_ASSERT(wax_rastermapRowBands(cComplex, -1) == 0 && wax_rastermapRowBands(cComplex, 30) == 0 && wax_rastermapGetBand(cComplex, 5, 7).pTop == nullptr);
+
+	// Samples imported.
+
+	const int c_rows = 36, c_edges = 3;
+
+	std::vector<spx> samples(c_edges * (c_rows + 1));
+
+	for (int i = 0; i <= c_rows; i++)
+	{
+		samples[i] = 64 * 2 + i * 11;
+		samples[(c_rows + 1) + i] = spx(std::lround(64 * (14 + 5 * std::sin(i * 0.4))));
+		samples[2 * (c_rows + 1) + i] = 64 * 22 + i * 7;
+	}
+
+	wax_rastermapBP simpleBP = {};
+	simpleBP.colors = 2;
+	simpleBP.edges = c_edges;
+	simpleBP.layout = WAX_RASTERMAPLAYOUT_SIMPLE;
+	simpleBP.size = { 28, c_rows };
+
+	wax_obj cSimple = wax_createRastermap(handle(pFactory), &simpleBP);
+	auto pSimple = SoftRastermap::create(WGBP(Rastermap, _.size = { 28, c_rows }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+	TEST_ASSERT(cSimple != nullptr && wax_rastermapGetLayout(cSimple) == WAX_RASTERMAPLAYOUT_SIMPLE && wax_rastermapRowEdges(cSimple) == c_edges && wax_rastermapNbSamples(cSimple) == c_rows + 1);
+
+	const wax_obj cTints[2] = { nullptr, handle(pTint) };
+	const Tint_p tints[2] = { nullptr, pTint };
+
+	TEST_ASSERT(wax_setRastermapColors(cSimple, 0, 2, (const wax_color*) colors) && wax_setRastermapTints(cSimple, 0, 2, cTints));
+	pSimple->setColors(0, 2, colors);
+	pSimple->setTints(0, 2, tints);
+
+	TEST_ASSERT(wax_rastermapTint(cSimple, 0) == nullptr && wax_rastermapTint(cSimple, 1) == handle(pTint) && wax_rastermapTint(cSimple, 2) == nullptr);
+	TEST_ASSERT(std::memcmp(wax_rastermapColors(cSimple), colors, sizeof(Color)) == 0);
+
+	TEST_ASSERT(wax_importRastermapSpxSamples(cSimple, (const wax_spx*) samples.data(), 0, c_edges, 0, c_rows + 1, 0, 0));
+	TEST_ASSERT(wax_setRastermapEdgeColor(cSimple, 2, 0));
+	pSimple->importSamples(samples.data(), 0, c_edges, 0, c_rows + 1);
+	pSimple->setEdgeColor(2, 0);
+
+	for (int i = 0; i <= c_rows; i++)
+		TEST_ASSERT(std::memcmp(wax_rastermapSamples(cSimple, i), pSimple->samples(i), c_edges * sizeof(spx)) == 0);
+
+	TEST_ASSERT(wax_rastermapSamples(cSimple, c_rows + 1) == nullptr);
+
+	// Fractions of the width for one edge, some samples of it.
+
+	const float fractions[4] = { 0.5f, 0.55f, 0.6f, 0.5f };
+
+	TEST_ASSERT(wax_importRastermapFloatSamples(cSimple, fractions, 1, 2, 10, 14, 0, 0));
+	pSimple->importSamples(fractions, 1, 2, 10, 14);
+
+	spx cBounds[6], bounds[6];
+
+	wax_exportRastermapBounds(cSimple, (wax_spx*) cBounds, 3, 12, 0, 2, 0, 2);
+	pSimple->exportBounds(bounds, 3, 12, 0, 2, 0, 2);
+
+	TEST_ASSERT(std::memcmp(cBounds, bounds, sizeof(bounds)) == 0 && bounds[0] == 64 * 2 && bounds[1] > 64 * 22);
+
+	TEST_ASSERT(wax_getRenderEdges(cSimple) == Rastermap::maxBandEdges() && wax_setRenderEdges(cSimple, 2) && wax_getRenderEdges(cSimple) == 2 && !wax_setRenderEdges(cSimple, -1));
+	TEST_ASSERT(wax_rastermapGetBand(cSimple, 0, 0).nEdges == 2);
+	TEST_ASSERT(wax_setRenderEdges(cSimple, c_edges) && wax_rastermapGetBand(cSimple, 0, 0).nEdges == c_edges);
+
+	// Drawn.
+
+	const Color background = Color(800, 1500, 2600, 4096);
+	const SizeSPX simpleSource = { 28 * 64, c_rows * 64 };
+
+	auto scene = [&](GfxDevice* pDevice, bool bC)
+	{
+		auto pRing = CircularWarp::create(WGBP(CircularWarp, _.size = { 50, 50 }, _.sourceSize = simpleSource, _.topRadius = 24 * 64, _.bottomRadius = 8 * 64), pDevice->warpmapFactory())->generate();
+		auto pTurned = CircularWarp::create(WGBP(CircularWarp, _.size = { 50, 50 }, _.sourceSize = { simpleSource.h, simpleSource.w }, _.topRadius = 24 * 64, _.bottomRadius = 8 * 64), pDevice->warpmapFactory())->generate();
+
+		const RectSPX tiled = { 64 * 70, 64 * 60, 64 * 50, 64 * 60 };
+
+		if (bC)
+		{
+			const wax_obj device = handle(pDevice);
+			const wax_rectSPX cTiled = { tiled.x, tiled.y, tiled.w, tiled.h };
+
+			wax_drawRastermap(device, { 64 * 2, 64 * 2 }, cComplex);
+			wax_flipDrawRastermap(device, { 64 * 46, 64 * 2 }, cComplex, WAX_GFXFLIP_ROT90);
+			wax_drawRastermap(device, { 64 * 82, 64 * 2 }, cSimple);
+			wax_tileRastermap(device, &cTiled, cSimple, { 64 * 5, 64 * 3 });
+			wax_flipTileRastermap(device, &cTiled, cComplex, WAX_GFXFLIP_X, { 0, 64 * 9 });
+			wax_warpDrawRastermap(device, { 64 * 2, 64 * 44 }, handle(pRing), cSimple, { 64 * 3, 0 });
+			wax_flipWarpDrawRastermap(device, { 64 * 10, 64 * 76 }, handle(pTurned), cSimple, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 64 * 2 });
+		}
+		else
+		{
+			pDevice->drawRastermap({ 64 * 2, 64 * 2 }, pComplex);
+			pDevice->flipDrawRastermap({ 64 * 46, 64 * 2 }, pComplex, GfxFlip::Rot90);
+			pDevice->drawRastermap({ 64 * 82, 64 * 2 }, pSimple);
+			pDevice->tileRastermap(tiled, pSimple, { 64 * 5, 64 * 3 });
+			pDevice->flipTileRastermap(tiled, pComplex, GfxFlip::FlipX, { 0, 64 * 9 });
+			pDevice->warpDrawRastermap({ 64 * 2, 64 * 44 }, pRing, pSimple, { 64 * 3, 0 });
+			pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 76 }, pTurned, pSimple, GfxFlip::Rot90FlipX, { 0, 64 * 2 });
+		}
+	};
+
+	auto byCpp = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
+	auto byC = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
+
+	TEST_ASSERT(byCpp != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	const bool bSame = compare(output, "C API", byC, "C", byCpp, "C++", 0);
+
+	// The device and the base have the factory.
+
+	{
+		auto pBackend = SoftBackend::create();
+		auto pDevice = GfxDeviceGen2::create(pBackend);
+
+		TEST_ASSERT(wax_rastermapFactory(handle(pDevice)) == handle(pDevice->rastermapFactory()) && wax_rastermapFactory(handle(pDevice)) != nullptr);
+		TEST_ASSERT(wax_backendRastermapFactory(handle(pBackend)) == handle(pBackend->rastermapFactory()));
+	}
+
+	const RastermapFactory_p pWasDefault = wax::Base::defaultRastermapFactory();		// Kept alive while another is the default.
+
+	TEST_ASSERT(wax_defaultRastermapFactory() == handle(pWasDefault));
+
+	wax_setDefaultRastermapFactory(handle(pFactory));
+	TEST_ASSERT(wax_defaultRastermapFactory() == handle(pFactory));
+	wax_setDefaultRastermapFactory(handle(pWasDefault));
+
+	wax_release(cComplex);
+	wax_release(cSimple);
+
+	return bSame;
 }
 
 //____ colorsTest() ___________________________________________________________
