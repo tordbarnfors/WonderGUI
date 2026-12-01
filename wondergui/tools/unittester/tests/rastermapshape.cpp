@@ -239,6 +239,7 @@ RastermapShapeTest::RastermapShapeTest()
 	ADD_TEST(boxNothingDrawnTest);
 	ADD_TEST(boxDrawnTwiceTest);
 	ADD_TEST(replaceTest);
+	ADD_TEST(skinsTest);
 }
 
 RastermapShapeTest::~RastermapShapeTest()
@@ -773,6 +774,115 @@ bool RastermapShapeTest::replaceTest(std::ostream& output)
 
 	const uint8_t* pSlice = &drawn[(28 * c_canvasSize.w + 80) * 4];
 	TEST_ASSERT(pSlice[0] == 0 && pSlice[1] == 0 && pSlice[2] > 100 && pSlice[3] > 110 && pSlice[3] < 140);
+
+	return true;
+}
+
+//____ skinsTest() ____________________________________________________________
+// CircleSkin and PieMeterSkin given a rastermap factory draw their ring as a rastermap, kept
+// between renders, which comes out as close to the ring they draw without one, with
+// Device::drawRing(), as a ring made into a rastermap is: no pixel more than 9/16 off, few more
+// than 1/16. And a value that changes reaches what is drawn.
+
+bool RastermapShapeTest::skinsTest(std::ostream& output)
+{
+	auto pSoft = createSoftDevice();
+	auto pFactory = SoftRastermapFactory::create();
+
+	const RectSPX canvas = pixels(10.25, 12.5, 130, 130);
+	const Color background(600, 900, 1500, 4096);
+
+	auto close = [&](const char* pWhat, const Pixels& drawn, const Pixels& direct)
+	{
+		if (drawn == render(pSoft, [](GfxDevice*) {}, background))
+		{
+			output << pWhat << ": nothing was drawn." << std::endl;
+			return false;
+		}
+
+		int worst = 0, over16th = 0;
+
+		for (size_t i = 0; i < drawn.size(); i += 4)
+		{
+			int diff = 0;
+			for (int ch = 0; ch < 3; ch++)
+				diff = std::max(diff, std::abs(Color::unpackLinearTab[drawn[i + ch]] - Color::unpackLinearTab[direct[i + ch]]));
+
+			worst = std::max(worst, diff);
+			if (diff > 4096 / 16)
+				over16th++;
+		}
+
+		if (worst > 4096 * 9 / 16 || over16th > 256)
+		{
+			output << pWhat << ": largest difference " << worst << " of 4096, " << over16th << " pixels differ by more than 1/16." << std::endl;
+			return false;
+		}
+
+		return true;
+	};
+
+	// CircleSkin
+
+	{
+		auto make = [&](RastermapFactory* pRastermapFactory)
+		{
+			return CircleSkin::create(WGBP(CircleSkin, _.color = Color(4096, 1500, 300, 4096), _.outlineColor = Color::White, _.outlineThickness = 3,
+										   _.rastermapFactory = pRastermapFactory, _.size = 0.9f, _.thickness = 20));
+		};
+
+		auto pByRastermap = make(pFactory);
+		auto pDirect = make(nullptr);
+
+		auto byRastermap = render(pSoft, [&](GfxDevice* p) { pByRastermap->_render(p, canvas, 64, State::Default); }, background);
+		auto direct = render(pSoft, [&](GfxDevice* p) { pDirect->_render(p, canvas, 64, State::Default); }, background);
+
+		if (!close("CircleSkin", byRastermap, direct))
+			return false;
+
+		// Rendered again it is the same, from the rastermap it kept.
+
+		TEST_ASSERT(render(pSoft, [&](GfxDevice* p) { pByRastermap->_render(p, canvas, 64, State::Default); }, background) == byRastermap);
+	}
+
+	// PieMeterSkin
+
+	{
+		auto make = [&](RastermapFactory* pRastermapFactory)
+		{
+			PieMeterSkin::Blueprint bp;
+
+			bp.backColor = Color(0, 0, 0, 1500);
+			bp.emptyColor = Color(300, 300, 300, 4096);
+			bp.hubColor = Color(2000, 2000, 2000, 4096);
+			bp.hubSize = 0.6f;
+			bp.length = 300;
+			bp.rastermapFactory = pRastermapFactory;
+			bp.rotation = 30.f;
+			bp.slices[0] = { 0.4f, Color::Green, Color::Green };
+			bp.slices[1] = { 0.35f, Color::Yellow, Color::Yellow };
+			bp.slices[2] = { 0.25f, Color::Red, Color::Red };
+
+			return PieMeterSkin::create(bp);
+		};
+
+		auto pByRastermap = make(pFactory);
+		auto pDirect = make(nullptr);
+
+		Pixels previous;
+
+		for (float value : { 0.2f, 0.65f, 1.f })
+		{
+			auto byRastermap = render(pSoft, [&](GfxDevice* p) { pByRastermap->_render(p, canvas, 64, State::Default, value); }, background);
+			auto direct = render(pSoft, [&](GfxDevice* p) { pDirect->_render(p, canvas, 64, State::Default, value); }, background);
+
+			if (!close("PieMeterSkin", byRastermap, direct))
+				return false;
+
+			TEST_ASSERT(byRastermap != previous);
+			previous = byRastermap;
+		}
+	}
 
 	return true;
 }

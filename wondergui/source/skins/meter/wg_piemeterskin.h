@@ -25,7 +25,7 @@
 
 #include <wg_skin.h>
 #include <wax_color.h>
-#include <wax_edgemapring.h>
+#include <wax_rastermapring.h>
 
 namespace wg
 {
@@ -58,14 +58,14 @@ namespace wg
 			BlendMode	blendMode = BlendMode::Blend;
 			Size		defaultSize;
 
-			// If set, the pie is drawn as edgemaps made by it, kept by the skin and only changed
+			// If set, the pie is drawn as a rastermap made by it, kept by the skin and only changed
 			// where needed. Faster where shapes are slow to draw, such as with SoftwareBackend.
-			// A skin using edgemaps remakes its edgemap each time the render parameters change
+			// A skin using a rastermap remakes it each time the render parameters change
 			// and should therefore only be used by a single widget or multiple identical
 			// widgets that renders exactly the same. Failing to do so can result in massive performance
 			// loss.
 
-			EdgemapFactory_p edgemapFactory;
+			RastermapFactory_p rastermapFactory;
 			Color		emptyColor = Color::DarkBlue;
 
 			Finalizer_p	finalizer = nullptr;
@@ -152,8 +152,8 @@ namespace wg
 		
 		bool		m_bOpaque;
 
-		EdgemapFactory_p		m_pEdgemapFactory;
-		mutable EdgemapRing_p	m_pEdgemapRing;		// Kept between renders, so only changes are remade.
+		RastermapFactory_p		m_pRastermapFactory;
+		mutable RastermapRing_p	m_pRastermapRing;		// Kept between renders, so only changes are remade.
 	};
 
 

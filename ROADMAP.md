@@ -1356,8 +1356,13 @@ order itself.
   This is the case the search within a band was left for, see "Rastermaps: GPU backends".
   On the three GPU backends that run here both are within 12 levels of ReferenceBackend in
   every pixel, where the edgemap ones have specks of 56 and 76.
-- **Left to port:** what draws with EdgemapRing (CircleSkin, PieMeterSkin), EdgemapDisplay.
-  Then stream and plugin, and the names.
+- **CircleSkin and PieMeterSkin draw with RastermapRing** when given a factory, which is
+  `Blueprint::rastermapFactory` for now, left where `edgemapFactory` was as it gets that
+  name back. A unit test has both come out as close to what they draw without a factory as
+  a ring made into a rastermap is to `drawRing()`.
+- **To do when the names change:** `rastermapFactory` of AreaChart and AreaScrollChart was
+  moved to its place among the members of the blueprint, and goes back.
+- **Left to port:** EdgemapDisplay. Then stream and plugin, and the names.
 
 ### Build setup (2026-11)
 
