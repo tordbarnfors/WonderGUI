@@ -79,6 +79,7 @@ extern "C" {
 
 	WAX_EXPORT wax_obj	wax_createStreamEdgemapFactory(wax_obj streamEncoder);
 	WAX_EXPORT wax_obj	wax_createStreamWarpmapFactory(wax_obj streamEncoder);
+	WAX_EXPORT wax_obj	wax_createStreamRastermapFactory(wax_obj streamEncoder);
 
 
 #ifdef __cplusplus

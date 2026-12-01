@@ -24,6 +24,7 @@
 
 #include <wax_streambackend.h>
 #include <wax_streamwarpmapfactory.h>
+#include <wax_streamrastermapfactory.h>
 #include <wax_remotesurface.h>
 #include <wax_remotesurfacefactory.h>
 #include <wax_mirrorsurface.h>
@@ -235,6 +236,14 @@ wax_obj wax_createStreamWarpmapFactory(wax_obj streamEncoder)
 {
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto p = StreamWarpmapFactory::create(pEncoder);
+	p->retain();
+	return (wax_obj) static_cast<Object*>(p.rawPtr());
+}
+
+wax_obj wax_createStreamRastermapFactory(wax_obj streamEncoder)
+{
+	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
+	auto p = StreamRastermapFactory::create(pEncoder);
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

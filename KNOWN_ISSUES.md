@@ -561,15 +561,20 @@ blocks with, is there to do the same for blocks of Vulkan memory.
 
 `VulkanContext::createBuffer()` and `createImage()` in `wax/extensions/vulkangfx/wax_vulkancontext.cpp`
 
-### Rastermaps: what does not draw them yet
+### Rastermaps: what is not as it is to be yet
 
-Rastermaps are drawn by the software backends and the GPU backends, but not through a stream
-or for a plugin, and not everything by every backend. See "Rastermaps in place of edgemaps"
-in ROADMAP.md for what is left.
+Rastermaps are drawn by the software backends and the GPU backends, through a stream and for
+a plugin. What is short of that, or slower than it might be, is here. See "Rastermaps in place
+of edgemaps" in ROADMAP.md for what is left to do.
 
-- **Don't draw a rastermap through a stream.** StreamBackend doesn't know the object and throws
-  an error for the object table of the layer, which then isn't sent, while the commands are. What
-  StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
+- **A stream with rastermaps can't be played by a StreamPlayer from before them,** which
+  skips the chunks it doesn't know and then meets commands it doesn't know. Such a stream
+  says it is version 3.6, but an older player only refuses what is older than itself.
+- **streamanalyzer doesn't show rastermaps among the objects of a stream.** It plays them:
+  they are drawn. Its list of objects shows surfaces and edgemaps.
+- **The content of a rastermap is sent whole and as it is, not compressed,** each time it has
+  been written, and all edges of the samples that were imported. The mosaic of 300 triangles
+  of gfxdevicetester is 1.75 MB each time it changes, the chart 198 KB.
 - **Through a Warpmap a rastermap takes 1.5 times as long as the same edgemap on GPU,** with
   Layout::Simple, and a complex one more for each edge, as up to three rows are gone
   through for each pixel. On SoftBackend it is 5-10% longer. See "Rastermaps: through a

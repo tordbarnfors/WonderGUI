@@ -1282,6 +1282,271 @@ namespace wax
 			break;
 		}
 
+		case GfxStream::ChunkId::CreateRastermap:
+		{
+			uint16_t	objectId, nColors, nEdges;
+			SizeI		size;
+			uint8_t		layout, bTiling;
+
+			decoder >> objectId;
+			decoder >> size;
+			decoder >> nColors;
+			decoder >> nEdges;
+			decoder >> layout;
+			decoder >> bTiling;
+
+			if (objectId >= m_vObjects.size())
+				m_vObjects.resize(objectId + 16, nullptr);
+			else if (m_vObjects[objectId] != nullptr)
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "CreateRastermap with objectId that already is in use. The old object will be replaced.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			}
+
+			m_vObjects[objectId] = nullptr;
+
+			auto it = std::remove_if(m_rastermapDataBuffers.begin(), m_rastermapDataBuffers.end(), [objectId](const RastermapDataBuffer& b) { return b.objectId == objectId; });
+			m_rastermapDataBuffers.erase(it, m_rastermapDataBuffers.end());
+
+			RastermapFactory_p pFactory = m_pBackend->rastermapFactory();
+
+			if (!pFactory)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "CreateRastermap, but backend has no RastermapFactory.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			if (layout > uint8_t(Rastermap::Layout::Simple))
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "CreateRastermap with a layout that is not known.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			Rastermap::Blueprint bp;
+
+			bp.colors = nColors;
+			bp.edges = nEdges;
+			bp.layout = Rastermap::Layout(layout);
+			bp.size = size;
+			bp.tiling = (bTiling != 0);
+
+			m_vObjects[objectId] = pFactory->createRastermap(bp);			// Null, with an error, if the blueprint doesn't hold.
+			break;
+		}
+
+		case GfxStream::ChunkId::SetRastermapColors:
+		{
+			uint16_t	objectId, begin, end, filler;
+
+			decoder >> objectId;
+			decoder >> begin;
+			decoder >> end;
+			decoder >> filler;
+
+			const int nBytes = header.size - 8;
+			const int nColors = int(end) - int(begin);
+
+			Rastermap * pRastermap = _rastermapOf(objectId);
+
+			if (!pRastermap || nColors < 0 || nBytes != nColors * int(sizeof(Color)))
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetRastermapColors with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			int memAllocated = sizeof(Color) * nColors;
+			auto * pColors = (Color*) Base::memStackAlloc(memAllocated);
+
+			for (int i = 0; i < nColors; i++)
+				decoder >> pColors[i];
+
+			pRastermap->setColors(begin, end, pColors);						// Checks the range.
+
+			Base::memStackFree(memAllocated);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetRastermapTint:
+		{
+			uint16_t	objectId, color;
+
+			decoder >> objectId;
+			decoder >> color;
+
+			int nBytes = header.size - 4;
+
+			Rastermap * pRastermap = _rastermapOf(objectId);
+
+			if (!pRastermap || nBytes <= 0 || nBytes > TintTools::c_maxSerializedTintBytes)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetRastermapTint with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			uint8_t buffer[TintTools::c_maxSerializedTintBytes];
+			decoder >> GfxStream::ReadBytes{ nBytes, buffer };
+
+			int bytesRead;
+			Tint_p pTint = TintTools::deserializeTint(buffer, bytesRead);
+
+			if (pTint && color < pRastermap->nbColors())
+				pRastermap->setTint(color, pTint);
+			break;
+		}
+
+		case GfxStream::ChunkId::RastermapUpdate:
+		{
+			uint16_t	objectId, kind;
+			int			numbers[4];
+
+			decoder >> objectId;
+			decoder >> kind;
+			decoder >> numbers[0];
+			decoder >> numbers[1];
+			decoder >> numbers[2];
+			decoder >> numbers[3];
+
+			Rastermap * pRastermap = _rastermapOf(objectId);
+
+			// How much is to come, which is all there is to check until it has.
+
+			int64_t expected = -1;
+
+			if (pRastermap && numbers[0] >= 0 && numbers[1] >= 0 && numbers[2] >= 0 && numbers[3] >= 0)
+			{
+				if (kind == GfxStream::RastermapUpdateKind::Content)
+					expected = (int64_t(numbers[0]) + int64_t(numbers[1]) * 2 + int64_t(numbers[2])) * 4 + ((int64_t(numbers[3]) + 3) & ~int64_t(3));
+				else if (kind == GfxStream::RastermapUpdateKind::Samples && numbers[0] < numbers[1] && numbers[1] <= pRastermap->nbSamples())
+					expected = int64_t(numbers[1] - numbers[0]) * pRastermap->rowEdges() * 4;
+			}
+
+			auto it = std::remove_if(m_rastermapDataBuffers.begin(), m_rastermapDataBuffers.end(), [objectId](const RastermapDataBuffer& b) { return b.objectId == objectId; });
+
+			if (it != m_rastermapDataBuffers.end())
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "RastermapUpdate before the data of the previous update had arrived. It is dropped.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				m_rastermapDataBuffers.erase(it, m_rastermapDataBuffers.end());
+			}
+
+			if (expected <= 0 || expected > int64_t(1) << 30)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "RastermapUpdate with invalid objectId, kind or numbers", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			auto& pending = m_rastermapDataBuffers.emplace_back();
+
+			pending.objectId = objectId;
+			pending.kind = kind;
+			pending.expectedBytes = int(expected);
+
+			for (int i = 0; i < 4; i++)
+				pending.numbers[i] = numbers[i];
+
+			break;
+		}
+
+		case GfxStream::ChunkId::RastermapData:
+		{
+			GfxStream::DataInfo dataInfo;
+			decoder >> dataInfo;
+
+			auto pData = _findRastermapDataBuffer(uint16_t(dataInfo.objectId));
+
+			// The buffer is as large as the stream says, which is to be what the update said,
+			// or somewhat more if the data is compressed.
+
+			if (!pData || dataInfo.bufferSize < pData->expectedBytes || int64_t(dataInfo.bufferSize) > int64_t(pData->expectedBytes) * 2 + 4096)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "RastermapData without a RastermapUpdate before it, or of another size than that said", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				m_pDecoder->skip(header.size - dataInfo.encodedSize);
+
+				if (pData)
+					m_rastermapDataBuffers.erase(m_rastermapDataBuffers.begin() + (pData - m_rastermapDataBuffers.data()));
+				break;
+			}
+
+			_loadIntoDataBuffer(dataInfo, pData->data, header.size - dataInfo.encodedSize);
+
+			if (dataInfo.bLastChunk)
+				_applyRastermapUpdate(pData);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetRastermapEdgeColors:
+		{
+			uint16_t	objectId, nEdges;
+
+			decoder >> objectId;
+			decoder >> nEdges;
+
+			const int nBytes = header.size - 4;
+
+			Rastermap * pRastermap = _rastermapOf(objectId);
+
+			if (!pRastermap || nEdges > nBytes || nEdges > Rastermap::maxBandEdges())
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetRastermapEdgeColors with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			uint8_t colors[256];
+			decoder >> GfxStream::ReadBytes{ nEdges, colors };
+
+			if (nBytes > nEdges)
+				m_pDecoder->skip(nBytes - nEdges);
+
+			for (int edge = 0; edge < nEdges && edge < pRastermap->rowEdges(); edge++)
+				pRastermap->setEdgeColor(edge, colors[edge]);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetRastermapRenderEdges:
+		{
+			uint16_t	objectId, nEdges;
+
+			decoder >> objectId;
+			decoder >> nEdges;
+
+			Rastermap * pRastermap = _rastermapOf(objectId);
+
+			if (!pRastermap)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetRastermapRenderEdges with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			pRastermap->setRenderEdges(nEdges);
+			break;
+		}
+
+		case GfxStream::ChunkId::DeleteRastermap:
+		{
+			uint16_t	objectId;
+
+			decoder >> objectId;
+
+			auto it = std::remove_if(m_rastermapDataBuffers.begin(), m_rastermapDataBuffers.end(), [objectId](const RastermapDataBuffer& b) { return b.objectId == objectId; });
+			m_rastermapDataBuffers.erase(it, m_rastermapDataBuffers.end());
+
+			if (!_rastermapOf(objectId))
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "DeleteRastermap with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			m_vObjects[objectId] = nullptr;
+			break;
+		}
+
 		default:
 			// We don't know how to handle this, so let's just skip it
 
@@ -1290,6 +1555,77 @@ namespace wax
 		}
 
 		return true;
+	}
+
+	//____ _rastermapOf() _______________________________________________________
+	// The rastermap an objectId of the stream is, null if it is none.
+
+	Rastermap * StreamPlayer::_rastermapOf( uint16_t objectId )
+	{
+		if (objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || !m_vObjects[objectId]->isInstanceOf(Rastermap::TYPEINFO))
+			return nullptr;
+
+		return static_cast<Rastermap*>(m_vObjects[objectId].rawPtr());
+	}
+
+	//____ _findRastermapDataBuffer() ___________________________________________
+
+	StreamPlayer::RastermapDataBuffer * StreamPlayer::_findRastermapDataBuffer( uint16_t objectId )
+	{
+		for( auto& data : m_rastermapDataBuffers )
+			if( data.objectId == objectId )
+				return &data;
+
+		return nullptr;
+	}
+
+	//____ _applyRastermapUpdate() ______________________________________________
+	/*
+		Applies a RastermapUpdate whose data has all arrived, and drops the buffer. Content is
+		checked by the rastermap as it takes it, see Rastermap::importContent(): nothing in it
+		is relied on here but that it is as many bytes as the update said.
+	*/
+
+	void StreamPlayer::_applyRastermapUpdate( RastermapDataBuffer * pData )
+	{
+		Rastermap * pRastermap = _rastermapOf(pData->objectId);
+
+		if (!pRastermap || pData->data.size != pData->expectedBytes)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "RastermapData is not as much as its RastermapUpdate said. The update is dropped.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		}
+		else if (pData->kind == GfxStream::RastermapUpdateKind::Content)
+		{
+			const uint8_t * p = pData->data.pBuffer;
+
+			Rastermap::Content content;
+
+			content.nRows = pData->numbers[0];
+			content.nBands = pData->numbers[1];
+			content.nPositions = pData->numbers[2];
+			content.nEdgeColors = pData->numbers[3];
+
+			content.pRows = (const uint32_t*) p;
+			p += size_t(content.nRows) * 4;
+
+			content.pBands = (const uint32_t*) p;
+			p += size_t(content.nBands) * 8;
+
+			content.pPositions = (const spx*) p;
+			p += size_t(content.nPositions) * 4;
+
+			content.pEdgeColors = p;
+
+			pRastermap->importContent(content);
+		}
+		else
+		{
+			const int nEdges = pRastermap->rowEdges();
+
+			pRastermap->importSamples((const spx*) pData->data.pBuffer, 0, nEdges, pData->numbers[0], pData->numbers[1], 1, nEdges);
+		}
+
+		m_rastermapDataBuffers.erase(m_rastermapDataBuffers.begin() + (pData - m_rastermapDataBuffers.data()));
 	}
 
 	//____ _findWarpmapDataBuffer() _____________________________________________

@@ -234,6 +234,24 @@ namespace wax
 
 		std::vector<WarpmapDataBuffer>	m_warpmapDataBuffers;
 
+		// What a RastermapUpdate said is coming, kept until all of it has: the content of a
+		// rastermap, or samples. See GfxStream::RastermapUpdateKind.
+
+		struct RastermapDataBuffer
+		{
+			uint16_t			objectId = 0;
+			uint16_t			kind = 0;
+			int					numbers[4] = { 0, 0, 0, 0 };
+			int					expectedBytes = 0;
+			DataBuffer			data;
+		};
+
+		std::vector<RastermapDataBuffer>	m_rastermapDataBuffers;
+
+		Rastermap *				_rastermapOf( uint16_t objectId );
+		RastermapDataBuffer *	_findRastermapDataBuffer( uint16_t objectId );
+		void					_applyRastermapUpdate( RastermapDataBuffer * pData );
+
 		WarpmapDataBuffer *	_findWarpmapDataBuffer( uint16_t objectId );
 		void				_applyWarpmapUpdate( WarpmapDataBuffer * pData );
 

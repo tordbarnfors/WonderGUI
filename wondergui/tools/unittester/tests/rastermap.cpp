@@ -25,6 +25,13 @@
 #include <wg_plugingfxdevice.h>
 #include <wg_pluginrastermap.h>
 #include <wg_pluginrastermapfactory.h>
+#include <wax_softsurfacefactory.h>
+#include <wax_softedgemapfactory.h>
+#include <wax_streambackend.h>
+#include <wax_streamplayer.h>
+#include <wax_streamencoder.h>
+#include <wax_streamrastermap.h>
+#include <wax_gfxstream.h>
 
 #include <algorithm>
 #include <cmath>
@@ -315,6 +322,8 @@ RastermapTest::RastermapTest()
 	ADD_TEST(cApiTest);
 	ADD_TEST(contentTransferTest);
 	ADD_TEST(pluginTest);
+	ADD_TEST(streamTest);
+	ADD_TEST(streamErrorsTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -2487,6 +2496,494 @@ bool RastermapTest::pluginTest(std::ostream& output)
 	}
 
 	return true;
+}
+
+//____ streamTest() ___________________________________________________________
+// Rastermaps made with the factory of a StreamBackend and drawn through the stream come out
+// at the receiving end as when made and drawn there: figures, whose content is sent as it is
+// kept, also when written anew, a wave, whose samples are sent as they are imported, colors
+// more than a chunk holds, Tints, edge colors, render edges, tiling and Warpmaps.
+
+namespace
+{
+	// What plays a stream onto a canvas of its own.
+
+	struct StreamReceiver
+	{
+		StreamReceiver()
+		{
+			pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true));
+
+			auto pBackend = SoftBackend::create();
+			addDefaultSoftKernels(pBackend);
+			pBackend->defineCanvas(CanvasRef::Default, pCanvas);
+
+			pPlayer = StreamPlayer::create(pBackend, SoftSurfaceFactory::create(), SoftEdgemapFactory::create());
+			pEncoder = StreamEncoder::create({ pPlayer, pPlayer->input });
+
+			auto pStreamBackend = StreamBackend::create(pEncoder);
+			pStreamBackend->defineCanvas(CanvasRef::Default, c_canvasSize, PixelFormat::ARGB_8, 64, ColorSpace::Linear);
+
+			pDevice = GfxDeviceGen2::create(pStreamBackend);
+		}
+
+		Pixels render(Color background, const Scene& scene)
+		{
+			pDevice->beginRender();
+			pDevice->beginCanvasUpdate(CanvasRef::Default);
+			pDevice->setBlendMode(BlendMode::Replace);
+			pDevice->fill(background);
+			pDevice->setBlendMode(BlendMode::Blend);
+			scene(pDevice);
+			pDevice->endCanvasUpdate();
+			pDevice->endRender();
+
+			Pixels pixels(c_canvasSize.w * c_canvasSize.h * 4, 0);
+
+			auto buffer = pCanvas->allocPixelBuffer();
+			pCanvas->pushPixels(buffer);
+			for (int y = 0; y < c_canvasSize.h; y++)
+				std::memcpy(pixels.data() + y * c_canvasSize.w * 4, buffer.pixels + y * buffer.pitch, c_canvasSize.w * 4);
+			pCanvas->freePixelBuffer(buffer);
+
+			return pixels;
+		}
+
+		SoftSurface_p		pCanvas;
+		StreamPlayer_p		pPlayer;
+		StreamEncoder_p		pEncoder;
+		GfxDeviceGen2_p		pDevice;
+	};
+}
+
+bool RastermapTest::streamTest(std::ostream& output)
+{
+	const Color background = Color(800, 1500, 2600, 4096);
+	const Tint_p pTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.6f });
+
+	auto scene = [&](GfxDevice* pDevice)
+	{
+		RastermapFactory_p pFactory = pDevice->rastermapFactory();
+
+		// A figure, drawn, then changed and drawn again: the first one is held by its draw, so
+		// the second is a new rastermap with content of its own.
+
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = pFactory));
+
+		const CoordSPX roof[5] = { { 64 * 2, 64 * 9 + 30 }, { 64 * 16 + 20, 64 * 2 + 40 }, { 64 * 30, 64 * 9 + 30 }, { 64 * 30, 64 * 27 + 50 }, { 64 * 2, 64 * 27 + 50 } };
+
+		pFigure->addPolygon(5, roof, Color(4096, 1200, 300, 4096));
+		pFigure->addEllipse({ 64 * 6, 64 * 12, 64 * 16, 64 * 12 + 20 }, Color(300, 2000, 4096, 3000));
+		pFigure->draw(pDevice, { 64 * 4, 64 * 2 });
+
+		pFigure->addRect({ 64 * 20, 64 * 4, 64 * 14, 64 * 9 + 20 }, Color(600, 4096, 900, 3500));
+		pFigure->draw(pDevice, { 64 * 40, 64 * 2 });
+		pDevice->flipDrawRastermap({ 64 * 80, 64 * 2 }, pFigure->rastermap(), GfxFlip::Rot90);
+
+		// One written anew in place, which nothing else holds: content sent twice to the same one.
+
+		{
+			auto pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { 30, 8 }, _.colors = 2));
+
+			const Color colors[2] = { Color::White, Color(4096, 0, 0, 3000) };
+			pMap->setColors(0, 2, colors);
+
+			for (int pass = 0; pass < 2; pass++)
+			{
+				pMap->beginContent();
+
+				for (int y = 0; y < 8; y++)
+				{
+					pMap->beginRow();
+					pMap->addBand(pass == 0 ? 64 : 30);
+					pMap->addEdge(64 * 2 + y * 40, 64 * 2 + y * 40 + 40, 1 + pass);
+					pMap->addEdge(64 * 20 - y * 30, 64 * 20 - y * 30 - 30, 0);
+				}
+
+				pMap->endContent();
+			}
+
+			pDevice->drawRastermap({ 64 * 4, 64 * 32 }, pMap);
+		}
+
+		// A wave: samples, then some of them again, a Tint, a color changed and the Tint taken off.
+
+		auto pWave = RastermapWave::create(WGBP(RastermapWave, _.size = { 64 * 50, 64 * 30 }, _.tint = pTint, _.outlineColor = Color::White,
+												_.topOutlineThickness = 3 * 64, _.bottomOutlineThickness = 64, _.factory = pFactory));
+
+		std::vector<spx> top(51), bottom(51);
+
+		for (int i = 0; i <= 50; i++)
+		{
+			top[i] = spx((10 + 6 * std::sin(i * 0.3)) * 64);
+			bottom[i] = spx((22 - 9 * std::sin(i * 0.2)) * 64);
+		}
+
+		pWave->setSamples(0, 51, top.data(), bottom.data());
+		pWave->generate();
+		pWave->setSamples(20, 35, bottom.data() + 5, nullptr);
+		pWave->setOutlineColor(Color(4096, 0, 4096, 4096));
+		pWave->draw(pDevice, { 64 * 74, 64 * 34 });
+
+		pWave->clearTint();
+		pWave->setColor(Color(300, 4096, 300, 3000));
+		pWave->draw(pDevice, { 64 * 2, 64 * 42 }, GfxFlip::Rot90);
+
+		// A ring.
+
+		std::vector<RingSlice> slices = { { 0.3f, Color::Red }, { 0.25f, Color::Green }, { 0.2f, Color(600, 800, 4096, 2500) } };
+
+		RingSpec spec;
+		spec.rect = { 64 * 2, 64 * 2 + 20, 64 * 36, 64 * 36 };
+		spec.thickness = 9 * 64;
+		spec.outline = 64;
+		spec.outlineColor = Color::White;
+		spec.nSlices = int(slices.size());
+		spec.pSlices = slices.data();
+
+		auto pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), spec);
+		pRing->draw(pDevice, { 64 * 36, 64 * 36 });
+
+		// More colors than a chunk holds, some with a Tint, in stripes.
+
+		{
+			const int c_stripes = 200;
+
+			auto pStripes = pFactory->createRastermap(WGBP(Rastermap, _.size = { 100, 6 }, _.colors = c_stripes));
+
+			std::vector<Color> colors(c_stripes);
+			for (int i = 0; i < c_stripes; i++)
+				colors[i] = Color((i * 97) % 4097, (i * 31) % 4097, (i * 173) % 4097, 4096);
+
+			pStripes->setColors(0, c_stripes, colors.data());
+			pStripes->setTint(3, pTint);
+			pStripes->setTint(150, pTint);
+
+			pStripes->beginContent();
+			pStripes->beginRow();
+			pStripes->addBand(64);
+
+			for (int i = 0; i < c_stripes; i++)
+				pStripes->addEdge(i * 32, i * 32, i + 1);
+
+			pStripes->endContent();
+
+			pDevice->tileRastermap({ 64 * 4, 64 * 76, 64 * 30, 64 * 12 }, pStripes);
+			pDevice->drawRastermap({ 64 * 20, 64 * 120 }, pStripes);
+		}
+
+		// Tiling, with a color and render edges set.
+
+		{
+			auto pTiled = pFactory->createRastermap(WGBP(Rastermap, _.size = { 16, 12 }, _.colors = 2, _.edges = 3, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+
+			const Color colors[2] = { Color(4096, 4096, 0, 3000), Color(0, 4096, 4096, 4096) };
+			pTiled->setColors(0, 2, colors);
+
+			std::vector<spx> samples(3 * 12);
+
+			for (int i = 0; i < 12; i++)
+			{
+				samples[i] = spx(64 * 2 + 30 * std::abs(i - 6));
+				samples[12 + i] = 64 * 9 + i * 6;
+				samples[24 + i] = 64 * 14;
+			}
+
+			pTiled->importSamples(samples.data(), 0, 3, 0, 12);
+			pTiled->setEdgeColor(1, 0);
+			pTiled->setEdgeColor(2, 2);
+			pTiled->setRenderEdges(2);
+
+			pDevice->tileRastermap({ 64 * 80, 64 * 70, 64 * 44, 64 * 30 }, pTiled, { 64 * 3, 64 * 5 });
+		}
+
+		// Through a Warpmap.
+
+		auto pWarpmap = CircularWarp::create(WGBP(CircularWarp, _.size = { 40, 40 }, _.sourceSize = { 64 * 30, 64 * 50 }, _.topRadius = 19 * 64, _.bottomRadius = 5 * 64), pDevice->warpmapFactory())->generate();
+
+		pDevice->warpDrawRastermap({ 64 * 40, 64 * 84 }, pWarpmap, pWave->rastermap());
+		pDevice->flipWarpDrawRastermap({ 64 * 84, 64 * 86 }, pWarpmap, pFigure->rastermap(), GfxFlip::FlipY, { 64 * 2, 0 });
+	};
+
+	const Pixels direct = render(TestBackend::Soft, background, scene);
+
+	TEST_ASSERT(direct != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	StreamReceiver receiver;
+
+	TEST_ASSERT(receiver.pDevice->rastermapFactory() != nullptr);
+
+	{
+		auto pMap = receiver.pDevice->rastermapFactory()->createRastermap(WGBP(Rastermap, _.size = { 4, 4 }));
+		TEST_ASSERT(pMap && pMap->isInstanceOf(StreamRastermap::TYPEINFO));
+	}
+
+	if (!compare(output, "Streamed", receiver.render(background, scene), "streamed", direct, "direct", 0))
+		return false;
+
+	// And once more through the same stream, where the ids of the first round are free again.
+
+	return compare(output, "Streamed again", receiver.render(background, scene), "streamed", direct, "direct", 0);
+}
+
+//____ streamErrorsTest() _____________________________________________________
+// What a stream says about a rastermap is not trusted. Chunks that do not hold are reported
+// and dropped, and the player goes on: data without an update before it, an update for what
+// is not a rastermap, content of another size than its update said, content that points
+// outside itself, samples outside those there are, colors and Tints outside those it has.
+
+bool RastermapTest::streamErrorsTest(std::ostream& output)
+{
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	StreamReceiver receiver;
+	StreamEncoder& encoder = *receiver.pEncoder;
+
+	// A rastermap of each layout, drawn, to know what they look like before anything is wrong.
+
+	Rastermap_p pComplex = receiver.pDevice->rastermapFactory()->createRastermap(WGBP(Rastermap, _.size = { 20, 10 }, _.colors = 2));
+	Rastermap_p pSimple = receiver.pDevice->rastermapFactory()->createRastermap(WGBP(Rastermap, _.size = { 20, 10 }, _.colors = 2, _.edges = 2, _.layout = Rastermap::Layout::Simple));
+
+	const uint16_t complexId = static_cast<StreamRastermap*>(pComplex.rawPtr())->inStreamId();
+	const uint16_t simpleId = static_cast<StreamRastermap*>(pSimple.rawPtr())->inStreamId();
+
+	const Color colors[2] = { Color::White, Color(4096, 0, 0, 3000) };
+
+	pComplex->setColors(0, 2, colors);
+	pSimple->setColors(0, 2, colors);
+
+	pComplex->beginContent();
+
+	for (int y = 0; y < 10; y++)
+	{
+		pComplex->beginRow();
+		pComplex->addBand(64);
+		pComplex->addEdge(64 * 2 + y * 20, 64 * 2 + y * 20 + 20, 1);
+		pComplex->addEdge(64 * 15, 64 * 15, 2);
+		pComplex->addEdge(64 * 18, 64 * 18, 0);
+	}
+
+	pComplex->endContent();
+
+	std::vector<spx> samples(2 * 11);
+
+	for (int i = 0; i <= 10; i++)
+	{
+		samples[i] = 64 * 3 + i * 25;
+		samples[11 + i] = 64 * 16 - i * 10;
+	}
+
+	pSimple->importSamples(samples.data(), 0, 2, 0, 11);
+
+	auto scene = [&](GfxDevice* pDevice)
+	{
+		pDevice->drawRastermap({ 64 * 4, 64 * 4 }, pComplex);
+		pDevice->drawRastermap({ 64 * 40, 64 * 4 }, pSimple);
+	};
+
+	const Pixels good = receiver.render(background, scene);
+
+	TEST_ASSERT(good != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+	// What is wrong is written to the stream by hand, and the errors counted.
+
+	int nErrors = 0;
+	auto pOldHandler = wax::Base::errorHandler();
+	wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+
+	auto update = [&](uint16_t id, uint16_t kind, int a, int b, int c, int d)
+	{
+		encoder << GfxStream::Header{ GfxStream::ChunkId::RastermapUpdate, 0, 20 };
+		encoder << id;
+		encoder << kind;
+		encoder << (int32_t) a;
+		encoder << (int32_t) b;
+		encoder << (int32_t) c;
+		encoder << (int32_t) d;
+	};
+
+	auto data = [&](uint16_t id, const std::vector<uint32_t>& words)
+	{
+		const uint16_t bytes = uint16_t(words.size() * 4);
+
+		encoder << GfxStream::Header{ GfxStream::ChunkId::RastermapData, 0, uint16_t(bytes + GfxStream::DataInfoSize) };
+
+		GfxStream::DataInfo info;
+		info.objectId = int16_t(id);
+		info.bufferSize = bytes;
+		info.chunkOffset = 0;
+		info.compression = wax::Util::makeEndianSpecificToken('N', 'O', 'N', 'E');
+		info.dataStart = 0;
+		info.bFirstChunk = true;
+		info.bLastChunk = true;
+		info.bPadded = false;
+
+		encoder << info;
+		encoder << GfxStream::WriteBytes{ bytes, words.data() };
+	};
+
+	auto expectErrors = [&](const char* pWhat, int n)
+	{
+		encoder.flush();
+
+		const int got = nErrors;
+		nErrors = 0;
+
+		if (got != n)
+		{
+			output << pWhat << ": " << got << " errors reported, " << n << " expected." << std::endl;
+			return false;
+		}
+
+		return true;
+	};
+
+	bool bOk = true;
+
+	const uint16_t c_content = GfxStream::RastermapUpdateKind::Content, c_samples = GfxStream::RastermapUpdateKind::Samples;
+
+	// Nothing of these changes any rastermap.
+
+	data(complexId, { 0, 0, 0, 0 });
+	bOk = expectErrors("Data without an update", 1) && bOk;
+
+	update(999, c_content, 10, 0, 0, 0);
+	bOk = expectErrors("Update of an id that is nothing", 1) && bOk;
+
+	update(complexId, 7, 10, 0, 0, 0);
+	bOk = expectErrors("Update of a kind that is not known", 1) && bOk;
+
+	update(complexId, c_content, 10, -1, 0, 0);
+	bOk = expectErrors("Update with a negative number", 1) && bOk;
+
+	update(complexId, c_content, 10, 0x7FFFFFFF, 0x7FFFFFFF, 0);
+	bOk = expectErrors("Update of more than can be", 1) && bOk;
+
+	update(simpleId, c_samples, 5, 12, 0, 0);
+	bOk = expectErrors("Samples beyond those there are", 1) && bOk;
+
+	update(simpleId, c_samples, 6, 6, 0, 0);
+	bOk = expectErrors("No samples", 1) && bOk;
+
+	update(complexId, c_content, 10, 1, 4, 2);			// 10 rows, a band, 4 positions, 2 colors: 23 words.
+	data(complexId, { 0, 0, 0, 0 });
+	bOk = expectErrors("Data of another size than its update said", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::SetRastermapColors, 0, 8 + 8 };
+	encoder << uint16_t(999) << uint16_t(0) << uint16_t(1) << uint16_t(0) << Color::Red;
+	bOk = expectErrors("Colors of an id that is nothing", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::SetRastermapColors, 0, 8 + 8 };
+	encoder << complexId << uint16_t(0) << uint16_t(2) << uint16_t(0) << Color::Red;
+	bOk = expectErrors("Colors that are not as many as said", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::SetRastermapRenderEdges, 0, 4 };
+	encoder << uint16_t(999) << uint16_t(1);
+	bOk = expectErrors("Render edges of an id that is nothing", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::SetRastermapEdgeColors, 0, 4 + 2 };
+	encoder << complexId << uint16_t(300) << uint16_t(0);
+	bOk = expectErrors("More edge colors than a band has edges", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::CreateRastermap, 0, 16 };
+	encoder << uint16_t(500) << SizeI(10, 10) << uint16_t(1) << uint16_t(0) << uint8_t(9) << uint8_t(0);
+	bOk = expectErrors("A rastermap of a layout that is not known", 1) && bOk;
+
+	encoder << GfxStream::Header{ GfxStream::ChunkId::CreateRastermap, 0, 16 };
+	encoder << uint16_t(500) << SizeI(10, 0) << uint16_t(1) << uint16_t(0) << uint8_t(0) << uint8_t(0);
+	bOk = expectErrors("A rastermap without a size", 1) && bOk;
+
+	wax::Base::setErrorHandler(pOldHandler);
+
+	if (!bOk)
+		return false;
+
+	if (!compare(output, "After what was dropped", receiver.render(background, scene), "after", good, "before", 0))
+		return false;
+
+	// Content that is as much as said but points outside itself is refused by the rastermap,
+	// which is left empty: only the simple one is drawn after it.
+
+	nErrors = 0;
+	wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+
+	{
+		std::vector<uint32_t> words;
+
+		for (int y = 0; y < 10; y++)
+			words.push_back((0u << 8) | 1);								// Every row has band 0.
+
+		words.push_back(100);											// Its lists are at 100, of 4 positions.
+		words.push_back((2u << 18) | (63u << 26));
+		words.insert(words.end(), { 64 * 2, 64 * 9, 64 * 3, 64 * 9 });
+		words.push_back(0x00000001);									// Two entries of color, as a word.
+
+		update(complexId, c_content, 10, 1, 4, 2);
+		data(complexId, words);
+	}
+
+	bOk = expectErrors("Content that points outside itself", 1);
+
+	wax::Base::setErrorHandler(pOldHandler);
+
+	if (!bOk)
+		return false;
+
+	const Pixels onlySimple = receiver.render(background, scene);
+	const Pixels expected = render(TestBackend::Soft, background, [&](GfxDevice* pDevice)
+	{
+		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 20, 10 }, _.colors = 2, _.edges = 2, _.layout = Rastermap::Layout::Simple));
+		pMap->setColors(0, 2, colors);
+		pMap->importSamples(samples.data(), 0, 2, 0, 11);
+		pDevice->drawRastermap({ 64 * 40, 64 * 4 }, pMap);
+	});
+
+	if (!compare(output, "After content was refused", onlySimple, "streamed", expected, "the simple one alone", 0))
+		return false;
+
+	// Content that holds, by hand, is taken: the same band with its lists where they are.
+
+	{
+		std::vector<uint32_t> words;
+
+		for (int y = 0; y < 10; y++)
+			words.push_back((0u << 8) | 1);
+
+		words.push_back(0);
+		words.push_back((2u << 18) | (63u << 26));
+		words.insert(words.end(), { 64 * 2, 64 * 9, 64 * 3, 64 * 9 });
+		words.push_back(0x00000001);
+
+		update(complexId, c_content, 10, 1, 4, 2);
+		data(complexId, words);
+		encoder.flush();
+	}
+
+	const Pixels byHand = receiver.render(background, scene);
+	const Pixels byHandExpected = render(TestBackend::Soft, background, [&](GfxDevice* pDevice)
+	{
+		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 20, 10 }, _.colors = 2));
+		pMap->setColors(0, 2, colors);
+		pMap->beginContent();
+
+		for (int y = 0; y < 10; y++)
+		{
+			pMap->beginRow();
+			pMap->addBand(64);
+			pMap->addEdge(64 * 2, 64 * 3, 1);
+			pMap->addEdge(64 * 9, 64 * 9, 0);
+		}
+
+		pMap->endContent();
+		pDevice->drawRastermap({ 64 * 4, 64 * 4 }, pMap);
+
+		auto pSimpleMap = SoftRastermap::create(WGBP(Rastermap, _.size = { 20, 10 }, _.colors = 2, _.edges = 2, _.layout = Rastermap::Layout::Simple));
+		pSimpleMap->setColors(0, 2, colors);
+		pSimpleMap->importSamples(samples.data(), 0, 2, 0, 11);
+		pDevice->drawRastermap({ 64 * 40, 64 * 4 }, pSimpleMap);
+	});
+
+	return compare(output, "Content written by hand", byHand, "streamed", byHandExpected, "made at the receiving end", 0);
 }
 
 //____ colorsTest() ___________________________________________________________

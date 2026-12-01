@@ -697,6 +697,136 @@ namespace wax
 				break;
 			}
 
+			case GfxStream::ChunkId::CreateRastermap:
+			{
+				uint16_t	rastermapId, nColors, nEdges;
+				SizeI		size;
+				uint8_t		layout, bTiling;
+
+				decoder >> rastermapId;
+				decoder >> size;
+				decoder >> nColors;
+				decoder >> nEdges;
+				decoder >> layout;
+				decoder >> bTiling;
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				m_charStream << "    size        = " << size.w << ", " << size.h << std::endl;
+				m_charStream << "    colors      = " << nColors << std::endl;
+				m_charStream << "    edges       = " << nEdges << std::endl;
+				m_charStream << "    layout      = " << (layout == 0 ? "Complex" : layout == 1 ? "Simple" : "unknown") << std::endl;
+				m_charStream << "    tiling      = " << int(bTiling) << std::endl;
+				break;
+			}
+
+			case GfxStream::ChunkId::SetRastermapColors:
+			{
+				uint16_t	rastermapId, begin, end, filler;
+
+				decoder >> rastermapId;
+				decoder >> begin;
+				decoder >> end;
+				decoder >> filler;
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				m_charStream << "    begin       = " << begin << std::endl;
+				m_charStream << "    end         = " << end << std::endl;
+
+				decoder.skip(header.size - 8);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetRastermapTint:
+			{
+				uint16_t	rastermapId, color;
+
+				decoder >> rastermapId;
+				decoder >> color;
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				m_charStream << "    color       = " << color << std::endl;
+				m_charStream << "    tint bytes  = " << header.size - 4 << std::endl;
+
+				decoder.skip(header.size - 4);
+				break;
+			}
+
+			case GfxStream::ChunkId::RastermapUpdate:
+			{
+				uint16_t	rastermapId, kind;
+				int			numbers[4];
+
+				decoder >> rastermapId;
+				decoder >> kind;
+				decoder >> numbers[0];
+				decoder >> numbers[1];
+				decoder >> numbers[2];
+				decoder >> numbers[3];
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+
+				if (kind == GfxStream::RastermapUpdateKind::Content)
+				{
+					m_charStream << "    kind        = Content" << std::endl;
+					m_charStream << "    rows        = " << numbers[0] << std::endl;
+					m_charStream << "    bands       = " << numbers[1] << std::endl;
+					m_charStream << "    positions   = " << numbers[2] << std::endl;
+					m_charStream << "    edgeColors  = " << numbers[3] << std::endl;
+				}
+				else if (kind == GfxStream::RastermapUpdateKind::Samples)
+				{
+					m_charStream << "    kind        = Samples" << std::endl;
+					m_charStream << "    sampleBegin = " << numbers[0] << std::endl;
+					m_charStream << "    sampleEnd   = " << numbers[1] << std::endl;
+				}
+				else
+					m_charStream << "    kind        = " << kind << " (unknown)" << std::endl;
+
+				break;
+			}
+
+			case GfxStream::ChunkId::RastermapData:
+			{
+				int toSkip = _readPrintDataInfo(header.size);
+				decoder.skip(toSkip);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetRastermapEdgeColors:
+			{
+				uint16_t	rastermapId, nEdges;
+
+				decoder >> rastermapId;
+				decoder >> nEdges;
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				m_charStream << "    edges       = " << nEdges << std::endl;
+
+				decoder.skip(header.size - 4);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetRastermapRenderEdges:
+			{
+				uint16_t	rastermapId, nEdges;
+
+				decoder >> rastermapId;
+				decoder >> nEdges;
+
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				m_charStream << "    renderEdges = " << nEdges << std::endl;
+				break;
+			}
+
+			case GfxStream::ChunkId::DeleteRastermap:
+			{
+				uint16_t	rastermapId;
+
+				decoder >> rastermapId;
+				m_charStream << "    rastermapId = " << rastermapId << std::endl;
+				break;
+			}
+
 			default:
 			{
 				m_charStream << "Unknown Chunk Type: " << (int) header.type << std::endl;

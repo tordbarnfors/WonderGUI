@@ -26,6 +26,8 @@ private:
 	bool cApiTest(std::ostream& output);
 	bool contentTransferTest(std::ostream& output);
 	bool pluginTest(std::ostream& output);
+	bool streamTest(std::ostream& output);
+	bool streamErrorsTest(std::ostream& output);
 	bool colorsTest(std::ostream& output);
 	bool coverageTest(std::ostream& output);
 	bool toleranceTest(std::ostream& output);

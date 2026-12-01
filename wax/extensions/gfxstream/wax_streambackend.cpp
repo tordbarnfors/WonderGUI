@@ -30,6 +30,8 @@
 #include <wax_streamedgemapfactory.h>
 #include <wax_streamwarpmap.h>
 #include <wax_streamwarpmapfactory.h>
+#include <wax_streamrastermap.h>
+#include <wax_streamrastermapfactory.h>
 #include <wax_base.h>
 
 #include <assert.h>
@@ -61,7 +63,7 @@ namespace wax
 		m_maxEdges = maxEdges;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0305;		// 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0306;		// 3.6: Rastermaps. 3.5: Commands refer to objects by index in the object table.
 	}
 
 	StreamBackend::StreamBackend(const Blueprint& bp)
@@ -76,7 +78,7 @@ namespace wax
 		m_pColorCompressor		= bp.colorCompressor;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0305;		// 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0306;		// 3.6: Rastermaps. 3.5: Commands refer to objects by index in the object table.
 	}
 
 
@@ -198,6 +200,8 @@ namespace wax
 				* it++ = static_cast<StreamEdgemap*>(pObj)->inStreamId();
 			else if( pObj->typeInfo() == StreamWarpmap::TYPEINFO )
 				* it++ = static_cast<StreamWarpmap*>(pObj)->inStreamId();
+			else if( pObj->typeInfo() == StreamRastermap::TYPEINFO )
+				* it++ = static_cast<StreamRastermap*>(pObj)->inStreamId();
 			else
 			{
 				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Unknown object type in object list.", this, &StreamBackend::TYPEINFO, __func__, __FILE__, __LINE__);				
@@ -355,6 +359,16 @@ namespace wax
 			m_pEdgemapFactory = StreamEdgemapFactory::create(m_pEncoder);
 
 		return m_pEdgemapFactory;
+	}
+
+	//____ rastermapFactory() ____________________________________________________
+
+	RastermapFactory_p StreamBackend::rastermapFactory()
+	{
+		if( !m_pRastermapFactory )
+			m_pRastermapFactory = StreamRastermapFactory::create(m_pEncoder);
+
+		return m_pRastermapFactory;
 	}
 
 	//____ warpmapFactory() ______________________________________________________

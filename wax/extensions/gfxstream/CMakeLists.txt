@@ -43,6 +43,10 @@ set( SOURCES
 	wax_streamedgemap.h
 	wax_streamedgemapfactory.cpp
 	wax_streamedgemapfactory.h
+	wax_streamrastermap.cpp
+	wax_streamrastermap.h
+	wax_streamrastermapfactory.cpp
+	wax_streamrastermapfactory.h
 	wax_streamwarpmap.cpp
 	wax_streamwarpmap.h
 	wax_streamwarpmapfactory.cpp

@@ -153,7 +153,7 @@ In this order:
 4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
    and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
    plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
-   drawn through a Warpmap, the C API and plugins, see under Decided. **Left:** stream.
+   drawn through a Warpmap, the C API, plugins and streams, see under Decided.
    Decided with Tord 2026-12-01 for the GPU backends:
    - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
      those that runs here, then the others from the same shaders.
@@ -176,7 +176,6 @@ What rastermaps lack to stand in for them:
 
 - **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
-- Stream, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
@@ -1287,6 +1286,37 @@ edges of a row gone through.
   pixels as when made with the host's factory and drawn by the host. pluginworkbench is
   built with it, not run: it needs a window.
 
+### Rastermaps: streams (2026-12-01)
+
+- **StreamRastermap sends what is set and written,** as StreamEdgemap does, and keeps the
+  content itself for what reads it. `StreamBackend::rastermapFactory()` makes them, and the
+  object table of a session has their ids. The draws are commands like any other and need
+  nothing of the stream.
+- **Eight chunks, 36 to 43,** and the stream says it is version 3.6:
+  - `CreateRastermap`: what the blueprint has. The receiving end makes its rastermap from
+    that, so nothing more is sent until something is set.
+  - `SetRastermapColors`, at most 128 colors a chunk as a rastermap has up to 255, and
+    `SetRastermapTint` for each color that has a Tint.
+  - `RastermapUpdate` says what the `RastermapData` chunks after it hold, with four
+    numbers. Content: how many rows, bands, positions and entries of color, and the data is
+    those lists as they are kept, one after another. Samples: the first and the one after
+    the last, and the data is all edges of them as they are after the import.
+  - `SetRastermapEdgeColors`, `SetRastermapRenderEdges` and `DeleteRastermap`.
+- **StreamPlayer makes its rastermaps with the factory of its backend,** as it does
+  Warpmaps, so its `create()` is as it was. What a stream says is not trusted: an update is
+  only taken if its data is as many bytes as its numbers say, samples only where there are
+  samples, colors only as many as the chunk holds, and content is checked by the rastermap
+  as it takes it. What does not hold is reported and dropped, and the player goes on.
+- **Not compressed.** Edgemap samples are not either. The lists are small for what they
+  hold, but they are sent whole each time the content is written: see KNOWN_ISSUES.md.
+- **StreamLogger prints the chunks,** and the C API has `wax_createStreamRastermapFactory()`.
+- **Unit tests:** a scene of figures written once and anew, a wave with samples, Tints and
+  colors changed, a ring, 200 colors, a tiling rastermap with edge colors and render edges,
+  and two draws through a Warpmap comes out the same through a stream as drawn directly,
+  twice through the same stream. And 15 chunks that do not hold, written by hand, are each
+  reported once and change nothing, content that points outside itself leaves its
+  rastermap empty, and content written by hand that holds is drawn.
+
 ### Rastermaps: the generators ported (2026-12-01)
 
 What is built on edgemaps gets a twin built on rastermaps, one at a time, with the edgemap one
@@ -1401,7 +1431,7 @@ order itself.
   moved to its place among the members of the blueprint, and goes back.
 - **EdgemapDisplay needs no twin:** it draws an edgemap it is given and asks it for its size,
   which is the same with the class that takes over the name.
-- **Left:** stream, and the names.
+- **Left:** the names: edgemaps taken out, and rastermaps given their name.
 
 ### Build setup (2026-11)
 

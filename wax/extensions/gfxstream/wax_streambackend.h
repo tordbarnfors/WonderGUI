@@ -42,6 +42,7 @@ namespace wax
 		friend class RemoteSurface;
 		friend class MirrorSurface;
 		friend class StreamEdgemap;
+		friend class StreamRastermap;
 		friend class StreamWarpmap;
 
 	public:
@@ -104,6 +105,7 @@ namespace wax
 
 		SurfaceFactory_p	surfaceFactory() override;
 		EdgemapFactory_p	edgemapFactory() override;
+		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		int		maxEdges() const override;
@@ -130,6 +132,7 @@ namespace wax
 
 		SurfaceFactory_p		m_pSurfaceFactory;
 		EdgemapFactory_p		m_pEdgemapFactory;
+		RastermapFactory_p		m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Compressor_p			m_pObjectCompressor;

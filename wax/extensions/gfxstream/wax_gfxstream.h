@@ -95,12 +95,21 @@ namespace wax
 			WarpmapUpdate = 32,			// Flags (see WarpmapFlags), vertices and triangles that following WarpmapVertices and WarpmapTriangles chunks hold, and periods.
 			WarpmapVertices = 33,		// Vertices as sequences of all x, y, u, v, then w with WarpmapFlags::Weights and coverage with WarpmapFlags::Coverage, int32 each, split over chunks like EdgemapSamples. Compressed by MeshCompressor.
 			WarpmapTriangles = 34,		// Triangles as sequences of all a, b and c, int32 each, split over chunks like EdgemapSamples. Compressed by MeshCompressor.
-			DeleteWarpmap = 35
+			DeleteWarpmap = 35,
+
+			CreateRastermap = 36,			// Since 3.6. Size, number of colors, edges of a row, layout and whether it tiles: what its blueprint has.
+			SetRastermapColors = 37,		// Colors begin up to end, which makes them flat.
+			SetRastermapTint = 38,			// A Tint for one color, serialized by TintTools.
+			RastermapUpdate = 39,			// What the RastermapData chunks that follow hold, see RastermapUpdateKind.
+			RastermapData = 40,				// All of the content as it is kept, or samples, split over chunks like EdgemapSamples.
+			SetRastermapEdgeColors = 41,	// With Layout::Simple: what is right of each edge, a byte each.
+			SetRastermapRenderEdges = 42,
+			DeleteRastermap = 43
 		};
 
 		const static ChunkId      ChunkId_min      = ChunkId::OutOfData;
-		const static ChunkId      ChunkId_max      = ChunkId::DeleteWarpmap;
-		const static int          ChunkId_size     = (int)ChunkId::DeleteWarpmap + 1;
+		const static ChunkId      ChunkId_max      = ChunkId::DeleteRastermap;
+		const static int          ChunkId_size     = (int)ChunkId::DeleteRastermap + 1;
 
 		struct SPX
 		{
@@ -110,6 +119,23 @@ namespace wax
 			operator spx() const {return value;}
 			
 			spx value;
+		};
+
+		// What a RastermapUpdate says is coming, followed by four numbers:
+		//
+		// - Content: all of the content of a rastermap with Layout::Complex as it is kept, see
+		//   Rastermap::Content. The numbers are how many rows, bands, positions and entries of
+		//   color it has. The data is the row words, then two words for each band, then the
+		//   positions, 32 bits each, and then the entries of color, a byte each, with bytes
+		//   added to make them a whole number of words.
+		// - Samples: samples of a rastermap with Layout::Simple, all edges of them. The numbers
+		//   are the first sample and the one after the last, and two that are 0. The data is
+		//   the positions, 32 bits each, sample by sample.
+
+		struct RastermapUpdateKind
+		{
+			static constexpr uint16_t	Content = 0;
+			static constexpr uint16_t	Samples = 1;
 		};
 
 		// Flags of a WarpmapUpdate. Bits that aren't known are ignored.
