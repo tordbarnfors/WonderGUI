@@ -3367,14 +3367,15 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 	const Color* const* const WAX_RESTRICT pColorRows = strips.pColorRows;
 	const Color* const WAX_RESTRICT pDeviceRow = strips.pDeviceRow;
 
-	constexpr bool bFast8 = SoftFormatInfo::isLinear(DSTFORMAT);
-	constexpr int pixelBytes = SoftFormatInfo::bytesPerPixel(DSTFORMAT);
+	// What the format is like is asked of SoftFormatInfo where it is needed, in the lambdas
+	// below as well: a constexpr variable of this function is not a constant inside a lambda
+	// to MSVC, which says "expression did not evaluate to a constant" for it.
 
 	// Fixed blend color, for runs.
 
 	int16_t fixedB, fixedG, fixedR, fixedA;
 
-	if constexpr(bFast8)
+	if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 	{
 		fixedB = Color::packLinearTab[tint.fixedBlendColor.b];
 		fixedG = Color::packLinearTab[tint.fixedBlendColor.g];
@@ -3395,7 +3396,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 	{
 		int16_t inB, inG, inR, inA;
 
-		if constexpr(bFast8)
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 		{
 			inB = Color::packLinearTab[b];
 			inG = Color::packLinearTab[g];
@@ -3412,7 +3413,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 		if (bWrite)
 		{
-			if constexpr(bFast8)
+			if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 				_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
 			else
 				_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
@@ -3423,7 +3424,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 		int16_t backB, backG, backR, backA;
 		int16_t outB, outG, outR, outA;
 
-		if constexpr(bFast8)
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 		{
 			_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
 			_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
@@ -3519,7 +3520,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 		int16_t inB, inG, inR, inA;
 
-		if constexpr(bFast8)
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 		{
 			inB = Color::packLinearTab[pColor[0]];
 			inG = Color::packLinearTab[pColor[1]];
@@ -3539,15 +3540,15 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 			// The same pixel all through the run. In longer runs it is packed once and copied,
 			// unless the format leaves some bytes as they are, like the X of XRGB.
 
-			if constexpr (DSTFORMAT != SoftFormat::Undefined && !SoftFormatInfo::isIndexed(DSTFORMAT) && (pixelBytes == 1 || pixelBytes == 2 || pixelBytes == 4))
+			if constexpr (DSTFORMAT != SoftFormat::Undefined && !SoftFormatInfo::isIndexed(DSTFORMAT) && (SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 1 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4))
 			{
 				if (n >= 4)
 				{
-					using Pixel = std::conditional_t<pixelBytes == 4, uint32_t, std::conditional_t<pixelBytes == 2, uint16_t, uint8_t>>;
+					using Pixel = std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4, uint32_t, std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2, uint16_t, uint8_t>>;
 
 					Pixel cleared = 0, filled = Pixel(~Pixel(0));
 
-					if constexpr(bFast8)
+					if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 					{
 						_write_pixel_fast8<DSTFORMAT>((uint8_t*)&cleared, inB, inG, inR, inA);
 						_write_pixel_fast8<DSTFORMAT>((uint8_t*)&filled, inB, inG, inR, inA);
@@ -3560,24 +3561,24 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 					if (cleared == filled)
 					{
-						if (pixelPitch == pixelBytes)
+						if (pixelPitch == SoftFormatInfo::bytesPerPixel(DSTFORMAT))
 						{
 							uint32_t word;
-							for (int i = 0; i < 4; i += pixelBytes)
-								std::memcpy((uint8_t*)&word + i, &cleared, pixelBytes);
+							for (int i = 0; i < 4; i += SoftFormatInfo::bytesPerPixel(DSTFORMAT))
+								std::memcpy((uint8_t*)&word + i, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
 
-							int bytes = n * pixelBytes;
+							int bytes = n * SoftFormatInfo::bytesPerPixel(DSTFORMAT);
 
 							for (; bytes >= 4; bytes -= 4, pDst += 4)
 								std::memcpy(pDst, &word, 4);
 
-							for (; bytes > 0; bytes -= pixelBytes, pDst += pixelBytes)
-								std::memcpy(pDst, &cleared, pixelBytes);
+							for (; bytes > 0; bytes -= SoftFormatInfo::bytesPerPixel(DSTFORMAT), pDst += SoftFormatInfo::bytesPerPixel(DSTFORMAT))
+								std::memcpy(pDst, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
 						}
 						else
 						{
 							for (int i = 0; i < n; i++, pDst += pixelPitch)
-								std::memcpy(pDst, &cleared, pixelBytes);
+								std::memcpy(pDst, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
 						}
 
 						return;
@@ -3587,7 +3588,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 			for (int i = 0; i < n; i++, pDst += pixelPitch)
 			{
-				if constexpr(bFast8)
+				if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 					_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
 				else
 					_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
@@ -3601,7 +3602,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 			int16_t backB, backG, backR, backA;
 			int16_t outB, outG, outR, outA;
 
-			if constexpr(bFast8)
+			if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 			{
 				_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
 				_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
