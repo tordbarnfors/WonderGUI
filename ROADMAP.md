@@ -1152,6 +1152,33 @@ edges of a row gone through.
   a rastermap. To be built and run by Tord.
 - **Left:** being drawn through a Warpmap, on all backends.
 
+### Rastermaps: through a Warpmap (2026-12-01)
+
+- **Bands are stacked from the top of their row in the order they are written. Decided with
+  Tord.** Drawn as it is, what a row has of a color in a pixel is what its bands have, added
+  up, wherever they are. Through a Warpmap a pixel may be less or more than a row, and a
+  point has to be in a band. What the heights of the bands leave is at the bottom of the row.
+  The alternative, a place for each band, does not fit in a band of 8 bytes.
+- **RastermapOutline writes a band without edges where there is nothing above a band, or
+  between two,** so that the bands of a figure are where the figure has them. 8 bytes for
+  each, in the rows where a shape begins with nothing above it. Not after the last band.
+  What is written by hand, as in tests, has to do the same to be right through a Warpmap.
+- **`Device::warpDrawRastermap()` and `flipWarpDrawRastermap()`,** `Command::WarpDrawRastermap`,
+  as `warpDrawEdgemap()` with a flip: what the Warpmap has positions in is the rastermap as
+  flipped. An edgemap has no flip there, and a rastermap that stands in for one needs it, as
+  its rows are the columns of the edgemap.
+- **ReferenceBackend has the definition,** in `_warp()` beside that of edgemaps: the color at
+  each of the points a pixel is sampled at, `_rastermapColorAt()`, by row, band and edges at
+  that height. Then as a rastermap drawn as it is: the colors of the pixel by how much of it
+  each has, blended once, where there is no color nothing covered, and Tints at the center
+  of the pixel, in the rastermap.
+- **A unit test has a simple rastermap through a ring and a card in perspective within 1 level
+  of the edgemap with its samples through the same Warpmaps,** with and without a Tint, on
+  ReferenceBackend. And a figure that begins inside a row, has a notch and a part below a
+  gap, magnified four times through a Warpmap, within 8 levels of the same figure made four
+  times as large: spx are four times as large in the magnified one.
+- **Left:** the GPU backends and the software backends, which report an error for the command.
+
 ### Build setup (2026-11)
 
 - **`CMakePresets.json` is the shared build setup,** with a configure preset per WonderApp

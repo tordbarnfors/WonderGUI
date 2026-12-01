@@ -50,10 +50,13 @@ namespace wax
 	 *
 	 * Edges are straight through a row and go all the way through it. Where a figure begins or
 	 * ends inside a row, or an edge turns in it, the row is divided into bands instead, each
-	 * with a height in spx and edges of its own that go through the band. Bands have no place
-	 * in the row, only a height: what a row has of a color in a pixel is what its bands have,
-	 * added up. The heights of the bands of a row add up to at most 64, a whole row. What
-	 * they leave has no color.
+	 * with a height in spx and edges of its own that go through the band. Bands are stacked
+	 * from the top of their row in the order they are written, and their heights add up to at
+	 * most 64, a whole row. What they leave, at the bottom, has no color, and where there is
+	 * nothing above a band or between two there is a band without edges. Drawn as it is,
+	 * what a row has of a color in a pixel is what its bands have, added up, wherever they
+	 * are. Drawn through a Warpmap, where a pixel may be less or more than a row, they are
+	 * where they are.
 	 *
 	 * So nothing in a rastermap overlaps: a pixel has a part of it in each color, and is
 	 * blended once, with those parts together, see Device::drawRastermap().

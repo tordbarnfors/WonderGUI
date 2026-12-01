@@ -571,6 +571,8 @@ ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
+- **Only ReferenceBackend draws a rastermap through a Warpmap.** The software and GPU
+  backends report an error for `Device::warpDrawRastermap()` and draw nothing.
 - **MetalBackend and DX12Backend have rastermaps that have never been compiled or run,** as
   neither builds on the machine they were written on. DX12Backend also lacks the shader:
   `wax/extensions/dx12gfx/compile_shaders.py` has to be run on Windows, as it says, and until

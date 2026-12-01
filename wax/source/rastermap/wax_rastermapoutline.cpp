@@ -542,6 +542,7 @@ namespace wax
 				split++;
 
 			int64_t ya = y0;
+			int64_t gap = 0;					// Height of what there has been nothing in since the last band of the row.
 
 			while (ya < y1)
 			{
@@ -634,11 +635,22 @@ namespace wax
 
 				m_touched.clear();
 
+				// Bands are stacked from the top of their row, so where there is nothing above a
+				// band, or between two, there is a band without edges. Not after the last one.
+
 				if (nEdges > 0)
 				{
+					if (gap > 0)
+					{
+						pRastermap->addBand(int(gap));
+						gap = 0;
+					}
+
 					m_bandColors[nEdges - 1] = 0;
 					_emitBands(pRastermap, ya, yb, nEdges, originX, tolerance);
 				}
+				else
+					gap += yb - ya;
 
 				ya = yb;
 			}

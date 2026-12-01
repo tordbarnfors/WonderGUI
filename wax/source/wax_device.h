@@ -396,6 +396,14 @@ namespace wax
 		virtual void	warpBlit(CoordSPX dest, Warpmap * pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) = 0;
 		virtual void	warpDrawEdgemap(CoordSPX dest, Warpmap * pWarpmap, Edgemap * pEdgemap, CoordSPX sourceOffset = { 0,0 }) = 0;
 
+		// Draws a rastermap through a Warpmap, as warpDrawEdgemap() draws an edgemap: the
+		// Warpmap has, for each point of its rectangle at dest, a position in the rastermap,
+		// with sourceOffset added. Flipped, the positions are in the rastermap as turned or
+		// mirrored. The bands of a row are where they are stacked, see Rastermap.
+
+		virtual void	warpDrawRastermap(CoordSPX dest, Warpmap * pWarpmap, Rastermap * pRastermap, CoordSPX sourceOffset = { 0,0 }) = 0;
+		virtual void	flipWarpDrawRastermap(CoordSPX dest, Warpmap * pWarpmap, Rastermap * pRastermap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) = 0;
+
 				
 
 		// Special draw/blit methods

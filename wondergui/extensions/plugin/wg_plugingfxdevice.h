@@ -187,6 +187,8 @@ namespace wg
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset = { 0,0 }) override;
+        void	warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset = { 0,0 }) override;
+        void	flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) override;
 
         // Special draw/blit methods
 

@@ -545,15 +545,22 @@ namespace wax
 
 				case Command::WarpBlit:
 				case Command::WarpDrawEdgemap:
+				case Command::WarpDrawRastermap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
-					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : "    WarpDrawEdgemap: warpmap ");
+					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : cmd == Command::WarpDrawRastermap ? "    WarpDrawRastermap: warpmap " : "    WarpDrawEdgemap: warpmap ");
 					printObject(params.warpmap);
 
 					if (cmd == Command::WarpBlit)
 						*m_pOStream << " source: " << params.source.x << ", " << params.source.y << ", " << params.source.w << ", " << params.source.h;
+					else if (cmd == Command::WarpDrawRastermap)
+					{
+						*m_pOStream << " rastermap: ";
+						printObject(params.rastermap);
+						*m_pOStream << " with transform: " << int(params.flip);
+					}
 					else
 					{
 						*m_pOStream << " edgemap: ";

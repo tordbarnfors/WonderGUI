@@ -368,6 +368,7 @@ namespace wax
 		void				_drawScissored( const RectSPX * pClipRects, int nClipRects, int firstVertex, int nVertices );
 		void				_drawEdgemap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
 		void				_drawRastermap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
+		void				_drawWarpRastermap( const WarpParams& params, const RectSPX* pRects );
 		void				_drawShape( ShapeKind kind, const uint16_t * pPayload, const RectSPX * pRects, int nRects, const Color * pColors );
 		void				_drawWarp( Command cmd, const WarpParams& params, const RectSPX * pRects );
 

@@ -10,6 +10,8 @@
 #include <wax_softedgemap.h>
 #include <wax_softrastermap.h>
 #include <wax_softrastermapfactory.h>
+#include <wax_circularwarp.h>
+#include <wax_perspectivewarp.h>
 #include <wax_softkernels_default.h>
 #include <wax_rastermap.h>
 #include <wax_rastermappolyline.h>
@@ -300,6 +302,7 @@ RastermapTest::RastermapTest()
 	ADD_TEST(edgemapTintsTest);
 	ADD_TEST(tileTest);
 	ADD_TEST(renderEdgesTest);
+	ADD_TEST(warpTest);
 	ADD_TEST(colorsTest);
 	ADD_TEST(coverageTest);
 	ADD_TEST(toleranceTest);
@@ -1653,6 +1656,154 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 	TEST_ASSERT(drawMap(TestBackend::Soft) != all);
 
 	return true;
+}
+
+//____ warpTest() ____________________________________________________________
+// A rastermap drawn through a Warpmap. With Layout::Simple, the samples of an edgemap and the
+// flip that makes its rows the columns of the edgemap, it is that edgemap drawn through the
+// same Warpmap, by ReferenceBackend, with and without tints. And the bands of a row are where
+// they are stacked: a figure that begins and ends inside rows, magnified four times through a
+// Warpmap, is the same figure made four times as large.
+
+bool RastermapTest::warpTest(std::ostream& output)
+{
+	const int c_length = 48, c_across = 24, c_edges = 3;
+	const int nSamples = c_length + 1;
+
+	std::vector<spx> samples(c_edges * nSamples);
+
+	for (int i = 0; i < nSamples; i++)
+	{
+		const double a = 2 * 3.14159265 * i / c_length;
+
+		samples[i] = spx(std::lround(c_across * 0.2 * 64));
+		samples[nSamples + i] = spx(std::lround(c_across * (0.5 + 0.15 * std::sin(a * 2)) * 64));
+		samples[2 * nSamples + i] = spx(std::lround(c_across * (0.8 + 0.08 * std::sin(a * 4)) * 64));
+	}
+
+	const Color colors[c_edges + 1] = { Color::Transparent, Color(400, 1800, 4000, 3500), Color(4000, 2000, 300, 4096), Color::Transparent };
+
+	const Tint_p edgemapTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.3f });
+	const Tint_p mapTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 0.3f, 1.f });
+
+	const SizeSPX sourceSize = { c_length * 64, c_across * 64 };
+	const Color background = Color(800, 1500, 2600, 4096);
+
+	for (int tinted = 0; tinted < 2; tinted++)
+	{
+		Tint_p forEdgemap[c_edges + 1] = { nullptr, tinted ? edgemapTint : nullptr, nullptr, nullptr };
+
+		auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tints = forEdgemap), SampleOrigo::Top, samples.data(), c_edges);
+		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
+
+		pMap->setColors(0, 2, colors + 1);
+		pMap->setEdgeColor(2, 0);
+
+		if (tinted)
+			pMap->setTint(0, mapTint);
+
+		pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples);
+
+		auto scene = [&](GfxDevice* pDevice, bool bEdgemap)
+		{
+			auto pRing = CircularWarp::create(WGBP(CircularWarp, _.size = { 60, 60 }, _.sourceSize = sourceSize, _.topRadius = 28 * 64, _.bottomRadius = 12 * 64,
+												   _.startAngle = 20.f, _.sweep = 300.f), pDevice->warpmapFactory())->generate();
+
+			auto pCard = PerspectiveWarp::create(WGBP(PerspectiveWarp, _.size = { 64, 60 }, _.sourceSize = sourceSize,
+													  _.corners = PerspectiveWarp::rotated({ 64 * 6, 64 * 8, 64 * 50, 64 * 40 }, 30.f, 40.f, 0.f, 64 * 120)), pDevice->warpmapFactory())->generate();
+
+			if (bEdgemap)
+			{
+				pDevice->warpDrawEdgemap({ 64 * 2, 64 * 2 }, pRing, pEdgemap);
+				pDevice->warpDrawEdgemap({ 64 * 62, 64 * 4 }, pCard, pEdgemap, { 64 * 5, 64 * 2 });
+			}
+			else
+			{
+				pDevice->flipWarpDrawRastermap({ 64 * 2, 64 * 2 }, pRing, pMap, GfxFlip::Rot90FlipX);
+				pDevice->flipWarpDrawRastermap({ 64 * 62, 64 * 4 }, pCard, pMap, GfxFlip::Rot90FlipX, { 64 * 5, 64 * 2 });
+			}
+		};
+
+		auto byEdgemap = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
+		auto byMap = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
+
+		TEST_ASSERT(byMap != render(TestBackend::Reference, background, [](GfxDevice*) {}));
+
+		if (!compare(output, tinted ? "Warp, tinted" : "Warp", byMap, "rastermap", byEdgemap, "edgemap", 1))
+			return false;
+	}
+
+	// Bands where they are stacked. A figure with a top, a bottom and a notch inside rows, made
+	// at one size and at four times that, the first drawn four times as large through a Warpmap.
+
+	auto makeFigure = [&](int scale)
+	{
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.tolerance = 0));			// Exact, as what is left out would be magnified too.
+
+		const CoordSPX roof[5] = { { 64 * 2 * scale, 30 * scale + 64 * 9 * scale }, { 64 * 11 * scale + 20 * scale, 40 * scale + 64 * 2 * scale }, { 64 * 20 * scale, 64 * 9 * scale + 30 * scale },
+								   { 64 * 20 * scale, 64 * 17 * scale + 50 * scale }, { 64 * 2 * scale, 64 * 17 * scale + 50 * scale } };
+
+		pFigure->addPolygon(5, roof, Color(4096, 1200, 300, 4096));
+		pFigure->addRect({ 64 * 6 * scale, 64 * 11 * scale + 20 * scale, 64 * 5 * scale, 64 * 2 * scale + 30 * scale }, Color(300, 2000, 4096, 4096));
+		pFigure->addRect({ 64 * 14 * scale, 64 * 19 * scale + 40 * scale, 64 * 5 * scale, 64 * 1 * scale + 10 * scale }, Color(600, 4096, 900, 3000));		// Below the others, a gap between.
+		pFigure->generate();
+
+		return pFigure;
+	};
+
+	auto pSmall = makeFigure(1);
+	auto pLarge = makeFigure(4);
+
+	TEST_ASSERT(pSmall->rastermap() && pLarge->rastermap() && pLarge->rastermap()->pixelSize().w >= pSmall->rastermap()->pixelSize().w * 4 - 3);
+
+	// Where the small figure has nothing above a band in a row there is a band without edges.
+
+	{
+		Rastermap_p pMap = pSmall->rastermap();
+
+		bool bEmptyFirst = false;
+
+		for (int y = 0; y < pMap->pixelSize().h; y++)
+		{
+			int height = 0;
+
+			for (int b = 0; b < pMap->rowBands(y); b++)
+			{
+				height += pMap->band(y, b).height;
+
+				if (b == 0 && pMap->rowBands(y) > 1 && pMap->band(y, 0).nEdges == 0)
+					bEmptyFirst = true;
+			}
+
+			TEST_ASSERT(height <= 64);
+		}
+
+		TEST_ASSERT(bEmptyFirst);
+		TEST_ASSERT(pMap->band(0, 0).nEdges == 0 && pMap->band(0, 0).height == 40);			// The roof begins 40 spx into its first row.
+	}
+
+	const SizeI smallSize = pSmall->rastermap()->pixelSize();
+
+	auto magnified = render(TestBackend::Reference, background, [&](GfxDevice* pDevice)
+	{
+		const RectSPX rect = { 0, 0, smallSize.w * 4 * 64, smallSize.h * 4 * 64 };
+
+		auto pWarpmap = PerspectiveWarp::create(WGBP(PerspectiveWarp, _.size = { smallSize.w * 4, smallSize.h * 4 }, _.sourceSize = { smallSize.w * 64, smallSize.h * 64 },
+													 _.corners = { rect.pos(), { rect.w, 0 }, { rect.w, rect.h }, { 0, rect.h } }), pDevice->warpmapFactory())->generate();
+
+		// Where the figure itself is, four times as far out.
+
+		pDevice->warpDrawRastermap({ pSmall->offset().x * 4, pSmall->offset().y * 4 }, pWarpmap, pSmall->rastermap());
+	});
+
+	auto large = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pLarge->draw(pDevice, { 0, 0 }); });
+
+	TEST_ASSERT(large != render(TestBackend::Reference, background, [](GfxDevice*) {}));
+
+	// Not to the level: positions are whole spx in both, which are four times as large in the
+	// small one when magnified. A band in the wrong place would be off by most of a pixel.
+
+	return compare(output, "Magnified", magnified, "small through a Warpmap", large, "large", 8);
 }
 
 //____ colorsTest() ___________________________________________________________

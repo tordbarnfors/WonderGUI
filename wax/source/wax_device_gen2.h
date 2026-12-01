@@ -219,6 +219,8 @@ namespace wax
 		void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset = { 0,0 }) override;
 		void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) override;
 		void	warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset = { 0,0 }) override;
+		void	warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset = { 0,0 }) override;
+		void	flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) override;
 
 
 		// Special draw/blit methods
@@ -324,7 +326,7 @@ namespace wax
 		void _transformBlitComplex(const RectSPX& _dest, CoordI _src, const Transform& matrix, Command cmd);
 
 		void _encodeEdgemapDraw(const RectSPX& area, CoordSPX origo, Edgemap* pEdgemap, GfxFlip flip, Command cmd);
-		void _encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset);
+		void	_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap = nullptr, GfxFlip flip = GfxFlip::None);
 
 		void _stretchBlitWithRigidPartX(const RectSPX& src, const RectSPX& dst, spx rigidPartOfs, spx rigidPartLength, spx rigidPartLengthDst);
 		void _stretchBlitWithRigidPartY(const RectSPX& src, const RectSPX& dst, spx rigidPartOfs, spx rigidPartLength, spx rigidPartLengthDst);

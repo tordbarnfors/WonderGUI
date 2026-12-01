@@ -680,6 +680,16 @@ namespace wax
 					break;
 				}
 
+				case Command::WarpDrawRastermap:
+				{
+					WarpParams params;
+					p = decodeWarp(cmd, p, params);
+
+					_drawWarpRastermap(params, pRects);
+					pRects += params.nRects;
+					break;
+				}
+
 				case Command::DrawEdgemap:
 				case Command::TileEdgemap:
 				{
@@ -1625,6 +1635,16 @@ namespace wax
 		_setConstants(ConstantBlock::Canvas);
 
 		_draw(firstVertex, nRects * 6);
+	}
+
+	//____ _drawWarpRastermap() __________________________________________________
+	// Not drawn yet.
+
+	void GpuBackend::_drawWarpRastermap(const WarpParams& params, const RectSPX* pRects)
+	{
+		if (_firstReport(Report::RastermapsDropped))
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn through Warpmaps by GPU backends yet.",
+				this, &typeInfo(), __func__, __FILE__, __LINE__);
 	}
 
 	//____ _drawRastermap() ______________________________________________________

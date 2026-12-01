@@ -752,6 +752,19 @@ namespace wax
 			}
 
 
+			case Command::WarpDrawRastermap:
+			{
+				// Not drawn by the software backends yet.
+
+				WarpParams params;
+				p = decodeWarp(cmd, p, params);
+				pRects += params.nRects;
+
+				Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn through Warpmaps by the software backends yet.",
+					this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
 			case Command::WarpBlit:
 			case Command::WarpDrawEdgemap:
 			{

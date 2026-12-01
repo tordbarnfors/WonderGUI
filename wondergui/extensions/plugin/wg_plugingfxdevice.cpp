@@ -739,6 +739,14 @@ namespace wg
     {
     }
 
+    void PluginGfxDevice::warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset)
+    {
+    }
+
+    void PluginGfxDevice::flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset)
+    {
+    }
+
     //____ drawRing() _________________________________________________________
     //
     // The host gets its own copies of the Tints.

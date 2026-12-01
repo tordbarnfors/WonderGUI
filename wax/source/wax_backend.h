@@ -71,7 +71,7 @@ namespace wax
 			int		nBlit;				// Includes Blit, ClipBlit och Tile.
 			int		nBlur;
 			int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap, and DrawRastermap and TileRastermap.
-			int		nWarpDraws;			// WarpBlit and WarpDrawEdgemap.
+			int		nWarpDraws;			// WarpBlit, WarpDrawEdgemap and WarpDrawRastermap.
 			int		nLineCoords;		// Total number of coordinates for line commands (=total lines in line commands *2)
 
 			// Total content of coord buffers
@@ -108,7 +108,8 @@ namespace wax
 			WarpBlit,					// See below.
 			WarpDrawEdgemap,			// See below.
 			DrawRastermap,				// See below.
-			TileRastermap				// Same parameters as DrawRastermap, but the rastermap is repeated over the rects.
+			TileRastermap,				// Same parameters as DrawRastermap, but the rastermap is repeated over the rects.
+			WarpDrawRastermap			// See below.
 		};
 
 		/*
@@ -184,6 +185,21 @@ namespace wax
 			  int32		dest x, y		Top-left corner of the Warpmap, spx. Rounded to nearest pixel.
 			  int32		offset x, y		Source offset, spx.
 			  int32		source x, y, w, h	WarpBlit only. Source rectangle of the blit source, spx.
+		*/
+
+		/*
+			WarpDrawRastermap draws a rastermap through a Warpmap, as WarpDrawEdgemap draws an
+			edgemap. What the Warpmap has positions in is the rastermap as flipped. Layout, in
+			16-bit words:
+
+			  uint16	Command::WarpDrawRastermap
+			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the Warpmap.
+			  uint32	warpmap			Index of the Warpmap in the object table.
+			  uint32	rastermap		Index of the rastermap in the object table.
+			  uint16	flip			GfxFlip.
+			  uint16	padding
+			  int32		dest x, y		Top-left corner of the Warpmap, spx. Rounded to nearest pixel.
+			  int32		offset x, y		Source offset, spx.
 		*/
 
 		/*
@@ -309,19 +325,21 @@ namespace wax
 		static RoundedBoxPayload	decodeRoundedBox(const uint16_t* pPayload);
 		static RingPayload			decodeRing(const uint16_t* pPayload);
 
-		// Decoded WarpBlit and WarpDrawEdgemap commands, see decodeWarp().
+		// Decoded WarpBlit, WarpDrawEdgemap and WarpDrawRastermap commands, see decodeWarp().
 
 		struct WarpParams
 		{
 			int				nRects;
 			uint32_t		warpmap;				// Index in object table.
 			uint32_t		edgemap;				// Index in object table, WarpDrawEdgemap only.
+			uint32_t		rastermap;				// Index in object table, WarpDrawRastermap only.
+			GfxFlip			flip;					// WarpDrawRastermap only, otherwise GfxFlip::None.
 			CoordSPX		dest;
 			CoordSPX		sourceOffset;
 			RectSPX			source;					// WarpBlit only.
 		};
 
-		// Decodes a WarpBlit or WarpDrawEdgemap command. p points at the word after the command,
+		// Decodes a WarpBlit, WarpDrawEdgemap or WarpDrawRastermap command. p points at the word after the command,
 		// the returned pointer at the word after its parameters.
 
 		static const uint16_t*		decodeWarp(Command cmd, const uint16_t* p, WarpParams& params);

@@ -3292,6 +3292,27 @@ void DeviceGen2::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdg
 	_encodeWarp(dest, pWarpmap, pEdgemap, nullptr, sourceOffset);
 }
 
+//____ warpDrawRastermap() ____________________________________________________
+
+void DeviceGen2::warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset)
+{
+	flipWarpDrawRastermap(dest, pWarpmap, pRastermap, GfxFlip::None, sourceOffset);
+}
+
+//____ flipWarpDrawRastermap() ________________________________________________
+
+void DeviceGen2::flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset)
+{
+	if (!pRastermap)
+	{
+		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null rastermap pointer passed to warpDrawRastermap.",
+			this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		return;
+	}
+
+	_encodeWarp(dest, pWarpmap, nullptr, nullptr, sourceOffset, pRastermap, flip);
+}
+
 //____ _encodeWarp() __________________________________________________________
 /*
 	Encodes a WarpBlit (pSource set) or WarpDrawEdgemap (pEdgemap set) command for the parts of
@@ -3299,7 +3320,7 @@ void DeviceGen2::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdg
 	whole pixels.
 */
 
-void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset)
+void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap, GfxFlip flip)
 {
 	if (!pWarpmap)
 	{
@@ -3337,14 +3358,14 @@ void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap
 	if (m_stateChanges != 0)
 		_encodeStateChanges();
 
-	Command cmd = pEdgemap ? Command::WarpDrawEdgemap : Command::WarpBlit;
+	Command cmd = pRastermap ? Command::WarpDrawRastermap : pEdgemap ? Command::WarpDrawEdgemap : Command::WarpBlit;
 
 	m_pActiveLayer->latestCommand = cmd;
 
 	uint32_t warpmapIndex = _objectIndex(pWarpmap);
 	uint32_t edgemapIndex = pEdgemap ? _objectIndex(pEdgemap) : 0;
 
-	m_pActiveLayer->commands.secureSpace(pSource ? 40 : 28);
+	m_pActiveLayer->commands.secureSpace(pSource ? 40 : 32);
 
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(cmd));
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
@@ -3352,6 +3373,13 @@ void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap
 
 	if (pEdgemap)
 		m_pActiveLayer->commands.pushUnchecked(edgemapIndex);
+
+	if (pRastermap)
+	{
+		m_pActiveLayer->commands.pushUnchecked(_objectIndex(pRastermap));
+		m_pActiveLayer->commands.pushUnchecked(uint16_t(flip));
+		m_pActiveLayer->commands.pushUnchecked(uint16_t(0));								// padding
+	}
 
 	m_pActiveLayer->commands.pushUnchecked(dest);
 	m_pActiveLayer->commands.pushUnchecked(sourceOffset);

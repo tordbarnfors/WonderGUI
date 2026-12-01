@@ -182,7 +182,9 @@ namespace wax
 		void	_drawEdgemapPixel(SoftEdgemap* pEdgemap, int column, int row, CoordI canvasPixel);
 		void	_decodeSegmentTints(SoftEdgemap* pEdgemap);
 
-		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, const RectSPX& rect);
+		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, const RectSPX& rect, const Rastermap* pRastermap = nullptr);
+		void	_decodeRastermapTints(const Rastermap* pRastermap);
+		static int	_rastermapColorAt(const Rastermap* pRastermap, double x, double y);
 		int		_edgemapSegmentAt(SoftEdgemap* pEdgemap, double x, double y) const;
 
 		// Pixels of the canvas
