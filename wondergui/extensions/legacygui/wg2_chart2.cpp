@@ -1023,7 +1023,7 @@ void WgChart2::_renderWave( Wave& wave, wg::GfxDevice * pDevice, const WgRect& w
 	
 	if( !wave.pWave || wave.pWave->size() != waveCanvas.size()*64 )
 	{
-		wave.pWave = wg::EdgemapWave::create( WGBP(EdgemapWave,
+		wave.pWave = wg::RastermapWave::create( WGBP(RastermapWave,
 													_.size = newSize*64;
 												_.color = wave.fillColor;
 												_.bottomOutlineThickness = wave.bottomLineThickness*64*m_scale/WG_SCALE_BASE;

@@ -1305,11 +1305,14 @@ order itself.
   AreaChart of two entries, one with a Tint, come out as EdgemapWaves drawn where the chart
   has them, for each of the 12 flips. AreaScrollChart is changed the same way and builds,
   but nothing here draws one.
+- **WgChart, WgChart2 and WgScrollChart of legacygui draw with RastermapWave** as well. They
+  used no flip, so only the class and the factory changed. Built, not run: nothing here
+  draws them but legacyworkbench, which needs a window.
 - **A chart in a plugin draws nothing until plugins have rastermaps,** and a default
-  rastermap factory is needed where a default edgemap factory was: WonderApp and the
-  workbench set one, legacyworkbench does not yet.
-- **Left to port:** the charts of legacygui, EdgemapRing, EdgemapBox and what draws with
-  them (CircleSkin, PieMeterSkin), EdgemapDisplay. Then stream and plugin, and the names.
+  rastermap factory is needed where a default edgemap factory was: WonderApp, the workbench
+  and legacyworkbench set one.
+- **Left to port:** EdgemapRing, EdgemapBox and what draws with them (CircleSkin,
+  PieMeterSkin), EdgemapDisplay. Then stream and plugin, and the names.
 
 ### Build setup (2026-11)
 
