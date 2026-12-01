@@ -575,7 +575,7 @@ of edgemaps" in ROADMAP.md for what is left to do.
 - **The content of a rastermap is sent whole and as it is, not compressed,** each time it has
   been written, and all edges of the samples that were imported. The mosaic of 300 triangles
   of gfxdevicetester is 1.75 MB each time it changes, the chart 198 KB.
-- **Through a Warpmap a rastermap takes 1.5 times as long as the same edgemap on GPU,** with
+- **Through a Warpmap a rastermap takes 1.4 times as long as the same edgemap on GPU,** with
   Layout::Simple, and a complex one more for each edge, as up to three rows are gone
   through for each pixel. On SoftBackend it is 5-10% longer. See "Rastermaps: through a
   Warpmap" in ROADMAP.md.

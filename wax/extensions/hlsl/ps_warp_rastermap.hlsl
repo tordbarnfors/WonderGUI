@@ -305,8 +305,11 @@ PS_OUTPUT main(PS_INPUT input)
                         float right = stripRightOf(strip, mx, gmx);
                         uint color = 0u;
 
+                        // The edges are in order, so once nothing of the strip is right of one,
+                        // nothing is right of those after it.
+
                         [loop]
-                        for (uint i = 0u; i <= nEdges; i++)
+                        for (uint i = 0u; i <= nEdges && right > 0.0f; i++)
                         {
                             float next;
                             uint nextColor = 0u;

@@ -1203,6 +1203,10 @@ edges of a row gone through.
 - **Two things were taken out of each edge that is not in the pixel:** a test before the four
   lines, and the copies only where the pixel reaches them. A tinted figure in a ring with a
   period went from 4.2 ms to 1.6 by that.
+- **And the edges of a band are left at the first one that nothing of the strip is right
+  of,** as in the shader that draws a rastermap as it is: 9-16% off all of
+  RastermapWarpTests, the waves to 0.28 and 0.18 ms, which is 1.4 times the edgemap, the
+  tinted figure in a ring to 1.35 ms. The same pixels.
 - **gfxdevicetester's RastermapWarpTests** has a wave in a ring and in perspective by edgemap
   and by rastermap, and figures in perspective, magnified and tinted in a ring. All within
   specks of ReferenceBackend on the three backends: the wave by rastermap max 41 and 76
