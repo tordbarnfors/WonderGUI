@@ -1085,6 +1085,58 @@ Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tor
   edgemap goes on to its bottom: n render edges are n + 1 render segments, which a unit test
   draws both of.
 
+### Rastermaps: GPU backends, Vulkan first (2026-12-01)
+
+Decided with Tord, see Planned: Vulkan first, a strip for each edge worked out beforehand, all
+edges of a row gone through.
+
+- **GpuRastermap is what all GPU backends build theirs on,** as GpuEdgemap: it fills one buffer
+  of float4 entries from what Rastermap has in main memory, and a subclass only makes the
+  buffer. A header, a row entry for each row, a band entry for each band kept, a strip for
+  each edge of each band (where it begins, the coverage it gains a pixel, what its first and
+  last pixel add: the four values GpuEdgemap has for an edge of a column, by the same
+  arithmetic), the color indexes four to an entry at the places Rastermap has them, flat
+  colors, the tint table and a slot of tint block for each color that has a Tint.
+- **`Rastermap` tells its subclass what has changed:** `_contentUpdated()`,
+  `_samplesUpdated()`, `_edgeColorsUpdated()` and `_colorsUpdated()`. Content written anew
+  and another set of colors with Tints make a new buffer. Samples imported have the strips
+  of the rows on both sides of them written into the buffer there is.
+- **One pixel shader for all layouts,** `ps_rastermap.hlsl`, with the vertex shader of
+  edgemaps: what a column is to an edgemap a row is to a rastermap. For the row of the
+  pixel it goes through the bands, and through the edges of each up to the render edges,
+  adding up the colors by what each has of the pixel and how much they cover together,
+  which goes to `writeOutput()` as shapes have it. So a part with no color leaves the canvas
+  as it is in every blend mode. Tiling wraps the position, as for edgemaps.
+- **The shared backend draws it as it draws an edgemap,** `GpuBackend::_drawRastermap()` and
+  `PipelineKind::Rastermap`, with its buffer bound where that of an edgemap goes. A backend
+  without rastermaps yet has `_isNativeRastermap()` false and reports the rastermap as not
+  its own. A rastermap draw counts as an edgemap draw in SessionInfo, as it needs the same.
+- **VulkanRastermap and VulkanRastermapFactory,** with `create()` as all classes of
+  rastermap have. The shaders are compiled by `vulkangfx/compile_shaders.py`.
+- **An edge that ends just where a pixel does** was the one thing wrong at first: a few
+  pixels in a picture up to 135 levels off, where the pixel before the end got what the one
+  after should. The position of the pixel comes interpolated and not quite whole, and the
+  test for the last pixel of an edge is a sum that is 1 there. The shader now takes the
+  position as the whole number it is and gives the test a margin. GPU edgemaps have the
+  same in `ps_segments.hlsl` and are left as they are: their wave in EdgemapCompareTests has
+  7 such pixels, the rastermaps none. Figures with corners on whole pixels met it often.
+- **gfxdevicetester on Vulkan, Intel UHD 770:** all 65 tests of the rastermap suites are
+  within 14 levels of ReferenceBackend (BlendModes; the others within 7), none with stray
+  pixels. The twins of EdgemapTests have the differences the edgemaps have.
+- **Timed there, edgemap / rastermap in us:** SPX topdown 452 / 397, gradients X, Y and XY
+  1955 / 615 (the edgemap shader works out the Tint of every segment for every pixel, the
+  rastermap one those the pixel has), tile 220 / 257, tile gradients XY 962 / 576, global
+  flat tint 4.7 / 5.5, the wave of EdgemapCompareTests 168 / 145 upright and 160 / 138 along
+  rows.
+- **Figures of many edges are slow on the GPU,** as every pixel goes through all edges of its
+  row: landscape 2.3 ms (0.5 on SoftBackend), icons 4.4 (0.76), chart 5.1 (0.59), mosaic 37
+  (4.9). And a rastermap is drawn as its whole rectangle: 18 wires across the canvas take
+  1.3 ms (0.25), most of it pixels with nothing in them. The lists being in order allows a
+  search for the edges at a pixel, which is the thing to do if such figures are to be drawn
+  on GPU.
+- **Left:** the other GPU backends, from the same shader: Metal and DX12, which matter most
+  and can't be run here, OpenGL and SDL_GPU, which can. And being drawn through a Warpmap.
+
 ### Build setup (2026-11)
 
 - **`CMakePresets.json` is the shared build setup,** with a configure preset per WonderApp

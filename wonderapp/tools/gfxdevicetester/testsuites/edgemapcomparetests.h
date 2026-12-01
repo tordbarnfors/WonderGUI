@@ -46,6 +46,9 @@ public:
 
 		m_pFactory = pDevice->rastermapFactory();
 
+		if (!m_pFactory)
+			return false;						// The backend draws no rastermaps.
+
 		m_pRastermap = m_pFactory->createRastermap(WGBP(Rastermap, _.size = { c_height, c_width }, _.colors = 2));
 		m_pRastermap->setColor(0, c_outline);
 		m_pRastermap->setColor(1, c_fill);

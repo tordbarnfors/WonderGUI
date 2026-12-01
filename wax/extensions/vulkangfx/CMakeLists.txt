@@ -13,6 +13,10 @@ set(SOURCES
 	wax_vulkanedgemap.h
 	wax_vulkanedgemapfactory.cpp
 	wax_vulkanedgemapfactory.h
+	wax_vulkanrastermap.cpp
+	wax_vulkanrastermap.h
+	wax_vulkanrastermapfactory.cpp
+	wax_vulkanrastermapfactory.h
 	wax_vulkanwarpmap.cpp
 	wax_vulkanwarpmap.h
 	wax_vulkanwarpmapfactory.cpp

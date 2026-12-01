@@ -293,6 +293,15 @@ namespace wax
 
 		virtual void	_colorsUpdated(int begin, int end) {}
 
+		// And what is called when the content has been written anew (Layout::Complex), when
+		// samples sampleBegin up to sampleEnd have been imported, where any edge of those
+		// samples may have moved (Layout::Simple), and when the color right of an edge has
+		// been set.
+
+		virtual void	_contentUpdated() {}
+		virtual void	_samplesUpdated(int sampleBegin, int sampleEnd) {}
+		virtual void	_edgeColorsUpdated() {}
+
 		// A band, 8 bytes: where its top list is in m_positions, with its
 		// bottom list right after, and in one word where its colors are in m_edgeColors (18
 		// bits), its number of edges (8 bits) and its height - 1 (6 bits).

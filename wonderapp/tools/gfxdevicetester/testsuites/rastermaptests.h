@@ -41,6 +41,10 @@ public:
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
 	{
 		m_pFactory = pDevice->rastermapFactory();
+
+		if (!m_pFactory)
+			return false;						// The backend draws no rastermaps.
+
 		m_pTint = Tint::create( { {0.f, Color(4096, 1000, 1000, 4096)}, {0.5f, Color(4096, 4096, 1000, 4096)}, {1.f, Color(1000, 1000, 4096, 2500)} }, {0.f, 0.f}, {1.f, 1.f} );
 		return true;
 	}

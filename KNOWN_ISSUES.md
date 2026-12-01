@@ -571,10 +571,14 @@ ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **Only the software backends have a rastermap factory.** `Backend::rastermapFactory()` is
-  null for the others, so RastermapPolyline and RastermapFigure have nothing to make their
-  rastermap with there and report an error. WonderApp sets the default rastermap factory of
-  Base where it sets up a software backend.
+- **Only the software backends and VulkanBackend have a rastermap factory.**
+  `Backend::rastermapFactory()` is null for the others, so RastermapPolyline and
+  RastermapFigure have nothing to make their rastermap with there and report an error.
+  WonderApp sets the default rastermap factory of Base where it sets up one of those.
+- **On GPU a figure of many edges in a row is slow,** as the shader goes through all edges of
+  the row for every pixel: 300 triangles over each other take 37 ms on an Intel UHD 770
+  where SoftBackend takes 4.9. And the whole rectangle of a rastermap is drawn, so a wire
+  going across costs its bounding box. See "Rastermaps: GPU backends" in ROADMAP.md.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 - **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144

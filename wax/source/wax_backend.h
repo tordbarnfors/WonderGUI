@@ -70,7 +70,7 @@ namespace wax
 			int		nFill;
 			int		nBlit;				// Includes Blit, ClipBlit och Tile.
 			int		nBlur;
-			int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap.
+			int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap, and DrawRastermap and TileRastermap.
 			int		nWarpDraws;			// WarpBlit and WarpDrawEdgemap.
 			int		nLineCoords;		// Total number of coordinates for line commands (=total lines in line commands *2)
 

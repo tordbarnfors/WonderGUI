@@ -72,6 +72,9 @@ public:
 
 		auto pFactory = pDevice->rastermapFactory();
 
+		if (!pFactory)
+			return false;						// The backend draws no rastermaps.
+
 		m_pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
 		m_pMap->setColors(0, 8, m_rainbowColors);
 		m_pMap->importSamples(leftSide.data(), 0, 1, 0, size.w + 1);

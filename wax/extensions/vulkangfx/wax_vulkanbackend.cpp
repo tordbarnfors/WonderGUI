@@ -25,6 +25,8 @@
 #include <wax_vulkansurfacefactory.h>
 #include <wax_vulkanedgemap.h>
 #include <wax_vulkanedgemapfactory.h>
+#include <wax_vulkanrastermap.h>
+#include <wax_vulkanrastermapfactory.h>
 #include <wax_vulkanwarpmap.h>
 #include <wax_vulkanwarpmapfactory.h>
 #include <wax_vulkanshaders.h>
@@ -123,6 +125,7 @@ namespace wax
 	{
 		m_pSurfaceFactory = VulkanSurfaceFactory::create();
 		m_pEdgemapFactory = VulkanEdgemapFactory::create();
+		m_pRastermapFactory = VulkanRastermapFactory::create();
 		m_pWarpmapFactory = VulkanWarpmapFactory::create();
 
 		VulkanContext::addBackend(this);
@@ -606,6 +609,13 @@ namespace wax
 	bool VulkanBackend::_isNativeEdgemap( const Object * pObject ) const
 	{
 		return pObject && _isOfType(pObject->typeInfo(), VulkanEdgemap::TYPEINFO);
+	}
+
+	//____ _isNativeRastermap() __________________________________________________
+
+	bool VulkanBackend::_isNativeRastermap( const Object * pObject ) const
+	{
+		return pObject && _isOfType(pObject->typeInfo(), VulkanRastermap::TYPEINFO);
 	}
 
 	//____ _isNativeWarpmap() ____________________________________________________
@@ -1176,6 +1186,20 @@ namespace wax
 		return true;
 	}
 
+	//____ _bindRastermap() ______________________________________________________
+	// Where the buffer of an edgemap goes.
+
+	bool VulkanBackend::_bindRastermap( GpuRastermap * pRastermap )
+	{
+		auto pVulkanRastermap = static_cast<VulkanRastermap*>(pRastermap);
+
+		if (!m_bRecording || !pVulkanRastermap->_buffer())
+			return false;
+
+		_pushBuffer(Binding::EdgemapOrPalette, pVulkanRastermap->_buffer());
+		return true;
+	}
+
 	//____ _drawWarpmap() ________________________________________________________
 
 	void VulkanBackend::_drawWarpmap( Warpmap * pWarpmap, const RectI * pPatches, int nPatches )
@@ -1303,6 +1327,13 @@ namespace wax
 	EdgemapFactory_p VulkanBackend::edgemapFactory()
 	{
 		return m_pEdgemapFactory;
+	}
+
+	//____ rastermapFactory() ____________________________________________________
+
+	RastermapFactory_p VulkanBackend::rastermapFactory()
+	{
+		return m_pRastermapFactory;
 	}
 
 	//____ warpmapFactory() ______________________________________________________

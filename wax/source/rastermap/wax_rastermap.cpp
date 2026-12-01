@@ -232,6 +232,7 @@ namespace wax
 		if (m_bTiling && sampleBegin == 0 && sampleEnd > 0)
 			std::copy(m_positions.begin(), m_positions.begin() + nEdges, m_positions.begin() + size_t(m_size.h) * nEdges);
 
+		_samplesUpdated(sampleBegin, sampleEnd);
 		return true;
 	}
 
@@ -334,6 +335,7 @@ namespace wax
 			return false;
 
 		m_edgeColors[edge] = uint8_t(color);
+		_edgeColorsUpdated();
 		return true;
 	}
 
@@ -455,6 +457,7 @@ namespace wax
 		}
 
 		m_row = m_size.h;
+		_contentUpdated();
 		return !bTooComplex;
 	}
 

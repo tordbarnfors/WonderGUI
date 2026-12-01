@@ -50,6 +50,7 @@ PIXEL_SHADERS = [
 	('paletteBlurPS',		PIXEL + ['ps_blur_palette.hlsl']),
 	('linePS',				PIXEL + ['ps_line.hlsl']),
 	('segmentsPS',			PIXEL + ['ps_segments.hlsl']),
+	('rastermapPS',			PIXEL + ['ps_rastermap.hlsl']),
 	('shapeBoxPS',			PIXEL + ['shape.hlsl', 'ps_shape_box.hlsl']),
 	('shapeRingPS',			PIXEL + ['shape.hlsl', 'ps_shape_ring.hlsl']),
 	('shapeLinePS',			PIXEL + ['shape.hlsl', 'ps_shape_line.hlsl']),

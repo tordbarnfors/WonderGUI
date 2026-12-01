@@ -33,6 +33,7 @@
 namespace wax
 {
 	class GpuEdgemap;
+	class GpuRastermap;
 	class Warpmap;
 
 	class GpuBackend;
@@ -117,6 +118,7 @@ namespace wax
 			WarpEdgemap,		// Warps, coverage worked out per pixel, see warp.hlsl.
 			WarpBlit,
 			WarpPaletteBlit,
+			Rastermap,			// Rastermaps, the vertex shader of Segments.
 
 			Size
 		};
@@ -256,6 +258,13 @@ namespace wax
 
 		virtual bool		_isNativeSurface( const Object * pObject ) const = 0;
 		virtual bool		_isNativeEdgemap( const Object * pObject ) const = 0;
+
+		// Rastermaps of the subclass, which are GpuRastermaps. False where the subclass has
+		// none yet, as is false from _bindRastermap(), which binds the buffer of a rastermap
+		// where that of an edgemap goes.
+
+		virtual bool		_isNativeRastermap( const Object * pObject ) const { return false; }
+		virtual bool		_bindRastermap( GpuRastermap * pRastermap ) { return false; }
 		virtual bool		_isNativeWarpmap( const Object * pObject ) const = 0;
 
 		// Called by beginSession() and endSession() while recording, before and after everything
@@ -358,6 +367,7 @@ namespace wax
 		void				_drawCappedLines( const RectSPX * pClipRects, int nClipRects );
 		void				_drawScissored( const RectSPX * pClipRects, int nClipRects, int firstVertex, int nVertices );
 		void				_drawEdgemap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
+		void				_drawRastermap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
 		void				_drawShape( ShapeKind kind, const uint16_t * pPayload, const RectSPX * pRects, int nRects, const Color * pColors );
 		void				_drawWarp( Command cmd, const WarpParams& params, const RectSPX * pRects );
 
@@ -368,6 +378,7 @@ namespace wax
 		{
 			UnknownCommand,
 			BadEdgemap,
+			BadRastermap,
 			BadWarp,
 			BuffersShort,
 			VerticesUnderestimated,			// These three in the order _checkSessionUsage() has them.
@@ -382,7 +393,7 @@ namespace wax
 			EdgemapsDropped,
 			ShapesDropped,
 			WarpsDropped,
-			RastermapsDropped				// Not by a full buffer, GPU backends don't draw rastermaps yet.
+			RastermapsDropped
 		};
 
 		bool				_firstReport( Report what );								// True the first time it is called for what.

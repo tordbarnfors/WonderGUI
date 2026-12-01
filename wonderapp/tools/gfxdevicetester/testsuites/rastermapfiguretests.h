@@ -42,6 +42,10 @@ public:
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
 	{
 		m_pFactory = pDevice->rastermapFactory();
+
+		if (!m_pFactory)
+			return false;						// The backend draws no rastermaps.
+
 		return true;
 	}
 

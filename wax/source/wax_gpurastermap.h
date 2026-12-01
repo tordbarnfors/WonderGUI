@@ -1,0 +1,124 @@
+/*=========================================================================
+
+                             >>> WonderGUI <<<
+
+  This file is part of Tord Bärnfors' WonderGUI UI Toolkit and copyright
+  Tord Bärnfors, Sweden [mail: first name AT barnfors DOT c_o_m].
+
+                                -----------
+
+  The WonderGUI UI Toolkit is free software; you can redistribute
+  this file and/or modify it under the terms of the GNU General Public
+  License as published by the Free Software Foundation; either
+  version 2 of the License, or (at your option) any later version.
+
+                                -----------
+
+  The WonderGUI UI Toolkit is also available for use in commercial
+  closed source projects under a separate license. Interested parties
+  should contact Bärnfors Technology AB [www.barnfors.com] for details.
+
+=========================================================================*/
+#ifndef WAX_GPURASTERMAP_DOT_H
+#define WAX_GPURASTERMAP_DOT_H
+#pragma once
+
+#include <wax_rastermap.h>
+
+#include <vector>
+
+namespace wax
+{
+
+	class GpuRastermap;
+	typedef StrongPtr<GpuRastermap> GpuRastermap_p;
+	typedef WeakPtr<GpuRastermap> GpuRastermap_wp;
+
+	//____ GpuRastermap _______________________________________________________
+	/**
+	 * @brief Base class of the rastermaps of GpuBackends.
+	 *
+	 * Everything the rastermap shader reads of a rastermap is in one buffer of float4
+	 * entries, which this class fills in from what Rastermap has in main memory. Subclasses
+	 * only create the buffer, see _allocBuffer().
+	 *
+	 *   Header, one entry: where the color indexes, the flat colors and the tint table are.
+	 *   Rows, one each: where the bands of the row are and how many.
+	 *   Bands, one each: where its edge strips are, its number of edges, its height as a part
+	 *   of a row, and where the colors of its edges are among the color indexes.
+	 *   Edge strips, one for each edge of each band: where the edge begins in pixels along the
+	 *   row, how much coverage it gains for each pixel, and what the first and the last pixel
+	 *   it passes through add. Worked out from where the edge is at the top and at the bottom
+	 *   of its band, as GpuEdgemap has them for the edges of a column. They are not shared
+	 *   between bands as the lists of positions are, each being made from two of those.
+	 *   Color indexes, four to an entry: the color right of each edge, as Rastermap has them.
+	 *   Flat colors, one for each color and one first for none.
+	 *   Tint table, one for each: x is the offset of the tint block of the color, -1 for a
+	 *   flat color.
+	 *   Tint blocks, a slot for each color that has a Tint.
+	 *
+	 * A new buffer is made when the content is written anew or the colors that have a Tint
+	 * are not those that had. Samples imported, colors and the colors of edges are written
+	 * into the buffer there is.
+	 */
+
+	class GpuRastermap : public Rastermap
+	{
+		friend class GpuBackend;
+
+	public:
+
+		//.____ Identification __________________________________________
+
+		const TypeInfo& typeInfo(void) const override;
+		const static TypeInfo   TYPEINFO;
+
+	protected:
+
+		GpuRastermap(const Blueprint& bp);
+		~GpuRastermap();
+
+		// Subclasses call this when constructed, and when they have got a new buffer for the
+		// content they had, for example on a new device. Returns false if there is no buffer.
+
+		bool	_createContent();
+
+		// Creates a buffer of the given size, mapped for writing, without letting go of the one
+		// we have, which the GPU may read while the new one is filled in. Returns null on
+		// failure. It is only written to, so it can be in memory that is slow to read.
+
+		virtual float *	_allocBuffer( size_t bytes ) = 0;
+
+		// Lets go of the buffer we had, for the one _allocBuffer() made. It may still be in use
+		// by the GPU, which the subclass has to wait for or keep it around until it isn't.
+
+		virtual void	_commitBuffer() = 0;
+
+		void	_contentUpdated() override;
+		void	_samplesUpdated(int sampleBegin, int sampleEnd) override;
+		void	_edgeColorsUpdated() override;
+		void	_colorsUpdated(int begin, int end) override;
+
+		bool	_rebuild();
+		void	_writeStrips(float* pOut, const spx* pTop, const spx* pBottom, int nEdges);
+		void	_writeColorIndexes();
+		void	_writeColors(int begin, int end);
+
+		static const int c_tintSlotSize;		// In float4 entries.
+
+		float *	m_pGpuData = nullptr;			// Mapped content of the buffer, null if there is none. Written to, never read.
+
+		// Where things are in the buffer, in float4 entries. The rows are right after the header.
+
+		int		m_bandsOfs = 0;
+		int		m_stripsOfs = 0;
+		int		m_colorIndexOfs = 0;
+		int		m_flatColorsOfs = 0;
+		int		m_tintTableOfs = 0;
+		int		m_tintSlotsOfs = 0;
+
+		std::vector<int16_t>	m_tintSlots;	// Which slot each color has in the buffer there is, -1 for none.
+	};
+
+} // namespace wax
+#endif // WAX_GPURASTERMAP_DOT_H

@@ -22,6 +22,7 @@
 
 #include <wax_gpubackend.h>
 #include <wax_gpuedgemap.h>
+#include <wax_gpurastermap.h>
 #include <wax_warpmap.h>
 #include <wax_base.h>
 #include <wax_util.h>
@@ -64,7 +65,7 @@ namespace wax
 
 	bool GpuBackend::_hasPartialCoverage( PipelineKind kind )
 	{
-		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || _isWarp(kind);
+		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || kind == PipelineKind::Rastermap || _isWarp(kind);
 	}
 
 	//____ _isWarp() _____________________________________________________________
@@ -96,6 +97,7 @@ namespace wax
 				return "lineVS";
 
 			case PipelineKind::Segments:
+			case PipelineKind::Rastermap:
 				return "segmentsVS";
 
 			case PipelineKind::ShapeBox:
@@ -132,6 +134,7 @@ namespace wax
 			case PipelineKind::ShapeLine:		return bDualSource ? "shapeLinePSDual" : "shapeLinePS";
 			case PipelineKind::WarpEdgemap:		return bDualSource ? "warpEdgemapPSDual" : "warpEdgemapPS";
 			case PipelineKind::WarpBlit:		return bDualSource ? "warpBlitPSDual" : "warpBlitPS";
+			case PipelineKind::Rastermap:		return bDualSource ? "rastermapPSDual" : "rastermapPS";
 			case PipelineKind::WarpPaletteBlit:	return bDualSource ? "warpPaletteBlitPSDual" : "warpPaletteBlitPS";
 			default:							return nullptr;
 		}
@@ -689,17 +692,9 @@ namespace wax
 				case Command::DrawRastermap:
 				case Command::TileRastermap:
 				{
-					// Not drawn by GPU backends yet: nRects, flip, padding, the rastermap and
-					// where it goes.
+					int32_t nRects = *p++;
 
-					int32_t nRects = *p;
-
-					p += 3 + 2 + 4;
-					pRects += nRects;
-
-					if (_firstReport(Report::RastermapsDropped))
-						Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn by GPU backends yet.",
-							this, &typeInfo(), __func__, __FILE__, __LINE__);
+					_drawRastermap(p, pRects, nRects, cmd == Command::TileRastermap);
 					break;
 				}
 
@@ -1627,6 +1622,128 @@ namespace wax
 
 		m_canvasConstants.edgemapEdges = uint32_t(nSegments - 1);
 		m_canvasConstants.edgemapPitch = uint32_t(pEdgemap->m_nbSegments - 1);
+		_setConstants(ConstantBlock::Canvas);
+
+		_draw(firstVertex, nRects * 6);
+	}
+
+	//____ _drawRastermap() ______________________________________________________
+	//
+	// A rastermap, drawn by the rastermap shader from the buffer GpuRastermap keeps of it, as an
+	// edgemap is by the segments shader and with its vertex shader: what a column is to an
+	// edgemap, a row is to a rastermap, so u is the row and v the distance along it.
+
+	void GpuBackend::_drawRastermap(const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile)
+	{
+		int32_t flip = *pCmd++;
+		pCmd++;								// padding
+
+		Object * pObject = _object(readObjectIndex(pCmd));
+
+		auto p32 = (const spx*) pCmd;
+
+		spx destX = *p32++;
+		spx destY = *p32++;
+
+		pCmd = (const uint16_t*) p32;
+
+		GpuRastermap * pRastermap = _isNativeRastermap(pObject) ? static_cast<GpuRastermap*>(pObject) : nullptr;
+
+		if (!pRastermap || !pRastermap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
+		{
+			if (_firstReport(Report::BadRastermap))
+			{
+				const char * pReason = !pRastermap ? "it is not a rastermap of this backend" :
+									   !pRastermap->m_pGpuData ? "it has no buffer" : "the flip value is out of range";
+
+				char buffer[256];
+				snprintf(buffer, sizeof(buffer), "Can't draw rastermap, %s.", pReason);
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, buffer, this, &typeInfo(), __func__, __FILE__, __LINE__);
+			}
+
+			pRects += nRects;
+			return;
+		}
+
+		if (nRects <= 0)
+			return;
+
+		auto& mtx = s_standardTransforms[flip];
+
+		const SizeI size = pRastermap->m_size;
+
+		// Where the rastermap lands, before any patch is taken out of it.
+
+		RectSPX destIn = {
+			destX,
+			destY,
+			size.w * 64 * int(std::abs(mtx.xx)) + size.h * 64 * int(std::abs(mtx.yx)),
+			size.w * 64 * int(std::abs(mtx.xy)) + size.h * 64 * int(std::abs(mtx.yy))
+		};
+
+		RectI dest = Util::roundToPixels(destIn);
+
+		// How far a step along x and along y of the canvas is in rows (u) and along a row (v).
+
+		int uIncX = int(mtx.xy);
+		int vIncX = int(mtx.xx);
+		int uIncY = int(mtx.yy);
+		int vIncY = int(mtx.yx);
+
+		// Where the top left corner sits in the rastermap, once it has been flipped.
+
+		int uTopLeft = (uIncX + uIncY < 0) ? size.h : 0;
+		int vTopLeft = (vIncX + vIncY < 0) ? size.w : 0;
+
+		// _addColor() multiplies by the tint, so white is what gets the tint applied exactly once.
+
+		int colorOfs = _addColor(Color::White);
+
+		// As for an edgemap: the row (u) and the distance along it (v) at the top left corner
+		// with where that corner is, and the flip as a transform. V is half a pixel back, so
+		// that the shader works from pixel centers. Then the size of the rastermap when tiled,
+		// in rows and pixels, which the shader wraps positions outside of it by. Zero when not.
+		// Where its colors are the shader has from its buffer.
+
+		int extrasOfs = _addExtras({ float(uTopLeft), float(vTopLeft) - 0.5f, float(dest.x), float(dest.y) },
+								   { float(uIncX), float(vIncX), float(uIncY), float(vIncY) },
+								   { 0.f, 0.f, bTile ? float(size.h) : 0.f, bTile ? float(size.w) : 0.f });
+
+		if (colorOfs < 0 || extrasOfs < 0)
+		{
+			pRects += nRects;
+			return;
+		}
+
+		if (m_buffers.pVertexEnd - m_buffers.pVertexPtr < nRects * 6)
+		{
+			_reportBufferFull("Vertex", Report::RastermapsDropped);
+
+			pRects += nRects;
+			return;
+		}
+
+		int firstVertex = int(m_buffers.pVertexPtr - m_buffers.pVertexBeg);
+
+		for (int i = 0; i < nRects; i++)
+		{
+			const RectSPX& patchSpx = *pRects++;
+
+			RectI patch = Util::roundToPixels(patchSpx);		// Rounded like the position of the rastermap.
+
+			_addQuad(float(patch.x), float(patch.y), float(patch.x + patch.w), float(patch.y + patch.h), colorOfs, extrasOfs);
+		}
+
+		if (!_setPipeline(PipelineKind::Rastermap))
+			return;
+
+		if (!_bindRastermap(pRastermap))
+			return;
+
+		m_bBlitSourceBound = false;			// A palette based blit source keeps its palette where the rastermap goes.
+
+		m_canvasConstants.edgemapEdges = uint32_t(pRastermap->m_renderEdges);
+		m_canvasConstants.edgemapPitch = 0;
 		_setConstants(ConstantBlock::Canvas);
 
 		_draw(firstVertex, nRects * 6);

@@ -3176,6 +3176,8 @@ void DeviceGen2::flipDrawRastermap(CoordSPX dest, Rastermap* pRastermap, GfxFlip
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// padding
 	m_pActiveLayer->commands.pushUnchecked(index);
 	m_pActiveLayer->commands.pushUnchecked(dest);
+
+	m_pActiveCanvas->sessionInfo.nEdgemapDraws++;			// What a backend needs for it is what it needs for an edgemap.
 }
 
 //____ tileRastermap() ______________________________________________________
@@ -3243,6 +3245,8 @@ void DeviceGen2::flipTileRastermap(const RectSPX& dest, Rastermap* pRastermap, G
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// padding
 	m_pActiveLayer->commands.pushUnchecked(index);
 	m_pActiveLayer->commands.pushUnchecked(origo);
+
+	m_pActiveCanvas->sessionInfo.nEdgemapDraws++;
 }
 
 //____ warpBlit() ____________________________________________________________
