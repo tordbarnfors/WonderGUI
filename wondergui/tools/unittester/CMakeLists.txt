@@ -41,6 +41,8 @@ set( SOURCES
 	tests/linerender.cpp
 	tests/rastermap.cpp
 	tests/rastermap.h
+	tests/rastermapwave.cpp
+	tests/rastermapwave.h
 	tests/linerender.h
 	tests/textsystem.cpp
 	tests/textsystem.h

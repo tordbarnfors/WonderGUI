@@ -30,6 +30,7 @@ set( SOURCES
 	testsuites/edgemapcomparetests.h
 	testsuites/rastermapedgemaptests.h
 	testsuites/rastermapwarptests.h
+	testsuites/rastermapwavetests.h
 	testsuites/edgemapboxtests.h
 	testsuites/edgemapringtests.h
 	testsuites/edgemapwavetests.h

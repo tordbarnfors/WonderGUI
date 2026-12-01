@@ -23,6 +23,7 @@
 #include "tests/warprender.h"
 #include "tests/linerender.h"
 #include "tests/rastermap.h"
+#include "tests/rastermapwave.h"
 #include "tests/textsystem.h"
 
 
@@ -52,6 +53,7 @@ TestFramework::TestFramework( std::ostream& output ) :
 	addCollection( new WarpRenderTest() );
 	addCollection( new LineRenderTest() );
 	addCollection( new RastermapTest() );
+	addCollection( new RastermapWaveTest() );
 	addCollection( new TextSystemTest() );
 }
 

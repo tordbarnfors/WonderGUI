@@ -1263,6 +1263,44 @@ edges of a row gone through.
   makes the layout of the lists a format others depend on, or the calls that wrote them,
   packed. Not decided.
 
+### Rastermaps: the generators ported (2026-12-01)
+
+What is built on edgemaps gets a twin built on rastermaps, one at a time, with the edgemap one
+left as it is until all are done and edgemaps go. Decided with Tord: the sample origo moves up
+into the wave and the charts, a flip is for what draws to give, and the wave puts its lines in
+order itself.
+
+- **RastermapWave is EdgemapWave on a rastermap with Layout::Simple.** Same blueprint but for
+  the factory and `flip`, which is gone: `draw()` takes a flip instead, and the wave keeps
+  none. The wave is turned in its rastermap, a row for each column, so `rastermap()` is drawn
+  with `RastermapWave::rastermapFlip(flip)`, which `draw()` does. `Blueprint::origo` is as
+  before, converted by the wave. Its Tints are placed in the rectangle of the wave as
+  before: the rastermap gets copies with x and y changed places.
+- **The lines change places where they cross, and outlines are kept in order, before the
+  samples are imported,** all edges in one import. EdgemapWave did the same but in two
+  imports, which a rastermap would have let the edges give way to each other between.
+- **By ReferenceBackend the two draw the same to the level** in all 62 cases of the unit test:
+  with and without outlines, crossing lines, flat lines, each of the 12 flips with and without
+  a Tint, six kinds of Tint on fill and outline, the four origos with spx and float samples,
+  and samples set in portions. By SoftBackend within 1 level, but for a Tint along the wave,
+  where they are 3 (fill) and 5 (outline) apart: each is within 2 and 3 of ReferenceBackend,
+  on different sides. SoftBackend is never further from ReferenceBackend with the rastermap
+  than with the edgemap.
+- **gfxdevicetester's RastermapWaveTests has both side by side.** On VulkanBackend,
+  SdlGpuBackend and GlBackend the rastermap one is within 7 levels of ReferenceBackend where
+  the edgemap one has a pixel 29 off. Time for a 512x512 wave (Core i5-12500T, Intel UHD
+  770), edgemap and rastermap:
+
+      |                    | SoftBackend      | VulkanBackend    |
+      |--------------------|------------------|------------------|
+      | Drawn              | 0.278  0.293 ms  | 0.275  0.228 ms  |
+      | All samples set    | 0.318  0.331 ms  | 0.283  0.241 ms  |
+      | Tinted and turned  | 0.441  0.411 ms  | 0.457  0.315 ms  |
+
+- **Left to port:** AreaChart and AreaScrollChart, the charts of legacygui, EdgemapRing,
+  EdgemapBox and what draws with them (CircleSkin, PieMeterSkin), EdgemapDisplay. Then
+  stream and plugin, and the names.
+
 ### Build setup (2026-11)
 
 - **`CMakePresets.json` is the shared build setup,** with a configure preset per WonderApp

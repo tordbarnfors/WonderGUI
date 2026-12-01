@@ -133,6 +133,8 @@ set( SOURCES
 	source/rastermap/wax_rastermapoutline.h
 	source/rastermap/wax_rastermappolyline.cpp
 	source/rastermap/wax_rastermappolyline.h
+	source/rastermap/wax_rastermapwave.cpp
+	source/rastermap/wax_rastermapwave.h
 	source/warp/wax_ballwarp.cpp
 	source/warp/wax_ballwarp.h
 	source/warp/wax_circularwarp.cpp

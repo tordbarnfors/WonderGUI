@@ -179,6 +179,12 @@ namespace wg
 	using wax::RastermapPolyline_wp;
 	using wax::RastermapPolyline;
 
+	//____ wax_rastermapwave.h _____________________________________________________
+
+	using wax::RastermapWave_p;
+	using wax::RastermapWave_wp;
+	using wax::RastermapWave;
+
 	//____ wax_edgemapbox.h ________________________________________________________
 
 	using wax::EdgemapBox_p;
