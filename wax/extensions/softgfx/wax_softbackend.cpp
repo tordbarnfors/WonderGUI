@@ -780,21 +780,9 @@ namespace wax
 			}
 
 
-			case Command::WarpDrawRastermap:
-			{
-				// Not drawn by the software backends yet.
-
-				WarpParams params;
-				p = decodeWarp(cmd, p, params);
-				pRects += params.nRects;
-
-				Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Rastermaps are not drawn through Warpmaps by the software backends yet.",
-					this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
 			case Command::WarpBlit:
 			case Command::WarpDrawEdgemap:
+			case Command::WarpDrawRastermap:
 			{
 				WarpParams params;
 				p = decodeWarp(cmd, p, params);
@@ -809,11 +797,12 @@ namespace wax
 
 				auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
 				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<SoftEdgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
+				auto pRastermap = (cmd == Command::WarpDrawRastermap) ? static_cast<Rastermap*>(m_pObjectsBeg[params.rastermap]) : nullptr;
 
 				const RectSPX* pMyRects = pRects;
 				pRects += params.nRects;
 
-				if (_beginWarp(params, pWarpmap, pEdgemap))
+				if (_beginWarp(params, pWarpmap, pEdgemap, pRastermap))
 				{
 					for (int i = 0; i < params.nRects; i++)
 						_drawWarp(pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);

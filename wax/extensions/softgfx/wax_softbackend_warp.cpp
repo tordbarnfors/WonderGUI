@@ -21,8 +21,9 @@
 =========================================================================*/
 
 /*
-	Drawing through Warpmaps (Command::WarpBlit and Command::WarpDrawEdgemap) for SoftBackend
-	and LinearBackend, following the definition in Warpmap.
+	Drawing through Warpmaps (Command::WarpBlit, Command::WarpDrawEdgemap and
+	Command::WarpDrawRastermap) for SoftBackend and LinearBackend, following the definition in
+	Warpmap.
 
 	Triangles are set up when the content of the Warpmap changes, see SoftWarpmap::Setup, with
 	where their edges start and how they step from row to row worked out then, and drawn row by
@@ -34,15 +35,17 @@
 
 	- Outside: no part of the span reaches into the source. Nothing is drawn.
 
-	- Solid: the whole span is inside the source and, for an edgemap, inside one segment. Flat
-	  colored segments are drawn as runs with the fill kernels, like shapes. Tinted segments and
-	  blits get colors for each pixel, from the position of its center.
+	- Solid: the whole span is inside the source and, for an edgemap, inside one segment, or for
+	  a rastermap inside one color. Flat colored segments and colors are drawn as runs with the
+	  fill kernels, like shapes. Tinted ones and blits get colors for each pixel, from the
+	  position of its center. Where a rastermap has no color it is as outside.
 
 	- Mixed: coverage is estimated for each pixel from the position of its center and how fast the
 	  position changes over the pixel (the derivatives of the mapping of the triangle). Each border
 	  (of the source and of each edge) is taken as straight over the pixel, which gives the exact
 	  area on each side of it without supersampling, see halfPlaneCoverage(). Coverage of the
-	  segments between edges is the difference between the areas below them.
+	  segments between edges is the difference between the areas below them. A rastermap has
+	  bands as well, which are strips of the pixel, see _warpRastermapCoverage().
 
 	Partly covered pixels and pixels with colors of their own are drawn with the coverage kernels,
 	which blend by the rules in "Blending and transparency".
@@ -57,6 +60,7 @@
 
 #include <wax_softbackend.h>
 #include <wax_softedgemap.h>
+#include <wax_softrastermap.h>
 #include <wax_softwarpmap.h>
 #include <wax_base.h>
 #include <wax_util.h>
@@ -244,6 +248,77 @@ namespace wax
 			return f32 > 0 ? 4096 - corner : corner;
 		}
 
+		//____ PixelPart ______________________________________________________
+		/*
+			A part of a pixel, as a convex polygon: what is left of the pixel when it has been cut
+			along straight lines. In 1/8192 of a pixel from its center, so from -4096 to 4096.
+			The pixel cut three times has at most seven corners.
+		*/
+
+		struct PixelPart
+		{
+			int			n;
+			int32_t		u[8], v[8];
+		};
+
+		void wholePixel(PixelPart& part)
+		{
+			part.n = 4;
+			part.u[0] = -4096;	part.v[0] = -4096;
+			part.u[1] = 4096;	part.v[1] = -4096;
+			part.u[2] = 4096;	part.v[2] = 4096;
+			part.u[3] = -4096;	part.v[3] = 4096;
+		}
+
+		// What a part has where f + gu * du + gv * dv >= 0, du and dv going from -0.5 to 0.5 over
+		// the pixel, as for halfPlaneCoverage().
+
+		void cutPixelPart(const PixelPart& in, int64_t f, int64_t gu, int64_t gv, PixelPart& out)
+		{
+			out.n = 0;
+
+			int64_t d[8];
+
+			for (int i = 0; i < in.n; i++)
+				d[i] = f + ((gu * in.u[i] + gv * in.v[i]) >> 13);
+
+			for (int i = 0; i < in.n; i++)
+			{
+				const int j = i + 1 < in.n ? i + 1 : 0;
+
+				if (d[i] >= 0 && out.n < 8)
+				{
+					out.u[out.n] = in.u[i];
+					out.v[out.n] = in.v[i];
+					out.n++;
+				}
+
+				if ((d[i] >= 0) != (d[j] >= 0) && out.n < 8)
+				{
+					const int64_t whole = d[i] - d[j];
+
+					out.u[out.n] = int32_t(in.u[i] + (in.u[j] - in.u[i]) * d[i] / whole);
+					out.v[out.n] = int32_t(in.v[i] + (in.v[j] - in.v[i]) * d[i] / whole);
+					out.n++;
+				}
+			}
+		}
+
+		// Area of a part, 0 -> 4096.
+
+		int pixelPartArea(const PixelPart& part)
+		{
+			int64_t sum = 0;
+
+			for (int i = 0; i < part.n; i++)
+			{
+				const int j = i + 1 < part.n ? i + 1 : 0;
+				sum += int64_t(part.u[i]) * part.v[j] - int64_t(part.u[j]) * part.v[i];
+			}
+
+			return int((abs64(sum) + (1 << 14)) >> 15);
+		}
+
 		//____ forWrappedSpans() ______________________________________________
 		/*
 			Splits a span of positions (x,y), (x+dx, y+dy) ... into parts where positions wrapped into
@@ -325,17 +400,30 @@ namespace wax
 
 	//____ _beginWarp() _________________________________________________________
 	/*
-		Prepares drawing of a WarpBlit (pEdgemap is null) or WarpDrawEdgemap. Returns false if
+		Prepares drawing of a WarpBlit (pEdgemap and pRastermap are null), WarpDrawEdgemap or
+		WarpDrawRastermap. Returns false if
 		there is nothing to draw.
 	*/
 
-	bool SoftBackend::_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap)
+	bool SoftBackend::_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, Rastermap* pRastermap)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return false;
 
-		if (!pEdgemap && (!m_pBlitSource || !m_pBlitSource->m_pData))
+		if (!pEdgemap && !pRastermap && (!m_pBlitSource || !m_pBlitSource->m_pData))
 			return false;
+
+		// Rastermaps of this backend are SoftRastermaps, which keep their Tints prepared.
+
+		if (pRastermap && (&pRastermap->typeInfo() != &SoftRastermap::TYPEINFO || int(params.flip) < 0 || int(params.flip) >= GfxFlip_size))
+		{
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure,
+				&pRastermap->typeInfo() != &SoftRastermap::TYPEINFO ?
+					"Failed warpDrawRastermap operation. The rastermap is not a SoftRastermap, as those made by the rastermap factory of the backend are." :
+					"Failed warpDrawRastermap operation. The flip value is out of range.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
 
 		// Check that we have the kernels needed.
 
@@ -377,12 +465,40 @@ namespace wax
 
 		w.pWarpmap = pWarpmap;
 		w.pEdgemap = pEdgemap;
+		w.pRastermap = static_cast<SoftRastermap*>(pRastermap);
 		w.dest = Util::roundToPixels(params.dest);
 
 		if (pEdgemap)
 		{
 			w.size[0] = int64_t(pEdgemap->m_size.w) * c_one;
 			w.size[1] = int64_t(pEdgemap->m_size.h) * c_one;
+		}
+		else if (pRastermap)
+		{
+			// The source is the rastermap as flipped. A position there is this far along x and
+			// y of the rastermap itself, from the corner the flip has it begin at.
+
+			const Transform& mtx = s_standardTransforms[int(params.flip)];
+			const SizeI mapSize = pRastermap->pixelSize();
+
+			w.mapFlip[0] = int(mtx.xx);
+			w.mapFlip[1] = int(mtx.xy);
+			w.mapFlip[2] = int(mtx.yx);
+			w.mapFlip[3] = int(mtx.yy);
+
+			w.mapAxis[0] = w.mapFlip[0] != 0 ? 0 : 1;
+			w.mapAxis[1] = 1 - w.mapAxis[0];
+
+			w.mapSign[0] = w.mapAxis[0] == 0 ? w.mapFlip[0] : w.mapFlip[2];
+			w.mapSign[1] = w.mapAxis[1] == 0 ? w.mapFlip[1] : w.mapFlip[3];
+
+			w.mapCorner[0] = (w.mapFlip[0] < 0 || w.mapFlip[2] < 0) ? int64_t(mapSize.w) * c_one : 0;
+			w.mapCorner[1] = (w.mapFlip[1] < 0 || w.mapFlip[3] < 0) ? int64_t(mapSize.h) * c_one : 0;
+
+			w.size[w.mapAxis[0]] = int64_t(mapSize.w) * c_one;
+			w.size[w.mapAxis[1]] = int64_t(mapSize.h) * c_one;
+
+			w.bMapSimple = (pRastermap->layout() == Rastermap::Layout::Simple);
 		}
 		else
 		{
@@ -409,7 +525,90 @@ namespace wax
 			w.offset[a] = period > 0 ? wrap(offsets[a], period) : std::clamp(offsets[a], -c_maxPos, c_maxPos);
 		}
 
-		if (pEdgemap)
+		// Transparent colors can be skipped where a transparent source has no effect, as for
+		// edgemaps, see _beginEdgemapTinting().
+
+		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
+		const bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+									   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
+
+		const bool bDeviceFlat = m_softTint.isFlat();
+		const Color deviceColor = bDeviceFlat ? m_softTint.flatColor() : Color::White;
+
+		const int nWarpColors = pEdgemap ? pEdgemap->m_nbRenderSegments : pRastermap ? pRastermap->nbColors() + 1 : 1;
+
+		if ((int)m_warpColors.size() < nWarpColors)
+			m_warpColors.resize(nWarpColors);
+
+		w.pColors = m_warpColors.data();
+
+		if (pRastermap)
+		{
+			// The part of the rastermap that is inside the source, which is all of it unless
+			// a period is less than its size.
+
+			for (int j = 0; j < 2; j++)
+			{
+				const int a = w.mapAxis[j];
+
+				w.mapLo[j] = w.mapSign[j] > 0 ? 0 : w.size[a] - w.inside[a];
+				w.mapHi[j] = w.mapSign[j] > 0 ? w.inside[a] : w.size[a];
+			}
+
+			// Colors, with none first. Flat ones are prepared as shape segments, for runs
+			// drawn with the fill kernels.
+
+			const int nColors = pRastermap->nbColors();
+			w.nSegments = nWarpColors;
+
+			if ((int)m_shapeSegments.size() < nWarpColors)
+				m_shapeSegments.resize(nWarpColors);
+
+			if ((int)m_warpMapCoverage.size() < nWarpColors)
+			{
+				m_warpMapCoverage.assign(nWarpColors, 0);
+				m_warpMapTouched.resize(nWarpColors);
+			}
+
+			m_nWarpMapTouched = 0;
+
+			w.pColors[0].bTinted = false;
+			w.pColors[0].bSkip = true;
+			w.pColors[0].flat = Color::Transparent;
+			w.pColors[0].mix[0] = w.pColors[0].mix[1] = w.pColors[0].mix[2] = w.pColors[0].mix[3] = 0;
+			m_shapeSegments[0].bActive = false;
+
+			for (int i = 1; i <= nColors; i++)
+			{
+				WarpColor& color = w.pColors[i];
+
+				color.bTinted = pRastermap->hasTints() && pRastermap->tints()[i - 1];
+
+				const uint16_t* pNoWords = nullptr;
+				const Color* pNoColors = nullptr;
+
+				if (color.bTinted)
+				{
+					m_shapeSegments[i].bActive = false;
+					color.flat = Color::White;
+					color.bSkip = bSkipTransparent && (_warpColorTint(i).isTransparent() || m_softTint.isTransparent());
+				}
+				else
+				{
+					_setupShapeSegment(m_shapeSegments[i], true, pRastermap->colors()[i - 1], false, pNoWords, pNoColors);
+					color.flat = pRastermap->colors()[i - 1].toLinear();
+					color.bSkip = bSkipTransparent && (color.flat.a == 0 || m_softTint.isTransparent());
+				}
+
+				Color c = color.flat * deviceColor;
+
+				color.mix[0] = int16_t((c.b * c.a) >> 12);
+				color.mix[1] = int16_t((c.g * c.a) >> 12);
+				color.mix[2] = int16_t((c.r * c.a) >> 12);
+				color.mix[3] = c.a;
+			}
+		}
+		else if (pEdgemap)
 		{
 			// Segments. Flat colored segments are prepared as shape segments, for runs drawn
 			// with the fill kernels.
@@ -420,39 +619,29 @@ namespace wax
 			if ((int)m_shapeSegments.size() < nSegments)
 				m_shapeSegments.resize(nSegments);
 
-			// Transparent segments can be skipped where a transparent source has no effect, as for
-			// edgemaps, see _beginEdgemapTinting().
-
-			bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
-			bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
-									 !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
-
-			const bool bDeviceFlat = m_softTint.isFlat();
-			const Color deviceColor = bDeviceFlat ? m_softTint.flatColor() : Color::White;
-
 			for (int seg = 0; seg < nSegments; seg++)
 			{
 				const SoftTint& segTint = pEdgemap->m_segmentTints[seg];
 
-				w.bSkip[seg] = bSkipTransparent && (segTint.isTransparent() || m_softTint.isTransparent());
-				w.bTinted[seg] = !segTint.isFlat();
+				w.pColors[seg].bSkip = bSkipTransparent && (segTint.isTransparent() || m_softTint.isTransparent());
+				w.pColors[seg].bTinted = !segTint.isFlat();
 
 				const uint16_t* pNoWords = nullptr;
 				const Color* pNoColors = nullptr;
 
-				if (w.bTinted[seg])
+				if (w.pColors[seg].bTinted)
 					m_shapeSegments[seg].bActive = false;
 				else
 					_setupShapeSegment(m_shapeSegments[seg], true, pEdgemap->m_pFlatColors[seg], false, pNoWords, pNoColors);
 
-				w.flat[seg] = segTint.flatColor();
+				w.pColors[seg].flat = segTint.flatColor();
 
-				Color c = (w.bTinted[seg] ? Color::White : segTint.flatColor()) * deviceColor;
+				Color c = (w.pColors[seg].bTinted ? Color::White : segTint.flatColor()) * deviceColor;
 
-				w.mix[seg][0] = int16_t((c.b * c.a) >> 12);
-				w.mix[seg][1] = int16_t((c.g * c.a) >> 12);
-				w.mix[seg][2] = int16_t((c.r * c.a) >> 12);
-				w.mix[seg][3] = c.a;
+				w.pColors[seg].mix[0] = int16_t((c.b * c.a) >> 12);
+				w.pColors[seg].mix[1] = int16_t((c.g * c.a) >> 12);
+				w.pColors[seg].mix[2] = int16_t((c.r * c.a) >> 12);
+				w.pColors[seg].mix[3] = c.a;
 			}
 		}
 		else
@@ -525,8 +714,8 @@ namespace wax
 			}
 
 			w.nSegments = 1;
-			w.bTinted[0] = true;
-			w.bSkip[0] = false;
+			w.pColors[0].bTinted = true;
+			w.pColors[0].bSkip = false;
 		}
 
 		return true;
@@ -599,7 +788,7 @@ namespace wax
 
 					kind = _warpClassify(lo, hi);
 
-					if (kind == c_warpOutside || (kind >= 0 && w.pEdgemap && w.bSkip[kind]))
+					if (kind == c_warpOutside || (kind >= 0 && w.pColors[kind].bSkip))
 						continue;
 
 					if (setup.fade >= 0)
@@ -1092,7 +1281,7 @@ namespace wax
 			kind = _warpClassify(lo, hi);
 		}
 
-		if (kind == c_warpOutside || (kind >= 0 && w.pEdgemap && w.bSkip[kind]))
+		if (kind == c_warpOutside || (kind >= 0 && w.pColors[kind].bSkip))
 			return kind;
 
 		// Coverage of the vertices: none at all leaves the span out, less than full makes it mixed.
@@ -1169,7 +1358,7 @@ namespace wax
 			kind = _warpClassify(lo, hi);
 		}
 
-		if (kind == c_warpOutside || (kind >= 0 && w.pEdgemap && w.bSkip[kind]))
+		if (kind == c_warpOutside || (kind >= 0 && w.pColors[kind].bSkip))
 			return kind;
 
 		bool bFade = false;
@@ -1228,8 +1417,8 @@ namespace wax
 	//____ _warpClassify() ______________________________________________________
 	/*
 		Kind of a span or triangle with positions within lo -> hi: c_warpOutside if none are inside
-		the source, the segment (0 for a blit) that covers all of it if it is all inside, otherwise
-		c_warpMixed. On a periodic axis, against the copy of the source in the period lo is in.
+		the source, the segment (0 for a blit) or the color of a rastermap that covers all of it if
+		it is all inside, otherwise c_warpMixed. On a periodic axis, against the copy of the source in the period lo is in.
 	*/
 
 	int SoftBackend::_warpClassify(const int64_t lo[2], const int64_t hi[2]) const
@@ -1262,6 +1451,14 @@ namespace wax
 
 		if (classes[0] == 2 && classes[1] == 2)
 		{
+			if (w.pRastermap)
+			{
+				// Where a rastermap has no color there is nothing to draw.
+
+				int color = _warpSolidColor(lo, hi, copy);
+				return color == 0 ? c_warpOutside : color;
+			}
+
 			if (!w.pEdgemap)
 				return 0;
 
@@ -1381,6 +1578,431 @@ namespace wax
 		return s;
 	}
 
+	//____ _warpSolidColor() ____________________________________________________
+	/*
+		Color of the rastermap covering all of a box of positions inside the source (lo -> hi,
+		copy being the start of the period it is in): 0 for none, otherwise 1 + index of color,
+		or c_warpMixed.
+	*/
+
+	int SoftBackend::_warpSolidColor(const int64_t lo[2], const int64_t hi[2], const int64_t copy[2]) const
+	{
+		const WarpSetup& w = m_warp;
+
+		// The box in the rastermap.
+
+		int64_t mapLo[2], mapHi[2];
+
+		for (int j = 0; j < 2; j++)
+		{
+			const int a = w.mapAxis[j];
+
+			const int64_t boxLo = lo[a] - copy[a];
+			const int64_t boxHi = hi[a] - copy[a];
+
+			if (boxLo < 0 || boxHi > w.inside[a])
+				return c_warpMixed;					// Crosses the seam of a periodic axis.
+
+			mapLo[j] = w.mapSign[j] > 0 ? boxLo : w.mapCorner[j] - boxHi;
+			mapHi[j] = w.mapSign[j] > 0 ? boxHi : w.mapCorner[j] - boxLo;
+		}
+
+		return _warpRastermapSolid(mapLo[0], mapHi[0], mapLo[1], mapHi[1], c_maxSolidColumns);
+	}
+
+	//____ _warpRastermapSolid() ________________________________________________
+	/*
+		Color covering all of a box of positions in the rastermap, in its pixels with 16 binals: 0
+		for none, otherwise 1 + index of color, or c_warpMixed. Also c_warpMixed if the box is not
+		all inside the source, or if more than maxRows rows would have to be looked at.
+
+		The box has one color if that is the color at its place in every band it reaches: right
+		of where an edge is at most, left of where the next one is at least. What the bands of a
+		row leave of it has no color, see Rastermap.
+	*/
+
+	int SoftBackend::_warpRastermapSolid(int64_t xlo, int64_t xhi, int64_t ylo, int64_t yhi, int maxRows) const
+	{
+		const WarpSetup& w = m_warp;
+		const Rastermap* pMap = w.pRastermap;
+
+		if (xlo < w.mapLo[0] || xhi > w.mapHi[0] || ylo < w.mapLo[1] || yhi > w.mapHi[1])
+			return c_warpMixed;
+
+		const int height = pMap->pixelSize().h;
+		const int nColors = pMap->nbColors();
+
+		const int rowBeg = int(std::clamp(ylo >> 16, int64_t(0), int64_t(height - 1)));
+		const int rowEnd = int(std::clamp((yhi - 1) >> 16, int64_t(0), int64_t(height - 1)));
+
+		// The sides of the box in spx, as the edges are: the last an edge can be at to be left
+		// of all of the box, and the first it can be at to be right of it.
+
+		const int64_t leftOfBox = xlo >> 10;
+		const int64_t rightOfBox = (xhi + 1023) >> 10;
+
+		const int c_unset = -2;
+
+		int result = c_unset;
+		int nRows = 0;
+
+		for (int row = rowBeg; row <= rowEnd; )
+		{
+			if (++nRows > maxRows)
+				return c_warpMixed;
+
+			const int64_t rowTop = int64_t(row) << 16;
+			const int nBands = pMap->rowBands(row);
+
+			int64_t bandTop = rowTop;
+
+			for (int b = 0; b < nBands; b++)
+			{
+				const Rastermap::Band band = pMap->band(row, b);
+				const int64_t bandBottom = bandTop + (int64_t(band.height) << 10);
+
+				if (bandBottom > ylo && bandTop < yhi)
+				{
+					int color = 0;
+
+					for (int e = 0; e < band.nEdges; e++)
+					{
+						const spx top = band.pTop[e];
+						const spx bottom = band.pBottom[e];
+
+						if (top <= leftOfBox && bottom <= leftOfBox)
+						{
+							color = band.pColors[e];
+							continue;
+						}
+
+						if (top >= rightOfBox && bottom >= rightOfBox)
+							break;
+
+						return c_warpMixed;
+					}
+
+					if (color > nColors)
+						color = 0;
+
+					if (result == c_unset)
+						result = color;
+					else if (result != color)
+						return c_warpMixed;
+				}
+
+				bandTop = bandBottom;
+			}
+
+			if (bandTop < rowTop + c_one && bandTop < yhi)
+			{
+				if (result == c_unset)
+					result = 0;
+				else if (result != 0)
+					return c_warpMixed;
+			}
+
+			// Rows that are the same as this one are done, if all of it was looked at.
+
+			if (rowTop >= ylo && rowTop + c_one <= yhi)
+				row += pMap->sameRows(row);
+			else
+				row++;
+		}
+
+		return result == c_unset ? 0 : result;
+	}
+
+	//____ _warpRastermapCoverage() _____________________________________________
+	/*
+		Coverage of each color of the rastermap for a pixel whose center is at sx, sy of the source
+		(wrapped into the periods), with derivatives ax, ay along x and bx, by along y of the canvas.
+		Returns the total. The colors that have any are the first m_nWarpMapTouched of
+		m_warpMapTouched, with their coverage in m_warpMapCoverage, both of which the caller is to
+		reset. If all of the pixel is in one color (or none, 0) that is solidColor instead, which
+		is -1 otherwise, and nothing is touched.
+
+		The source is taken as straight over the pixel, as for edgemaps, so a band of a row is a
+		strip of the pixel between two lines, and what is right of an edge in it is what a third
+		line leaves of that strip: the area of a polygon, see PixelPart. Where the band has all of
+		the pixel that is halfPlaneCoverage(). The left and the right side of the rastermap are
+		edges too, with nothing outside them. Each color between two edges has the difference
+		between what is right of them, kept decreasing.
+
+		The rows looked at are that of the center and those next to it. What the pixel has of
+		them stands for all it has inside the source, which is exact unless it reaches further.
+
+		A rastermap with Layout::Simple has one band in each row, and each of its edges goes on
+		where it ended in the row above. For that the row of the center is taken to be all of the
+		pixel, with its edges going on as they are, which is how an edgemap is drawn.
+	*/
+
+	int SoftBackend::_warpRastermapCoverage(int64_t sx, int64_t sy, int64_t ax, int64_t bx, int64_t ay, int64_t by, int& solidColor)
+	{
+		const WarpSetup& w = m_warp;
+		const Rastermap* pMap = w.pRastermap;
+
+		solidColor = -1;
+
+		const int rowAxis = w.mapAxis[1];
+		const int colAxis = w.mapAxis[0];
+
+		// How much of the pixel is inside the source from the first row to the last.
+
+		const int covRows = rowAxis == 0 ? _warpAxisCoverage(0, sx, ax, bx) : _warpAxisCoverage(1, sy, ay, by);
+		if (covRows == 0)
+			return 0;
+
+		// A center in the gap between copies on a periodic axis is in the nearest copy.
+
+		int64_t s[2] = { sx, sy };
+
+		for (int a = 0; a < 2; a++)
+		{
+			if (s[a] >= w.inside[a] && w.period[a] > 0 && s[a] - w.inside[a] > w.period[a] - s[a])
+				s[a] -= w.period[a];
+		}
+
+		// Position and derivatives in the rastermap.
+
+		const int* f = w.mapFlip;
+
+		const int64_t mx = w.mapCorner[0] + s[0] * f[0] + s[1] * f[2];
+		const int64_t my = w.mapCorner[1] + s[0] * f[1] + s[1] * f[3];
+
+		const int64_t gxa = ax * f[0] + ay * f[2];
+		const int64_t gxb = bx * f[0] + by * f[2];
+		const int64_t gya = ax * f[1] + ay * f[3];
+		const int64_t gyb = bx * f[1] + by * f[3];
+
+		const int64_t extX = (abs64(gxa) + abs64(gxb)) / 2 + 1;
+		const int64_t extY = (abs64(gya) + abs64(gyb)) / 2 + 1;
+
+		const int height = pMap->pixelSize().h;
+		const int nColors = pMap->nbColors();
+
+		const int centerRow = int(std::clamp(my >> 16, int64_t(0), int64_t(height - 1)));
+
+		// The common case of a pixel that is all in one color.
+
+		if (covRows == 4096 && w.bMapSimple)
+		{
+			// As for an edgemap: each edge of the row of the center passes left or right of all
+			// of the pixel, which is when the distance to the edge is more than half the extent
+			// of the pixel along the row, extended by the slope of the edge times its extent
+			// across the rows. Same as the full calculation below would give, only faster.
+
+			if (mx - extX >= w.mapLo[0] && mx + extX <= w.mapHi[0] && pMap->rowBands(centerRow) > 0)
+			{
+				const Rastermap::Band band = pMap->band(centerRow, 0);
+				const int64_t inRow = my - (int64_t(centerRow) << 16);
+
+				int color = 0;
+				int e = 0;
+
+				for (; e < band.nEdges; e++)
+				{
+					const int64_t diff = int64_t(band.pBottom[e]) - band.pTop[e];
+					const int64_t distance = mx - (int64_t(band.pTop[e]) << 10) - ((diff * inRow) >> 6);
+					const int64_t margin = extX + ((abs64(diff << 10) * extY) >> 16);
+
+					if (distance >= margin)
+					{
+						color = band.pColors[e];		// Right of the edge.
+						continue;
+					}
+
+					if (distance <= -margin)
+						break;							// Left of the edge, so in the color before it.
+
+					e = -1;								// The edge crosses the pixel.
+					break;
+				}
+
+				if (e >= 0)
+				{
+					solidColor = color <= nColors ? color : 0;
+					return solidColor == 0 ? 0 : 4096;
+				}
+			}
+		}
+		else if (covRows == 4096)
+		{
+			int color = _warpRastermapSolid(mx - extX, mx + extX, my - extY, my + extY, 3);
+
+			if (color >= 0)
+			{
+				solidColor = color;
+				return color == 0 ? 0 : 4096;
+			}
+		}
+
+		int* pCoverage = m_warpMapCoverage.data();
+		int* pTouched = m_warpMapTouched.data();
+		int nTouched = 0;
+
+		auto add = [&](int color, int amount)
+		{
+			if (amount <= 0 || color == 0 || color > nColors)
+				return;
+
+			if (pCoverage[color] == 0)
+				pTouched[nTouched++] = color;
+
+			pCoverage[color] += amount;
+		};
+
+		// Copies of the rastermap next to this one along its rows, where the pixel reaches them.
+
+		const int64_t period = w.period[colAxis];
+
+		const int copyBeg = (period > 0 && mx - extX < w.mapHi[0] - period) ? -1 : 0;
+		const int copyEnd = (period > 0 && mx + extX > w.mapLo[0] + period) ? 1 : 0;
+
+		// The strip of the pixel that is at the height of the band being gone through, and how
+		// much of it is right of a line: f is how far right of the line the center is, gu and
+		// gv how that changes along x and y of the canvas.
+
+		PixelPart strip;
+		bool bAllOfPixel = true;
+		int stripArea = 4096;
+
+		auto rightOf = [&](int64_t f, int64_t gu, int64_t gv)
+		{
+			const int64_t ext = (abs64(gu) + abs64(gv)) / 2;
+
+			if (f >= ext)
+				return stripArea;
+
+			if (f <= -ext)
+				return 0;
+
+			if (bAllOfPixel)
+				return halfPlaneCoverage(f, gu, gv);
+
+			PixelPart part;
+			cutPixelPart(strip, f, gu, gv, part);
+			return std::min(pixelPartArea(part), stripArea);
+		};
+
+		// The edges of a band, whose top is dy above the center, for each copy.
+
+		const int64_t c_maxSlope = int64_t(1) << 30;
+		const int64_t c_maxAbove = int64_t(1) << 31;
+
+		auto addBand = [&](const Rastermap::Band& band, int64_t dy)
+		{
+			dy = std::clamp(dy, -c_maxAbove, c_maxAbove);
+
+			for (int copy = copyBeg; copy <= copyEnd; copy++)
+			{
+				const int64_t x = mx - copy * period;
+
+				if (x + extX <= w.mapLo[0] || x - extX >= w.mapHi[0])
+					continue;
+
+				int right = rightOf(x - w.mapLo[0], gxa, gxb);
+				int color = 0;
+
+				for (int e = 0; e < band.nEdges && right > 0; e++)
+				{
+					// How far the edge goes sideways for each row down, and so where it is
+					// level with the center, on the line it is part of.
+
+					const int64_t slope = std::clamp(((int64_t(band.pBottom[e]) - band.pTop[e]) << 16) / band.height, -c_maxSlope, c_maxSlope);
+					const int64_t edge = (int64_t(band.pTop[e]) << 10) + ((slope * dy) >> 16);
+
+					const int next = std::min(right, rightOf(x - edge, gxa - ((slope * gya) >> 16), gxb - ((slope * gyb) >> 16)));
+
+					add(color, right - next);
+
+					right = next;
+					color = band.pColors[e];
+				}
+
+				if (right > 0)
+					add(color, right - std::min(right, rightOf(x - w.mapHi[0], gxa, gxb)));
+			}
+		};
+
+		int reached = 4096;
+
+		if (w.bMapSimple)
+		{
+			if (pMap->rowBands(centerRow) > 0)
+				addBand(pMap->band(centerRow, 0), my - (int64_t(centerRow) << 16));
+		}
+		else
+		{
+			const int rowBeg = std::max(centerRow - 1, int(std::clamp((my - extY) >> 16, int64_t(0), int64_t(height - 1))));
+			const int rowEnd = std::min(centerRow + 1, int(std::clamp((my + extY) >> 16, int64_t(0), int64_t(height - 1))));
+
+			reached = 0;
+
+			for (int row = rowBeg; row <= rowEnd; row++)
+			{
+				const int64_t rowTop = int64_t(row) << 16;
+
+				reached += halfPlaneCoverage(my - rowTop, gya, gyb) - halfPlaneCoverage(my - rowTop - c_one, gya, gyb);
+
+				const int nBands = pMap->rowBands(row);
+
+				int64_t bandTop = rowTop;
+
+				for (int b = 0; b < nBands; b++)
+				{
+					const Rastermap::Band band = pMap->band(row, b);
+					const int64_t bandHeight = int64_t(band.height) << 10;
+
+					if (band.nEdges > 0)
+					{
+						const int atHeight = halfPlaneCoverage(my - bandTop, gya, gyb) - halfPlaneCoverage(my - bandTop - bandHeight, gya, gyb);
+
+						if (atHeight > 0)
+						{
+							bAllOfPixel = (atHeight == 4096);
+							stripArea = 4096;
+
+							if (!bAllOfPixel)
+							{
+								PixelPart pixel, below;
+
+								wholePixel(pixel);
+								cutPixelPart(pixel, my - bandTop, gya, gyb, below);
+								cutPixelPart(below, bandTop + bandHeight - my, -gya, -gyb, strip);
+
+								stripArea = pixelPartArea(strip);
+							}
+
+							if (stripArea > 0)
+								addBand(band, my - bandTop);
+						}
+					}
+
+					bandTop += bandHeight;
+				}
+			}
+		}
+
+		m_nWarpMapTouched = nTouched;
+
+		// What the pixel has of the rows looked at is all of it that is inside the source.
+
+		int total = 0;
+
+		for (int i = 0; i < nTouched; i++)
+		{
+			int& coverage = pCoverage[pTouched[i]];
+
+			if (reached != 4096 || covRows != 4096)
+				coverage = reached > 0 ? int(int64_t(coverage) * covRows / reached) : 0;
+
+			total += coverage;
+		}
+
+		return std::min(total, 4096);
+	}
+
 	//____ _drawWarpRow() _______________________________________________________
 	/*
 		Draws pixels xBeg -> xEnd of canvas row y, from the spans of the row in m_warpSpans, which are
@@ -1459,12 +2081,12 @@ namespace wax
 			if (kind == c_warpOutside)
 				continue;
 
-			if (kind >= 0 && w.pEdgemap)
+			if (kind >= 0 && (w.pEdgemap || w.pRastermap))
 			{
-				if (w.bSkip[kind])
+				if (w.pColors[kind].bSkip)
 					continue;
 
-				if (!w.bTinted[kind])
+				if (!w.pColors[kind].bTinted)
 				{
 					addRun(beg, end, kind);
 					continue;
@@ -1502,8 +2124,8 @@ namespace wax
 
 				Color* pColors = _warpBuffer(c_maxSegments, length);
 
-				if (w.pEdgemap)
-					_warpTintSpan(w.pEdgemap->m_segmentTints[kind], pos[0], pos[1], step[0], step[1], length, pColors);
+				if (w.pEdgemap || w.pRastermap)
+					_warpTintSpan(_warpColorTint(kind), pos[0], pos[1], step[0], step[1], length, pColors);
 				else if (w.pDirectOp)
 				{
 					// Straight onto the canvas, except pixels needing reads kept inside the source.
@@ -1534,6 +2156,170 @@ namespace wax
 			}
 
 			// Mixed span, coverage for each pixel.
+
+			if (w.pRastermap)
+			{
+				// Mixed span of a rastermap. Colors that have a Tint are generated for the span when
+				// first needed, for as many colors as there are buffers, and pixel by pixel beyond.
+
+				int slotColor[c_maxSegments];
+				int nSlots = 0;
+
+				auto tinted = [&](int color, int k) -> Color
+				{
+					for (int i = 0; i < nSlots; i++)
+					{
+						if (slotColor[i] == color)
+							return m_warpBuffers[i][k];
+					}
+
+					if (nSlots < c_maxSegments)
+					{
+						_warpTintSpan(_warpColorTint(color), pos[0], pos[1], step[0], step[1], length, _warpBuffer(nSlots, length));
+						slotColor[nSlots] = color;
+						return m_warpBuffers[nSlots++][k];
+					}
+
+					Color c;
+					_warpTintSpan(_warpColorTint(color), pos[0] + step[0] * k, pos[1] + step[1] * k, 0, 0, 1, &c);
+					return c;
+				};
+
+				int* pCoverage = m_warpMapCoverage.data();
+				const int* pTouched = m_warpMapTouched.data();
+
+				int64_t sx = pos[0], sy = pos[1], ax = dx[0], ay = dx[1], bx = dy[0], by = dy[1];
+
+				for (int k = 0; k < length; k++, sx += step[0], sy += step[1], ax += dxStep[0], ay += dxStep[1], bx += dyStep[0], by += dyStep[1])
+				{
+					int64_t gax = std::clamp(ax, -c_maxGradient, c_maxGradient);
+					int64_t gay = std::clamp(ay, -c_maxGradient, c_maxGradient);
+					int64_t gbx = std::clamp(bx, -c_maxGradient, c_maxGradient);
+					int64_t gby = std::clamp(by, -c_maxGradient, c_maxGradient);
+
+					int solidColor;
+					int total = _warpRastermapCoverage(wrap(sx, w.period[0]), wrap(sy, w.period[1]), gax, gbx, gay, gby, solidColor);
+
+					// The colors of the pixel, which have their coverage taken back as they are used.
+
+					const int* pList = pTouched;
+					int nList = m_nWarpMapTouched;
+					m_nWarpMapTouched = 0;
+
+					int fade = 4096;
+
+					if (span.bFade && total > 0)
+					{
+						// Coverage of the vertices scales the parts of the colors.
+
+						fade = int(std::clamp((span.fade + span.fadeStep * (beg - span.x + k)) >> 16, int64_t(0), int64_t(4096)));
+						total = (total * fade) >> 12;
+					}
+
+					if (total == 0)
+					{
+						for (int i = 0; i < nList; i++)
+							pCoverage[pList[i]] = 0;
+						continue;
+					}
+
+					if (solidColor >= 0)
+					{
+						// Whole pixel in one color, drawn as part of a run if flat.
+
+						if (w.pColors[solidColor].bSkip)
+							continue;
+
+						if (fade == 4096)
+						{
+							if (!w.pColors[solidColor].bTinted)
+								addRun(beg + k, beg + k + 1, solidColor);
+							else
+								addColoredPixel(beg + k, tinted(solidColor, k));
+							continue;
+						}
+
+						pCoverage[solidColor] = 4096;
+						pList = &solidColor;
+						nList = 1;
+					}
+
+					int sumB = 0, sumG = 0, sumR = 0, sumA = 0;
+					int x = beg + k;
+
+					for (int i = 0; i < nList; i++)
+					{
+						const int index = pList[i];
+						const WarpColor& color = w.pColors[index];
+
+						int cov = (pCoverage[index] * fade) >> 12;
+						pCoverage[index] = 0;
+
+						if (cov == 0 || color.bSkip)
+							continue;
+
+						if (w.bOpaquePaint)
+						{
+							// Each color by its own result, see _beginWarp(). Device tint included here.
+
+							Color c = color.bTinted ? tinted(index, k) : color.flat;
+							c = pDevice ? c * pDevice[x] : c * deviceFlat;
+
+							int a = _warpOpaqueAlpha(c.a);
+
+							sumB += ((c.b * a) >> 12) * cov;
+							sumG += ((c.g * a) >> 12) * cov;
+							sumR += ((c.r * a) >> 12) * cov;
+							sumA += a * cov;
+						}
+						else if (color.bTinted)
+						{
+							Color c = tinted(index, k);
+							if (!pDevice)
+								c = c * deviceFlat;
+
+							sumB += ((c.b * c.a) >> 12) * cov;
+							sumG += ((c.g * c.a) >> 12) * cov;
+							sumR += ((c.r * c.a) >> 12) * cov;
+							sumA += c.a * cov;
+						}
+						else
+						{
+							const int16_t* pMix = color.mix;
+
+							sumB += pMix[0] * cov;
+							sumG += pMix[1] * cov;
+							sumR += pMix[2] * cov;
+							sumA += pMix[3] * cov;
+						}
+					}
+
+					CoveragePixel& px = pPixels[nPixels++];
+
+					if (pDevice && !w.bOpaquePaint)
+					{
+						const Color& t = pDevice[x];
+						int ta = t.a;
+
+						px.b = int16_t((int64_t(sumB >> 12) * ((t.b * ta) >> 12)) >> 12);
+						px.g = int16_t((int64_t(sumG >> 12) * ((t.g * ta) >> 12)) >> 12);
+						px.r = int16_t((int64_t(sumR >> 12) * ((t.r * ta) >> 12)) >> 12);
+						px.a = int16_t(((sumA >> 12) * ta) >> 12);
+					}
+					else
+					{
+						px.b = int16_t(sumB >> 12);
+						px.g = int16_t(sumG >> 12);
+						px.r = int16_t(sumR >> 12);
+						px.a = int16_t(sumA >> 12);
+					}
+
+					px.coverage = w.bOpaquePaint ? px.a : int16_t(total);
+					addRun(x, x + 1, -1);
+				}
+
+				continue;
+			}
 
 			if (!w.pEdgemap)
 			{
@@ -1708,10 +2494,10 @@ namespace wax
 				{
 					// Whole pixel in one segment, drawn as part of a run if flat.
 
-					if (w.bSkip[solidSegment])
+					if (w.pColors[solidSegment].bSkip)
 						continue;
 
-					if (!w.bTinted[solidSegment])
+					if (!w.pColors[solidSegment].bTinted)
 					{
 						addRun(beg + k, beg + k + 1, solidSegment);
 						continue;
@@ -1733,10 +2519,10 @@ namespace wax
 				for (int seg = 0; seg < nSegments; seg++)
 				{
 					int cov = coverage[seg];
-					if (cov == 0 || w.bSkip[seg])
+					if (cov == 0 || w.pColors[seg].bSkip)
 						continue;
 
-					if (w.bTinted[seg] && !bGenerated[seg])
+					if (w.pColors[seg].bTinted && !bGenerated[seg])
 					{
 						_warpTintSpan(w.pEdgemap->m_segmentTints[seg], pos[0], pos[1], step[0], step[1], length, _warpBuffer(seg, length));
 						bGenerated[seg] = true;
@@ -1746,7 +2532,7 @@ namespace wax
 					{
 						// Each segment by its own result, see _beginWarp(). Device tint included here.
 
-						Color c = w.bTinted[seg] ? m_warpBuffers[seg][k] : w.flat[seg];
+						Color c = w.pColors[seg].bTinted ? m_warpBuffers[seg][k] : w.pColors[seg].flat;
 						c = pDevice ? c * pDevice[x] : c * deviceFlat;
 
 						int a = _warpOpaqueAlpha(c.a);
@@ -1756,7 +2542,7 @@ namespace wax
 						sumR += ((c.r * a) >> 12) * cov;
 						sumA += a * cov;
 					}
-					else if (w.bTinted[seg])
+					else if (w.pColors[seg].bTinted)
 					{
 						Color c = m_warpBuffers[seg][k];
 						if (!pDevice)
@@ -1769,7 +2555,7 @@ namespace wax
 					}
 					else
 					{
-						const int16_t* pMix = w.mix[seg];
+						const int16_t* pMix = w.pColors[seg].mix;
 
 						sumB += pMix[0] * cov;
 						sumG += pMix[1] * cov;
@@ -2038,7 +2824,7 @@ namespace wax
 	}
 
 	//____ _warpTintSpan() ______________________________________________________
-	// Colors of a segment tint for positions (x,y), (x+dx, y+dy) ... in edgemap pixels, wrapped into the periods
+	// Colors of a segment tint for positions (x,y), (x+dx, y+dy) ... in pixels of the source, wrapped into the periods
 	// with a center in the gap between copies in the nearest one (see WarpSetup::colorLow).
 
 	void SoftBackend::_warpTintSpan(const SoftTint& tint, int64_t x, int64_t y, int64_t dx, int64_t dy, int length, Color* pOutput)
@@ -2051,10 +2837,35 @@ namespace wax
 			return;
 		}
 
+		if (m_warp.pRastermap)
+		{
+			// The Tint is over the rastermap as it is, not as flipped.
+
+			const WarpSetup& w = m_warp;
+			const int* f = w.mapFlip;
+
+			forWrappedSpans(w.period, w.colorLow, x, y, dx, dy, length, [&](int begin, int n, int64_t px, int64_t py)
+			{
+				tint.generateSpan(w.mapCorner[0] + px * f[0] + py * f[2], w.mapCorner[1] + px * f[1] + py * f[3],
+								  dx * f[0] + dy * f[2], dx * f[1] + dy * f[3], n, pOutput + begin);
+			});
+			return;
+		}
+
 		forWrappedSpans(m_warp.period, m_warp.colorLow, x, y, dx, dy, length, [&](int begin, int n, int64_t px, int64_t py)
 		{
 			tint.generateSpan(px, py, dx, dy, n, pOutput + begin);
 		});
+	}
+
+	//____ _warpColorTint() _____________________________________________________
+	// The Tint of a segment of the edgemap, or of a color of the rastermap that has one.
+
+	const SoftTint& SoftBackend::_warpColorTint(int index) const
+	{
+		const WarpSetup& w = m_warp;
+
+		return w.pEdgemap ? w.pEdgemap->m_segmentTints[index] : w.pRastermap->m_softTints[index - 1];
 	}
 
 	//____ _warpReadSpan() ______________________________________________________

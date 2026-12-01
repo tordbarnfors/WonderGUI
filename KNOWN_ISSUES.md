@@ -572,12 +572,16 @@ in ROADMAP.md for what is left.
   StreamPlayer makes of commands that refer to a table it didn't get has not been tried.
 - **Nothing is drawn for a plugin.** `PluginGfxDevice::drawRastermap()` is empty, as rastermaps
   have no C API.
-- **SoftBackend and LinearBackend don't draw a rastermap through a Warpmap.** They report an
-  error for `Device::warpDrawRastermap()` and draw nothing. ReferenceBackend and the GPU
-  backends do.
 - **Through a Warpmap a rastermap takes 1.5 times as long as the same edgemap on GPU,** with
   Layout::Simple, and a complex one more for each edge, as up to three rows are gone
-  through for each pixel: see "Rastermaps: through a Warpmap" in ROADMAP.md.
+  through for each pixel. On SoftBackend it is 5-10% longer. See "Rastermaps: through a
+  Warpmap" in ROADMAP.md.
+- **Through a Warpmap that makes a rastermap much smaller, only three rows count for a
+  pixel:** that of its center and those next to it, by all backends but ReferenceBackend.
+  What the pixel has of them stands for all of it. The same goes for a pixel across the
+  seam of a rastermap that is not Layout::Simple in a Warpmap with a period across its
+  rows: the rows on the other side of the seam are not looked at. Edgemaps through a
+  Warpmap have one column for a pixel in the same way.
 - **MetalBackend and DX12Backend have rastermaps that have never been compiled or run,** as
   neither builds on the machine they were written on. DX12Backend also lacks the shader:
   `wax/extensions/dx12gfx/compile_shaders.py` has to be run on Windows, as it says, and until

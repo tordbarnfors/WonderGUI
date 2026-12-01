@@ -152,7 +152,8 @@ In this order:
    is where it varies, see "Rastermaps: tints" under Decided.
 4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
    and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
-   plugin. **Done of these:** tiling, factories and render edges, see under Decided.
+   plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
+   drawn through a Warpmap, see under Decided. **Left:** stream, C API and plugin.
    Decided with Tord 2026-12-01 for the GPU backends:
    - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
      those that runs here, then the others from the same shaders.
@@ -173,10 +174,9 @@ and EdgemapBox turn and mirror several.
 
 What rastermaps lack to stand in for them:
 
-- **Being drawn through a Warpmap,** which is needed: decided with Tord.
 - **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
   good, see "Rastermaps: samples" under Decided.)
-- GPU backends, stream, C API and plugin, which rastermaps lack for everything.
+- Stream, C API and plugin, which rastermaps lack for everything.
 
 Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
 rastermap strip kernel and turned drawing in place (see Decided):
@@ -1209,7 +1209,40 @@ edges of a row gone through.
   specks of ReferenceBackend on the three backends: the wave by rastermap max 41 and 76
   levels in 2 and 12 pixels where the edgemap has 47 and 80 in 3 and 13, the figures max
   17-31 in 4-25 pixels.
-- **Left:** the software backends, which report an error for the command.
+- **SoftBackend and LinearBackend draw it with what they draw edgemaps through a Warpmap
+  with,** in `wax_softbackend_warp.cpp`: spans along each row of pixels that are outside,
+  all in one color or mixed. Where a rastermap has no color is as outside, so nothing is
+  gone through there. A span or a triangle is in one color if the box of its positions in
+  the rastermap is, right of where an edge is at most and left of where the next is at
+  least in every band the box reaches, `_warpRastermapSolid()`. Rows that are the same as
+  one looked at are passed over.
+- **What a pixel of a mixed span has of each color is areas, without sampling,**
+  `_warpRastermapCoverage()`. The rastermap is taken as straight over the pixel, as for
+  edgemaps. A band is then a strip of the pixel between two lines, and what is right of an
+  edge in it what a third line leaves of the strip: a polygon of at most seven corners, cut
+  out in integers, whose area is exact. Where the band has all of the pixel that is the
+  half plane edgemaps use. Most edges are not in the pixel, which one comparison tells. The
+  rows, the sides, the copies and the shortcut for Layout::Simple are as in the shader.
+- **On SoftBackend it is closer to ReferenceBackend than the shader is:** the figures in
+  perspective, magnified and tinted in a ring are within 13, 13 and 6 levels in every
+  pixel, where the shader with its four lines has 17-31 in 4-25 pixels. The wave by
+  rastermap comes out as by edgemap: max 46 and 80 levels in 2 and 14 pixels both ways.
+- **A wave through a Warpmap takes 5-10% longer by rastermap than by edgemap on
+  SoftBackend** (Core i5-12500T, 480x480): in a ring 1.32 ms against 1.20, in perspective
+  1.23 against 1.18. It was 1.5 times at first, 1.68 against 1.17. Callgrind had the two
+  causes, in instructions for a frame: finding whether a span is in one color took 10.5
+  million against 5.9 for the edgemap, with each edge shifted and compared twice, and what
+  the pixels of mixed spans have took 6.5 million against 3.2, as half of them were not
+  found to be in one color by the test on the box of the pixel in two rows. The edges are
+  now compared in spx as they are, and Layout::Simple has the test edgemaps have, on the
+  row of the center with the slope of each edge.
+- **What edgemaps and blits through a Warpmap take is as before:** WarpTests on SoftBackend
+  between 1.4% less and 2.4% more for each test, which is what two runs differ by. The
+  colors of a draw went from arrays of 16 in the backend to one array as long as the draw
+  needs, as a rastermap has up to 255.
+- **The unit test has SoftBackend draw the rastermap and the edgemap through the same
+  Warpmaps within 1 level of each other,** the magnified figure within 8 of the large one,
+  and LinearBackend the same pixels as SoftBackend for all of it.
 
 ### Build setup (2026-11)
 

@@ -1661,9 +1661,10 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 //____ warpTest() ____________________________________________________________
 // A rastermap drawn through a Warpmap. With Layout::Simple, the samples of an edgemap and the
 // flip that makes its rows the columns of the edgemap, it is that edgemap drawn through the
-// same Warpmap, by ReferenceBackend, with and without tints. And the bands of a row are where
-// they are stacked: a figure that begins and ends inside rows, magnified four times through a
-// Warpmap, is the same figure made four times as large.
+// same Warpmap, by ReferenceBackend and by SoftBackend, with and without tints. And the bands
+// of a row are where they are stacked: a figure that begins and ends inside rows, magnified
+// four times through a Warpmap, is the same figure made four times as large. LinearBackend
+// draws all of it as SoftBackend.
 
 bool RastermapTest::warpTest(std::ostream& output)
 {
@@ -1731,6 +1732,18 @@ bool RastermapTest::warpTest(std::ostream& output)
 
 		if (!compare(output, tinted ? "Warp, tinted" : "Warp", byMap, "rastermap", byEdgemap, "edgemap", 1))
 			return false;
+
+		// SoftBackend draws the two the same as well, by its own way of working out what a
+		// pixel has of each color, and LinearBackend draws as SoftBackend.
+
+		auto softByEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
+		auto softByMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
+
+		if (!compare(output, tinted ? "Warp by SoftBackend, tinted" : "Warp by SoftBackend", softByMap, "rastermap", softByEdgemap, "edgemap", 1))
+			return false;
+
+		if (!compare(output, tinted ? "Warp by LinearBackend, tinted" : "Warp by LinearBackend", render(TestBackend::Linear, background, [&](GfxDevice* pDevice) { scene(pDevice, false); }), "LinearBackend", softByMap, "SoftBackend", 0))
+			return false;
 	}
 
 	// Bands where they are stacked. A figure with a top, a bottom and a notch inside rows, made
@@ -1784,7 +1797,7 @@ bool RastermapTest::warpTest(std::ostream& output)
 
 	const SizeI smallSize = pSmall->rastermap()->pixelSize();
 
-	auto magnified = render(TestBackend::Reference, background, [&](GfxDevice* pDevice)
+	auto drawMagnified = [&](GfxDevice* pDevice)
 	{
 		const RectSPX rect = { 0, 0, smallSize.w * 4 * 64, smallSize.h * 4 * 64 };
 
@@ -1794,8 +1807,9 @@ bool RastermapTest::warpTest(std::ostream& output)
 		// Where the figure itself is, four times as far out.
 
 		pDevice->warpDrawRastermap({ pSmall->offset().x * 4, pSmall->offset().y * 4 }, pWarpmap, pSmall->rastermap());
-	});
+	};
 
+	auto magnified = render(TestBackend::Reference, background, drawMagnified);
 	auto large = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pLarge->draw(pDevice, { 0, 0 }); });
 
 	TEST_ASSERT(large != render(TestBackend::Reference, background, [](GfxDevice*) {}));
@@ -1803,7 +1817,17 @@ bool RastermapTest::warpTest(std::ostream& output)
 	// Not to the level: positions are whole spx in both, which are four times as large in the
 	// small one when magnified. A band in the wrong place would be off by most of a pixel.
 
-	return compare(output, "Magnified", magnified, "small through a Warpmap", large, "large", 8);
+	if (!compare(output, "Magnified", magnified, "small through a Warpmap", large, "large", 8))
+		return false;
+
+	// SoftBackend has the bands in the same places, and LinearBackend draws as SoftBackend.
+
+	auto softMagnified = render(TestBackend::Soft, background, drawMagnified);
+
+	if (!compare(output, "Magnified by SoftBackend", softMagnified, "small through a Warpmap", large, "large", 8))
+		return false;
+
+	return compare(output, "Magnified by LinearBackend", render(TestBackend::Linear, background, drawMagnified), "LinearBackend", softMagnified, "SoftBackend", 0);
 }
 
 //____ colorsTest() ___________________________________________________________

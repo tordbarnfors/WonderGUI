@@ -46,6 +46,7 @@ namespace wax
 
 	class SoftBackend;
 	class SoftEdgemap;
+	class SoftRastermap;
 	typedef	StrongPtr<SoftBackend>	SoftBackend_p;
 	typedef	WeakPtr<SoftBackend>	SoftBackend_wp;
 
@@ -475,10 +476,19 @@ namespace wax
 			int64_t		dy[2];			// row to row, rounded and limited once for the triangle.
 		};
 
+		struct WarpColor
+		{
+			bool		bTinted;			// Colors from its tint, otherwise mix.
+			bool		bSkip;				// Transparent, or none, and can be skipped.
+			int16_t		mix[4];				// Flat color as b, g, r, a weighted by alpha. Device tint included if flat.
+			Color		flat;				// Flat color, without device tint.
+		};
+
 		struct WarpSetup
 		{
 			SoftWarpmap*	pWarpmap;
-			SoftEdgemap*	pEdgemap;			// nullptr for WarpBlit.
+			SoftEdgemap*	pEdgemap;			// nullptr unless WarpDrawEdgemap.
+			SoftRastermap*	pRastermap;			// nullptr unless WarpDrawRastermap.
 			CoordI			dest;				// Top-left pixel of the Warpmap.
 
 			// Per axis (x, y), in pixels of the source with 16 binals.
@@ -491,13 +501,21 @@ namespace wax
 			bool			bAlwaysInside[2];	// Periodic with period <= size, always inside.
 			int64_t			offset[2];			// Source offset, wrapped into period.
 
-			// WarpDrawEdgemap
+			// WarpDrawEdgemap and WarpDrawRastermap
 
-			int				nSegments;
-			bool			bTinted[c_maxSegments];		// Colors from segment tint, otherwise mix.
-			bool			bSkip[c_maxSegments];		// Transparent segment that can be skipped.
-			int16_t			mix[c_maxSegments][4];		// Flat color as b, g, r, a weighted by alpha. Device tint included if flat.
-			Color			flat[c_maxSegments];		// Flat color of segment, without device tint.
+			int				nSegments;			// Of the edgemap, 1 for a blit.
+			WarpColor*		pColors;			// For each segment of the edgemap, or for none (0) and each color of the
+												// rastermap, in m_warpColors. One for a blit.
+
+			// WarpDrawRastermap. The source is the rastermap as flipped.
+
+			int				mapFlip[4];			// xx, xy, yx, yy of the flip: a step in the source as a step in the rastermap.
+			int64_t			mapCorner[2];		// Where in the rastermap the source begins.
+			int				mapAxis[2];			// Axis of the source that x and y of the rastermap is along...
+			int				mapSign[2];			// ...and whether the same way (1) or the other (-1).
+			int64_t			mapLo[2];			// Part of the rastermap inside the source, along its x and y.
+			int64_t			mapHi[2];
+			bool			bMapSimple;			// Layout::Simple.
 
 			bool			bOpaquePaint;		// Replace or Morph onto canvas without alpha, see _beginWarp().
 			int				opaqueMorph;		// Morph factor for bOpaquePaint, 4096 for Replace.
@@ -513,7 +531,7 @@ namespace wax
 			TransformBlitOp_p	pDirectOp;		// Draws straight onto the canvas, for cells inside the source. Null if not usable, see _beginWarp().
 		};
 
-		bool	_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap);
+		bool	_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, Rastermap* pRastermap = nullptr);
 		void	_drawWarp(const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_beginWarpTriangle(WarpTriangle& triangle, int row);
 		void	_warpTriangleRow(WarpTriangle& triangle);
@@ -524,6 +542,10 @@ namespace wax
 		WarpSpan& _newWarpSpan();
 		int		_warpClassify(const int64_t lo[2], const int64_t hi[2]) const;
 		int		_warpSolidSegment(const int64_t lo[2], const int64_t hi[2], const int64_t copy[2]) const;
+		int		_warpSolidColor(const int64_t lo[2], const int64_t hi[2], const int64_t copy[2]) const;
+		int		_warpRastermapSolid(int64_t xlo, int64_t xhi, int64_t ylo, int64_t yhi, int maxRows) const;
+		int		_warpRastermapCoverage(int64_t sx, int64_t sy, int64_t ax, int64_t bx, int64_t ay, int64_t by, int& solidColor);
+		const SoftTint& _warpColorTint(int index) const;
 		void	_drawWarpRow(int y, int xBeg, int xEnd, uint8_t* pOrigin, int pitch, int prefetchRow);
 		int		_warpAxisCoverage(int axis, int64_t s, int64_t gx, int64_t gy) const;
 		void			_warpInsideRange( const WarpSpan& span, const int64_t * pos, int length, int& insideBeg, int& insideEnd ) const;
@@ -657,6 +679,10 @@ namespace wax
 		std::vector<SoftShapes::Run>	m_warpRuns;
 		std::vector<CoveragePixel>	m_warpPixels;
 		std::vector<int>			m_warpCoverage;
+		std::vector<WarpColor>		m_warpColors;						// WarpSetup::pColors.
+		std::vector<int>			m_warpMapCoverage;					// Of each color of a rastermap in a pixel, see _warpRastermapCoverage()...
+		std::vector<int>			m_warpMapTouched;					// ...and the colors that have any.
+		int							m_nWarpMapTouched = 0;
 		std::vector<uint8_t>		m_warpDrawn;						// Pixels of a span drawn by WarpSetup::pDirectOp.
 		std::vector<Color>		m_warpBuffers[c_maxSegments + 2];	// Colors of segments, then source or device tint.
 
