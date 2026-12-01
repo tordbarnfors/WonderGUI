@@ -1311,8 +1311,53 @@ order itself.
 - **A chart in a plugin draws nothing until plugins have rastermaps,** and a default
   rastermap factory is needed where a default edgemap factory was: WonderApp, the workbench
   and legacyworkbench set one.
-- **Left to port:** EdgemapRing, EdgemapBox and what draws with them (CircleSkin,
-  PieMeterSkin), EdgemapDisplay. Then stream and plugin, and the names.
+- **RastermapRing and RastermapBox are EdgemapRing and EdgemapBox with what they make
+  changed,** on RastermapShape in place of EdgemapShape. How a ring or a box is worked out
+  is as it was, to the line: pieces, rectangles with the same regions on all their lines,
+  and samples of their edges for each line between rows. What is new is the last step: all
+  pieces are written into one rastermap with Layout::Complex, a row having the edges of the
+  pieces on it one after another from the left. So the shape is one rastermap and one draw
+  where it was up to six edgemaps, and it has room for 64 slices in a quarter of a ring where
+  an edgemap had segments for a dozen.
+- **Where nothing is drawn the rastermap has no color,** so with BlendMode::Replace the
+  corners around a ring and its hole are left alone, where the edgemaps wrote transparent
+  over them. A unit test has that.
+- **An edge is cut off at the sides of its piece,** which an edgemap did by being as large
+  as the piece. EdgemapRing relies on it: where a circle reaches its top inside a row it
+  places samples up to 256 pixels outside the piece, for the slope it gives the edge. A
+  row is divided into bands where an edge crosses a side, at the nearest 64th, and in each
+  band the end of the edge that is not at a side is placed so that the edge has what it is
+  to have on its left. Without that last part an edge coming in during the last 64th of a
+  row was a sliver through all of the row: 88 and 192 levels wrong in single pixels at the
+  top of a circle and beside a line between slices, which is how it was found.
+- **They draw what the edgemap ones draw within 1 level,** by ReferenceBackend and by
+  SoftBackend, in 14 rings and 8 boxes: those the edgemap ones are tested with against
+  `drawRing()` and `drawRoundedBox()`, circles that begin inside a row and on a pixel line,
+  outlines and hub between pixels, small ones, boxes without outline and without fill.
+  Against `drawRing()` a ring of 40 slices has the same pixels off by the same amounts
+  either way, and 80 and 160 slices, which an EdgemapRing can't have, twice and four times
+  as many.
+- **Time, gfxdevicetester's RastermapRingTests and RastermapBoxTests** beside the edgemap
+  ones (512x512, Core i5-12500T and Intel UHD 770), edgemap and rastermap:
+
+      |                  | SoftBackend      | VulkanBackend    |
+      |------------------|------------------|------------------|
+      | OutlinedDonut    |  95   108 us     | 276   382 us     |
+      | PieChart         |  96    97 us     | 178   341 us     |
+      | DonutChart       | 121   130 us     | 305   521 us     |
+      | Gauge            | 154   141 us     | 146   259 us     |
+      | RoundedBox       |  30    30 us     | 243   203 us     |
+      | BoxBetweenPixels |  32    32 us     | 204   172 us     |
+      | Pill             | 6.4   7.2 us     |  31    27 us     |
+
+  On SoftBackend the two are level. On GPU boxes are faster and rings 1.4-1.9 times as
+  slow: a row of the ring has the edges of both its halves, and the shader goes through all
+  edges of a row for each pixel, where a quarter in an edgemap of its own had its own few.
+  This is the case the search within a band was left for, see "Rastermaps: GPU backends".
+  On the three GPU backends that run here both are within 12 levels of ReferenceBackend in
+  every pixel, where the edgemap ones have specks of 56 and 76.
+- **Left to port:** what draws with EdgemapRing (CircleSkin, PieMeterSkin), EdgemapDisplay.
+  Then stream and plugin, and the names.
 
 ### Build setup (2026-11)
 

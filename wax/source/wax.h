@@ -59,6 +59,9 @@
 #include <wax_rastermapfactory.h>
 #include <wax_rastermapfigure.h>
 #include <wax_rastermappolyline.h>
+#include <wax_rastermapring.h>
+#include <wax_rastermapbox.h>
+#include <wax_rastermapshape.h>
 #include <wax_rastermapwave.h>
 #include <wax_font.h>
 #include <wax_geo.h>

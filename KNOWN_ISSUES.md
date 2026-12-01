@@ -591,9 +591,11 @@ in ROADMAP.md for what is left.
   then it has no pipeline to draw a rastermap with, as it is or through a Warpmap. The software backends, VulkanBackend,
   SdlGpuBackend (on Vulkan) and GlBackend are run.
 - **On GPU a figure of many edges in a row is slow,** as the shader goes through all edges of
-  the row for every pixel: 300 triangles over each other take 37 ms on an Intel UHD 770
-  where SoftBackend takes 4.9. And the whole rectangle of a rastermap is drawn, so a wire
-  going across costs its bounding box. See "Rastermaps: GPU backends" in ROADMAP.md.
+  the row for every pixel. A RastermapRing takes 1.4-1.9 times what the EdgemapRing does on
+  VulkanBackend for that reason, see "Rastermaps: the generators ported" in ROADMAP.md,
+  and 300 triangles over each other take 37 ms on an Intel UHD 770 where SoftBackend takes
+  4.9. And the whole rectangle of a rastermap is drawn, so a wire going across costs its
+  bounding box. See "Rastermaps: GPU backends" in ROADMAP.md.
 - **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 - **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144

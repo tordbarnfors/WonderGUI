@@ -125,6 +125,8 @@ set( SOURCES
 	source/surface/wax_surfacewriter.h
 	source/rastermap/wax_rastermap.cpp
 	source/rastermap/wax_rastermap.h
+	source/rastermap/wax_rastermapbox.cpp
+	source/rastermap/wax_rastermapbox.h
 	source/rastermap/wax_rastermapfactory.cpp
 	source/rastermap/wax_rastermapfactory.h
 	source/rastermap/wax_rastermapfigure.cpp
@@ -133,6 +135,10 @@ set( SOURCES
 	source/rastermap/wax_rastermapoutline.h
 	source/rastermap/wax_rastermappolyline.cpp
 	source/rastermap/wax_rastermappolyline.h
+	source/rastermap/wax_rastermapring.cpp
+	source/rastermap/wax_rastermapring.h
+	source/rastermap/wax_rastermapshape.cpp
+	source/rastermap/wax_rastermapshape.h
 	source/rastermap/wax_rastermapwave.cpp
 	source/rastermap/wax_rastermapwave.h
 	source/warp/wax_ballwarp.cpp
