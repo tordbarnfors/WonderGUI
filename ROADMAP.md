@@ -124,10 +124,19 @@ Left to do, in the names of today:
    shader of its own, see "Rastermaps: the generators ported" under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
-4. **DX12Backend built and run again** after the names changed, with its shaders made
+4. **EdgemapRing and EdgemapBox written straight into rows,** in place of the pieces they are
+   laid out as, see "EdgemapRing and EdgemapBox are built as the edgemaps before them had
+   to be" in KNOWN_ISSUES.md for what that costs in pixels. For every row the circles, lines
+   and sides that pass it are known, so its edges can be written with `beginRow()`,
+   `addBand()` and `addEdge()` as they are worked out: a band ends where a circle turns, where
+   a line meets a circle or the center, where a level edge is, and where a curve would stray
+   more than a tolerance from the edge across the band. No pieces, no seams between them, no
+   slopes made up where a circle turns and nothing moved to pixel rows, and Tints as an
+   edgemap has them. Proposed to Tord 2026-12-02, not decided.
+5. **DX12Backend built and run again** after the names changed, with its shaders made
    again on Windows, see KNOWN_ISSUES.md. MetalBackend was 2026-12-02: all tests as on
    VulkanBackend.
-5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
+6. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
    took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
    is left but the tag.
 

@@ -674,6 +674,50 @@ plugin. What is short of that, or slower than it might be, is here.
 - **Rows of a simple edgemap that are the same are drawn one by one,** where a complex one
   has them drawn together.
 
+### EdgemapRing and EdgemapBox are built as the edgemaps before them had to be
+
+They lay a shape out as pieces, rectangles in which the same regions are met along every row,
+take a sample for each region where a row begins and ends, and have edges go straight between
+those. That is how they were made for edgemaps of columns, moved over when rastermaps took
+their place (2026-12-01), with the pieces written into one edgemap. A row is divided into
+bands only where an edge leaves its piece. So they don't use what the edgemap has for it:
+
+- **Where a circle is nearly level, at its top and bottom, the edge does not follow it.** In
+  the row where it turns it gets a slope made to look right (`_slopeApexes()`,
+  `_adjustSamples()`).
+- **A level edge between pixel rows is moved to the nearest row,** as are lines between
+  slices that run along a row or column through a center between pixels: the sides of a box
+  that is not on whole pixels, the inner side of an outline of 1.5 pixels.
+- **A ring holds 64 slices in a quarter,** and neither takes Tints.
+
+Measured against `drawRing()` and `drawRoundedBox()` by ReferenceBackend, on a canvas of 256 x
+256, drawn by SoftBackend. "Bands" is the same shape given to EdgemapFigure as discs and
+polygons, each circle once, with a tolerance of 2/64 pixel: not what a ring is to be made
+with, but what dividing rows where curves need it comes to. Worst pixel as a part of full
+difference, pixels more than 1/16 off, bytes of the edgemap, and time to make it and to draw
+it (Core i5-12500T):
+
+    |                             | Pieces                       | Bands                        |
+    |-----------------------------|------------------------------|------------------------------|
+    | Disc with outline, 200 px   | 11%   52   7.3 KB  30  26 us |  2%  0   6.3 KB   31  28 us  |
+    | Pie of 7 slices, 200 px     | 18%   23   7.2 KB  28  25 us |  3%  0   7.6 KB   38  26 us  |
+    | The same between pixels     | 46%   24   8.7 KB  34  30 us |  3%  0   8.4 KB   44  31 us  |
+    | Donut of 7, outline and hub | 25%  202  14.2 KB  48  44 us |  3%  0  12.9 KB  120  57 us  |
+    | Donut of 40 slices          | 82%  163  21.0 KB  77  57 us |  2%  0  17.4 KB  235  58 us  |
+    | Donut of 24 px              | 39%   52   3.0 KB  10   9 us |  4%  0  11.4 KB  130  20 us  |
+    | Button 200 x 60             | 11%   16   0.8 KB   7   7 us |  3%  0   1.3 KB   13   9 us  |
+    | Panel 220 x 180, off pixels | 42%  733   1.9 KB  17  16 us |  3%  0   2.6 KB   25  20 us  |
+    | Pill 120 x 40, outline 1.5  | 50%  208   1.1 KB   5   8 us |  3%  0   1.6 KB   13  10 us  |
+
+So with bands no pixel is more than 1/16 off, where pieces have up to 733, and the edgemap
+is about the size it was. Making it takes 1 to 13 times as long through EdgemapFigure, which
+makes chords of every arc and looks for where outlines cross, none of which a ring or a box
+needs, as where their circles and lines are is known for every row. What to do about it is in
+ROADMAP.md, under "Edgemaps". EdgemapWave has none of this: its samples are what it is, a row
+for each, and it has one band in a row by what it is.
+
+`wax/source/edgemap/wax_edgemapshape.cpp`, `wax_edgemapring.cpp`, `wax_edgemapbox.cpp`
+
 ### Edgemaps: edges that cross and are imported in portions
 
 An edgemap with Layout::Simple keeps its edges in order when they are imported: among those
