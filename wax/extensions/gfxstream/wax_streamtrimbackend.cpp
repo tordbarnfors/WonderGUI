@@ -238,16 +238,6 @@ namespace wax
 		return m_pBackend->warpmapFactory();
 	}
 
-	//____ maxEdges() ____________________________________________________________
-
-	int StreamTrimBackend::maxEdges() const
-	{
-		if( !m_pBackend)
-			return 0;
-
-		return m_pBackend->maxEdges();
-	}
-
 	//____ canBeBlitSource() ___________________________________________
 
 	bool StreamTrimBackend::canBeBlitSource(const TypeInfo& type) const

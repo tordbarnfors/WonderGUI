@@ -3048,13 +3048,6 @@ namespace wax
 		return m_pWarpmapFactory;
 	}
 
-	//____ maxEdges() _____________________________________________
-
-	int ReferenceBackend::maxEdges() const
-	{
-		return Edgemap::maxBandEdges();
-	}
-
 	//____ canBeBlitSource() ___________________________________________
 
 	bool ReferenceBackend::canBeBlitSource(const TypeInfo& type) const

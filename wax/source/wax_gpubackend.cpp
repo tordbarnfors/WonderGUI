@@ -53,13 +53,6 @@ namespace wax
 		return TYPEINFO;
 	}
 
-	//____ maxEdges() ____________________________________________________________
-
-	int GpuBackend::maxEdges() const
-	{
-		return c_maxSegments - 1;
-	}
-
 	//____ _hasPartialCoverage() _________________________________________________
 
 	bool GpuBackend::_hasPartialCoverage( PipelineKind kind )

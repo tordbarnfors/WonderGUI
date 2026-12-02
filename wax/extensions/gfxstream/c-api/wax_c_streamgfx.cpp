@@ -39,9 +39,9 @@ inline StreamBackend* getPtr(wax_obj obj) {
 	return static_cast<StreamBackend*>(reinterpret_cast<Object*>(obj));
 }
 
-wax_obj wax_createStreamBackend(wax_obj streamEncoder, int maxEdges )
+wax_obj wax_createStreamBackend(wax_obj streamEncoder)
 {
-	auto pObj = StreamBackend::create( static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)), maxEdges);
+	auto pObj = StreamBackend::create( static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)));
 	pObj->retain();
 	return static_cast<Object*>(pObj.rawPtr());
 }

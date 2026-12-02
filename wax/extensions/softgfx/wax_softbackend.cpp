@@ -1070,13 +1070,6 @@ namespace wax
 	}
 
 
-	//____ maxEdges() _____________________________________________
-
-	int SoftBackend::maxEdges() const
-	{
-		return Edgemap::maxBandEdges();
-	}
-
 	//____ canBeBlitSource() ___________________________________________
 
 	bool SoftBackend::canBeBlitSource(const TypeInfo& type) const

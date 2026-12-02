@@ -90,7 +90,6 @@ namespace wax
 
 		//.____ Misc _________________________________________________________
 
-		int		maxEdges() const override;
 
 	protected:
 		GpuBackend();

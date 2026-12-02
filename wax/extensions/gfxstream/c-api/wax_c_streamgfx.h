@@ -43,7 +43,7 @@ extern "C" {
 
 
 
-	WAX_EXPORT wax_obj	wax_createStreamBackend(wax_obj streamEncoder, int maxEdges );
+	WAX_EXPORT wax_obj	wax_createStreamBackend(wax_obj streamEncoder);
 	WAX_EXPORT int		wax_defineStreamBackendCanvasWithSurface( wax_obj streamBackend, wax_canvasRef ref, wax_obj surface );
 	WAX_EXPORT int		wax_defineStreamBackendCanvas( wax_obj streamBackend, wax_canvasRef ref, wax_sizeI pixelSize, wax_pixelFormat pixelFormat, int scale,
 													  wax_colorSpace colorSpace, wax_byteOrder byteOrder );

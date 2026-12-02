@@ -619,9 +619,6 @@ plugin. What is short of that, or slower than it might be, is here.
   triangles over each other need 66728. See "Rastermaps: lists" in ROADMAP.md.
 - **There is no `exportSamples()`.** The edgemaps that were declared one and returned false
   from it. `samples()` gives the positions of the edges at a sample.
-- **`Backend::maxEdges()` is the same for every backend,** `Edgemap::maxBandEdges()`, where
-  it told how many segments the backend could draw. It is still in Backend, the C API and
-  the plugin interface, with nothing to tell.
 - **`GpuBackend::CanvasConstants` has a value not in use,** `edgemapPitch`, which the shader
   of the edgemaps that were read. It is left so that the constants of the shaders are as
   they were on the backends that can't be run here.

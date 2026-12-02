@@ -42,9 +42,9 @@ namespace wax
 
 	//____ create() ___________________________________________________________
 
-	StreamBackend_p StreamBackend::create(StreamEncoder * pEncoder, int maxEdges )
+	StreamBackend_p StreamBackend::create(StreamEncoder * pEncoder)
 	{
-		return new StreamBackend(pEncoder, maxEdges);
+		return new StreamBackend(pEncoder);
 	}
 
 	StreamBackend_p StreamBackend::create(const Blueprint& blueprint)
@@ -55,10 +55,9 @@ namespace wax
 
 	//____ constructor _____________________________________________________________
 
-	StreamBackend::StreamBackend(StreamEncoder * pEncoder, int maxEdges)
+	StreamBackend::StreamBackend(StreamEncoder * pEncoder)
 	{
 		m_pEncoder = pEncoder;
-		m_maxEdges = maxEdges;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
 		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
@@ -67,7 +66,6 @@ namespace wax
 	StreamBackend::StreamBackend(const Blueprint& bp)
 	{
 		m_pEncoder = bp.encoder;
-		m_maxEdges = bp.maxEdges;
 
 		m_pCommandCompressor 	= bp.commandCompressor;
 		m_pObjectCompressor		= bp.objectCompressor;
@@ -365,13 +363,6 @@ namespace wax
 			m_pWarpmapFactory = StreamWarpmapFactory::create(m_pEncoder);
 
 		return m_pWarpmapFactory;
-	}
-
-	//____ maxEdges() ____________________________________________________________
-
-	int StreamBackend::maxEdges() const
-	{
-		return m_maxEdges;
 	}
 
 	//____ canBeBlitSource() ___________________________________________

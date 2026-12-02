@@ -47,7 +47,6 @@ namespace wax
 			//TODO: Add canvas definitions.
 
 			StreamEncoder_p encoder;
-			int 			maxEdges = 15;
 		};
 
 
@@ -69,7 +68,6 @@ namespace wax
 		virtual ~StreamDeviceFactory() {}
 
 		StreamEncoder_p		m_pEncoder;
-		int					m_maxEdges = 15;
 
 	};
 

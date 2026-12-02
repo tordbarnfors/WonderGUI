@@ -674,22 +674,6 @@ namespace wax
 		return pFactory;
 	}
 
-	//____ maxEdges() _________________________________________________________
-
-	int BackendLogger::maxEdges() const
-	{
-		int maxEdges = 0;
-
-		if (m_pBackend)
-			maxEdges = m_pBackend->maxEdges();
-
-		if( m_pOStream )
-			*m_pOStream << "Called maxEdges(). Returned: " << maxEdges << std::endl;
-
-		return maxEdges;
-
-	}
-
 	//____ canBeBlitSource() __________________________________________________
 
 	bool BackendLogger::canBeBlitSource(const TypeInfo& type) const

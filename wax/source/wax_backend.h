@@ -382,7 +382,6 @@ namespace wax
 		virtual EdgemapFactory_p	edgemapFactory() = 0;
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
-		virtual int		maxEdges() const = 0;
 
 		virtual bool	canBeBlitSource(const TypeInfo& type) const = 0;
 		virtual bool	canBeCanvas(const TypeInfo& type) const = 0;

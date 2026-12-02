@@ -35,7 +35,6 @@ namespace wax
 StreamDeviceFactory::StreamDeviceFactory(const Blueprint& bp)
 	{
 		m_pEncoder = bp.encoder;
-		m_maxEdges = bp.maxEdges;
 	}
 
 
@@ -50,7 +49,7 @@ StreamDeviceFactory::StreamDeviceFactory(const Blueprint& bp)
 
 	Device_p StreamDeviceFactory::createDevice()
 	{
-		auto pBackend = StreamBackend::create(m_pEncoder, m_maxEdges);
+		auto pBackend = StreamBackend::create(m_pEncoder);
 
 		//TODO: Define canvases
 

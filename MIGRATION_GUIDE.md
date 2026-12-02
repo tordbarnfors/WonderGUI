@@ -898,7 +898,10 @@ turned one with `GfxFlip::Rot90FlipX`.
 
 `Device::edgemapFactory()`, `Backend::edgemapFactory()`, `Base::setDefaultEdgemapFactory()` and
 the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are as before.
-`Backend::maxEdges()` is 255 for every backend.
+`Backend::maxEdges()` is gone, with `wax_backendMaxEdges()` and the `maxEdges` of
+`StreamBackend::create()`, its Blueprint, `StreamDeviceFactory::Blueprint` and
+`wax_createStreamBackend()`: every backend draws any edgemap, of up to
+`Edgemap::maxBandEdges()` edges in a band.
 
 ### The classes built on edgemaps
 

@@ -103,7 +103,6 @@ WAX_EXPORT wax_obj	wax_backendEdgemapFactory(wax_obj backend);
 WAX_EXPORT wax_obj	wax_backendWarpmapFactory(wax_obj backend);
 
 
-WAX_EXPORT int		wax_backendMaxEdges(wax_obj backend);
 
 WAX_EXPORT const wax_typeInfo * wax_backendSurfaceType(wax_obj backend);
 

@@ -109,9 +109,3 @@ wax_obj wax_backendWarpmapFactory(wax_obj backend)
 {
 	return getPtr(backend)->warpmapFactory().rawPtr();
 }
-
-int wax_backendMaxEdges(wax_obj backend)
-{
-	return getPtr(backend)->maxEdges();
-}
-

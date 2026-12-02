@@ -80,7 +80,6 @@ public:
 	EdgemapFactory_p	edgemapFactory() override;
 	WarpmapFactory_p	warpmapFactory() override;
 
-	int		maxEdges() const override;
 
 	bool	canBeBlitSource(const TypeInfo& type) const override;
 	bool	canBeCanvas(const TypeInfo& type) const override;

@@ -1541,8 +1541,10 @@ then the names changed. The tag `rastermaps-checkpoint-3` is the state before, w
 - **The C API of the software backend and of the stream** had functions to make an edgemap
   without a factory, with and without samples. They are `wax_createSoftEdgemap()` and
   `wax_createStreamEdgemap()`, with a blueprint only.
-- **`Backend::maxEdges()` is left,** returning `Edgemap::maxBandEdges()` from every backend. It
-  has nothing to tell any more, see KNOWN_ISSUES.md.
+- **`Backend::maxEdges()` is gone** (Tord, 2026-12-02), as it had nothing to tell any more:
+  every backend draws any edgemap. With it `wax_backendMaxEdges()` and the `maxEdges` that
+  StreamBackend and StreamDeviceFactory were made with, also in `wax_createStreamBackend()`.
+  It was left at first, returning `Edgemap::maxBandEdges()` from every backend.
 - **streamanalyzer lists the edgemaps of a stream** with EdgemapDisplay, which shows the new
   ones. It listed the old ones only.
 - **gfxdevicetester:** the suites are EdgemapTests (the waves from samples, with the test names
