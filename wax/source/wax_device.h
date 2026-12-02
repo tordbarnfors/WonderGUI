@@ -360,10 +360,20 @@ namespace wax
 		virtual void	rotScaleBlur(const RectSPX& dest, float rotationDegrees, float scale, CoordF srcCenter = { 0.5f, 0.5f }, CoordF destCenter = { 0.5f,0.5f }) = 0;
 
 
-		// Edgemap methods
+		// Edgemap methods. An edgemap is drawn with its top-left corner at dest, rounded to
+		// whole pixels. Each pixel is blended once, with the colors of the edgemap by the part
+		// of the pixel each covers, see Edgemap. The tint and tint color of the device apply
+		// as for any other draw. Flipped, the edgemap is turned and mirrored as a blit source is
+		// by flipBlit(), and dest is the top-left corner of what it then covers.
 
-		virtual void	drawEdgemap(CoordSPX dest, Edgemap * pEdgemap ) = 0;
+		virtual void	drawEdgemap(CoordSPX dest, Edgemap * pEdgemap) = 0;
 		virtual void	flipDrawEdgemap(CoordSPX dest, Edgemap * pEdgemap, GfxFlip flip) = 0;
+
+		// Fills dest with the edgemap, repeated along x and y, turned or mirrored first if
+		// flipped. The top-left corner of one of the copies is at dest.pos() - shift, on whole
+		// pixels, so shift moves the pattern the other way, as scrolling does. Any edgemap
+		// can be repeated. One with Layout::Simple made with Blueprint::tiling has its edges
+		// go on from its last row into its first.
 
 		virtual void	tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift = { 0,0 }) = 0;
 		virtual void	flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) = 0;
@@ -373,7 +383,14 @@ namespace wax
 
 		virtual void	warpBlit(CoordSPX dest, Warpmap * pWarpmap, CoordSPX sourceOffset = { 0,0 }) = 0;
 		virtual void	warpBlit(CoordSPX dest, Warpmap * pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) = 0;
+
+		// Draws an edgemap through a Warpmap, as warpBlit() draws the blit source: the
+		// Warpmap has, for each point of its rectangle at dest, a position in the edgemap,
+		// with sourceOffset added. Flipped, the positions are in the edgemap as turned or
+		// mirrored. The bands of a row are where they are stacked, see Edgemap.
+
 		virtual void	warpDrawEdgemap(CoordSPX dest, Warpmap * pWarpmap, Edgemap * pEdgemap, CoordSPX sourceOffset = { 0,0 }) = 0;
+		virtual void	flipWarpDrawEdgemap(CoordSPX dest, Warpmap * pWarpmap, Edgemap * pEdgemap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) = 0;
 
 				
 

@@ -25,11 +25,11 @@
 #include <wax_streambackend.h>
 #include <wax_remotesurface.h>
 #include <wax_mirrorsurface.h>
-#include <wax_streamedgemap.h>
 #include <wax_remotesurfacefactory.h>
-#include <wax_streamedgemapfactory.h>
 #include <wax_streamwarpmap.h>
 #include <wax_streamwarpmapfactory.h>
+#include <wax_streamedgemap.h>
+#include <wax_streamedgemapfactory.h>
 #include <wax_base.h>
 
 #include <assert.h>
@@ -42,9 +42,9 @@ namespace wax
 
 	//____ create() ___________________________________________________________
 
-	StreamBackend_p StreamBackend::create(StreamEncoder * pEncoder, int maxEdges )
+	StreamBackend_p StreamBackend::create(StreamEncoder * pEncoder)
 	{
-		return new StreamBackend(pEncoder, maxEdges);
+		return new StreamBackend(pEncoder);
 	}
 
 	StreamBackend_p StreamBackend::create(const Blueprint& blueprint)
@@ -55,19 +55,17 @@ namespace wax
 
 	//____ constructor _____________________________________________________________
 
-	StreamBackend::StreamBackend(StreamEncoder * pEncoder, int maxEdges)
+	StreamBackend::StreamBackend(StreamEncoder * pEncoder)
 	{
 		m_pEncoder = pEncoder;
-		m_maxEdges = maxEdges;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0305;		// 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 	StreamBackend::StreamBackend(const Blueprint& bp)
 	{
 		m_pEncoder = bp.encoder;
-		m_maxEdges = bp.maxEdges;
 
 		m_pCommandCompressor 	= bp.commandCompressor;
 		m_pObjectCompressor		= bp.objectCompressor;
@@ -76,7 +74,7 @@ namespace wax
 		m_pColorCompressor		= bp.colorCompressor;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0305;		// 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 
@@ -194,10 +192,10 @@ namespace wax
 				* it++ = static_cast<RemoteSurface*>(pObj)->inStreamId();
 			else if (pObj->typeInfo() == MirrorSurface::TYPEINFO)
 				*it++ = static_cast<MirrorSurface*>(pObj)->inStreamId();
-			else if( pObj->typeInfo() == StreamEdgemap::TYPEINFO )
-				* it++ = static_cast<StreamEdgemap*>(pObj)->inStreamId();
 			else if( pObj->typeInfo() == StreamWarpmap::TYPEINFO )
 				* it++ = static_cast<StreamWarpmap*>(pObj)->inStreamId();
+			else if( pObj->typeInfo() == StreamEdgemap::TYPEINFO )
+				* it++ = static_cast<StreamEdgemap*>(pObj)->inStreamId();
 			else
 			{
 				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Unknown object type in object list.", this, &StreamBackend::TYPEINFO, __func__, __FILE__, __LINE__);				
@@ -347,7 +345,7 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ edgemapFactory() ______________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
 	EdgemapFactory_p StreamBackend::edgemapFactory()
 	{
@@ -365,13 +363,6 @@ namespace wax
 			m_pWarpmapFactory = StreamWarpmapFactory::create(m_pEncoder);
 
 		return m_pWarpmapFactory;
-	}
-
-	//____ maxEdges() ____________________________________________________________
-
-	int StreamBackend::maxEdges() const
-	{
-		return m_maxEdges;
 	}
 
 	//____ canBeBlitSource() ___________________________________________

@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <wax_base.h>
 #include <cstring>
+#include <climits>
 
 // Prefetches memory about to be written, nothing where not supported. Keep it in code doing
 // more than prefetching, compilers may drop calls to functions that don't.
@@ -792,7 +793,7 @@ namespace wax
 				}
 
 				auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<SoftEdgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
+				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<Edgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
 
 				const RectSPX* pMyRects = pRects;
 				pRects += params.nRects;
@@ -808,179 +809,29 @@ namespace wax
 			case Command::DrawEdgemap:
 			case Command::TileEdgemap:
 			{
-				bool bTile = (cmd == Command::TileEdgemap);		// Origo is for one of the copies, rects give area to fill.
-
 				int32_t nRects = *p++;
-				int32_t	flip = *p++;
+				GfxFlip flip = GfxFlip(*p++);
 				p++;						// padding
 
-				auto pEdgemap = static_cast<SoftEdgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
+				auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
 				auto p32 = (const spx *) p;
-				int32_t	destX = *p32++;
-				int32_t	destY = *p32++;
-				p = (const uint16_t*) p32;
-
+				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
+				p = (const uint16_t*) (p32 + 2);
 
 				const RectSPX * pMyRects = pRects;
 				pRects += nRects;
 
-				int32_t nSegments = pEdgemap->renderSegments();		// Segments to draw. Last one extends to the end.
-				
-				int nEdgeStrips = pEdgemap->m_size.w + 1;
-
-				//TODO: Proper 26:6 support
-
-
-				auto& mtx = s_standardTransforms[flip];
-
-				RectI _dest = { 
-					Util::roundToPixels(destX), 
-					Util::roundToPixels(destY), 
-					pEdgemap->m_size.w * int(abs(mtx.xx)) + pEdgemap->m_size.h * int(abs(mtx.yx)),
-					pEdgemap->m_size.w * int(abs(mtx.xy)) + pEdgemap->m_size.h * int(abs(mtx.yy)),
-				};
-
-				RectI dest = _dest;
-
-				int xPitch = m_canvasPixelBytes;
-				int yPitch = m_canvasPitch;
-
-				// We need to modify our transform since we are moving the destination pointer, not the source pointer, according to the transform.
-
-				int simpleTransform[2][2];
-
-				simpleTransform[0][0] = mtx.xx;
-				simpleTransform[1][1] = mtx.yy;
-
-				if (mtx.xx == 0 || mtx.yy == 0)
+				if (_beginEdgemap(pEdgemap, dest, flip))
 				{
-					simpleTransform[0][1] = mtx.yx;
-					simpleTransform[1][0] = mtx.xy;
-				}
-				else
-				{
-					simpleTransform[0][1] = mtx.xy;
-					simpleTransform[1][0] = mtx.yx;
-				}
-
-				// Calculate pitches
-
-				int colPitch = simpleTransform[0][0] * xPitch + simpleTransform[0][1] * yPitch;
-
-				// Calculate start coordinate
-
-				CoordI start = dest.pos();
-
-				if (simpleTransform[0][0] + simpleTransform[1][0] < 0)
-					start.x += dest.w - 1;
-
-				if (simpleTransform[0][1] + simpleTransform[1][1] < 0)
-					start.y += dest.h - 1;
-
-				// Detect if strip columns are lined horizontally or verically
-
-				bool bHorizontalColumns = (abs(colPitch) == xPitch);
-
-				// Limit size of destination rect by number of edgestrips.
-
-				if (bHorizontalColumns)
-				{
-					if (dest.w > nEdgeStrips - 1)
+					for (int i = 0; i < nRects; i++)
 					{
-						if (colPitch < 0)
-							dest.x += dest.w - nEdgeStrips - 1;
-
-						dest.w = nEdgeStrips - 1;
+						if (cmd == Command::TileEdgemap)
+							_tileEdgemap(pEdgemap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+						else
+							_drawEdgemap(pEdgemap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
 					}
 				}
-				else
-				{
-					if (dest.h > nEdgeStrips - 1)
-					{
-						if (colPitch < 0)
-							dest.y += dest.h - nEdgeStrips - 1;
-
-						dest.h = nEdgeStrips - 1;
-					}
-				}
-
-				// Apply tinting
-
-				EdgemapTinting tinting;
-				_beginEdgemapTinting(pEdgemap, nSegments, tinting, simpleTransform);
-
-				// Copies of a tiled edgemap get different colors from a device tint that isn't flat,
-				// so colors generated for one column can't be reused for all.
-
-				if (bTile && !m_softTint.isFlat())
-					tinting.bColumnInvariant = false;
-
-				bool* opaqueSegments = tinting.opaque;
-
-				// Modify opaqueSegments if our state isn't blend
-
-				if (m_blendMode != BlendMode::Blend && m_blendMode != BlendMode::BlendFixedColor)
-				{
-					bool val = (m_blendMode == BlendMode::Replace);
-
-					for (int seg = 0; seg < nSegments; seg++)
-						opaqueSegments[seg] = val;
-				}
-
-				
-				StripSource stripSource = tinting.bPerPixel ? StripSource::Tintmaps : StripSource::Colors;
-
-				SegmentOp_p	pOp = nullptr;
-				auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
-				if (pKernels)
-				{
-					pOp = pKernels->pSegmentKernels[(int)stripSource][(int)m_blendMode];
-
-					if (!pOp && stripSource == StripSource::Tintmaps && pKernels->pSegmentKernels[(int)StripSource::Colors][(int)m_blendMode])
-					{
-						_flattenEdgemapTinting(pEdgemap, nSegments, tinting, { _dest.x + _dest.w / 2, _dest.y + _dest.h / 2 });
-						pOp = pKernels->pSegmentKernels[(int)StripSource::Colors][(int)m_blendMode];
-					}
-				}
-
-				if (pOp == nullptr)
-				{
-					_endEdgemapTinting(tinting);
-
-					if (m_blendMode == BlendMode::Ignore)
-						break;
-
-					char errorMsg[1024];
-
-					snprintf(errorMsg, 1024, "Failed draw segments operation. SoftBackend is missing segments kernel %s tint for BlendMode::%s onto surface of format %s.",
-						tinting.bPerPixel ? "with" : "without",
-						toString(m_blendMode),
-						toString(m_canvasSoftFormat));
-
-					Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
-					break;
-				}
-
-				// Loop through patches
-
-				for (int patchIdx = 0; patchIdx < nRects; patchIdx++)
-				{
-					RectI patch = Util::roundToPixels(pMyRects[patchIdx]);		// Rounded like the position of the edgemap.
-					if (!bTile)
-						patch = RectI::overlap(dest, patch);
-
-					if (patch.w == 0 || patch.h == 0)
-						continue;
-
-					_drawEdgemapPatch(pEdgemap, bTile, patch, dest, start, simpleTransform, m_pCanvasPixels, { 0,0 },
-									  xPitch, yPitch, nSegments, tinting, pOp);
-				}
-
-				// Free what we have reserved on the memStack.
-
-				_endEdgemapTinting(tinting);
-
 				break;
 			}
 
@@ -1198,7 +1049,7 @@ namespace wax
 	}
 
 
-	//____ edgemapFactory() ___________________________________________________
+	//____ edgemapFactory() _________________________________________________
 
 	EdgemapFactory_p SoftBackend::edgemapFactory()
 	{
@@ -1218,13 +1069,6 @@ namespace wax
 		return m_pWarpmapFactory;
 	}
 
-
-	//____ maxEdges() _____________________________________________
-
-	int SoftBackend::maxEdges() const
-	{
-		return c_maxSegments-1;
-	}
 
 	//____ canBeBlitSource() ___________________________________________
 
@@ -1378,14 +1222,14 @@ namespace wax
 		return success;
 	}
 
-	//____ setSegmentStripKernel() ____________________________________________
+	//____ setEdgemapStripKernel() __________________________________________
 
-	bool SoftBackend::setSegmentStripKernel(SoftBackend::StripSource stripSource, BlendMode blendMode, SoftFormat destFormat, SegmentOp_p pKernel)
+	bool SoftBackend::setEdgemapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, EdgemapOp_p pKernel)
 	{
 		if (!_setupDestFormatKernels(destFormat))
 			return false;
 
-		m_pKernels[(int)destFormat]->pSegmentKernels[(int)stripSource][(int)blendMode] = pKernel;
+		m_pKernels[(int)destFormat]->pEdgemapKernels[bPerPixel ? 1 : 0][(int)blendMode] = pKernel;
 		return true;
 	}
 
@@ -1892,512 +1736,6 @@ namespace wax
 		m_bBlitFunctionNeedsUpdate = true;
 	}
 
-	//____ _beginEdgemapTinting() _____________________________________________
-	/*
-		Prepares colors for drawing an edgemap. Flat colors per segment if neither segments
-		nor device tint vary over the edgemap. Also flat colors, but updated for each column
-		by _tintEdgemapColumn(), if no tint varies along the columns (e.g. horizontal tints on
-		an edgemap that isn't rotated). Otherwise a buffer for colors per pixel, filled in by
-		_tintEdgemapColumn() for every column, or just once if no tint varies from column to
-		column (e.g. vertical tints on an edgemap that isn't rotated).
-
-		simpleTransform gives the canvas step from one column to the next (simpleTransform[0])
-		and from one row to the next (simpleTransform[1]).
-	*/
-
-	void SoftBackend::_beginEdgemapTinting(SoftEdgemap* pEdgemap, int nSegments, EdgemapTinting& t, const int simpleTransform[2][2])
-	{
-		const SoftTint& global = m_softTint;
-
-		t.bPerPixel = pEdgemap->hasTints() || !global.isFlat();
-		t.pColumns = nullptr;
-		t.pGlobal = nullptr;
-		t.pitch = 0;
-		t.bufferBytes = 0;
-		t.bColumnInvariant = false;
-		t.bColumnsDone = false;
-		t.bColorPerColumn = false;
-
-		// Transparent segments are skipped, except in blend modes where they still affect the canvas.
-
-		// Transparent segments can be skipped where a transparent source has no effect: not in Replace
-		// and Morph, which paint with it, nor in Multiply and Min on alpha-only canvases, where the
-		// alpha of the source is the value. BlendFixedColor writes the fixed color.
-
-		bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
-		bool bSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
-								 !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
-
-		for (int seg = 0; seg < nSegments; seg++)
-		{
-			const SoftTint& segTint = pEdgemap->m_segmentTints[seg];
-
-			t.transparent[seg] = bSkipTransparent && (segTint.isTransparent() || global.isTransparent());
-			t.opaque[seg] = segTint.isOpaque() && global.isOpaque();
-		}
-
-		if (t.bPerPixel)
-		{
-			// Check which way the tints vary. Segment tints are placed in edgemap space, where
-			// columns run along x and rows along y. The device tint is placed in canvas space.
-
-			bool bVariesAlongColumns = false;		// From one column to the next.
-			bool bVariesAlongRows = false;			// From one row to the next.
-
-			for (int seg = 0; seg < nSegments; seg++)
-			{
-				if (t.transparent[seg])
-					continue;
-
-				const SoftTint& segTint = pEdgemap->m_segmentTints[seg];
-
-				bVariesAlongColumns |= segTint.variesAlongX();
-				bVariesAlongRows |= segTint.variesAlongY();
-			}
-
-			bVariesAlongColumns |= (simpleTransform[0][0] != 0 && global.variesAlongX()) || (simpleTransform[0][1] != 0 && global.variesAlongY());
-			bVariesAlongRows |= (simpleTransform[1][0] != 0 && global.variesAlongX()) || (simpleTransform[1][1] != 0 && global.variesAlongY());
-
-			if (!bVariesAlongRows)
-			{
-				t.bPerPixel = false;
-				t.bColorPerColumn = true;
-			}
-			else
-				t.bColumnInvariant = !bVariesAlongColumns;
-		}
-
-		for (int seg = 0; seg < nSegments; seg++)
-		{
-			if (!t.bPerPixel && !t.bColorPerColumn)
-			{
-				Color col = pEdgemap->m_segmentTints[seg].flatColor() * global.flatColor();
-
-				t.colors[seg][0] = col.b;
-				t.colors[seg][1] = col.g;
-				t.colors[seg][2] = col.r;
-				t.colors[seg][3] = col.a;
-			}
-			else
-			{
-				t.colors[seg][0] = 4096;
-				t.colors[seg][1] = 4096;
-				t.colors[seg][2] = 4096;
-				t.colors[seg][3] = 4096;
-			}
-		}
-
-		if (t.bPerPixel)
-		{
-			int length = pEdgemap->m_size.h;
-
-			t.pitch = length;
-			t.bufferBytes = sizeof(Color) * (nSegments + 1) * length;
-			t.pColumns = (Color*)Base::memStackAlloc(t.bufferBytes);
-			t.pGlobal = t.pColumns + nSegments * length;
-		}
-	}
-
-	//____ _tintEdgemapColumn() ________________________________________________
-	/*
-		Generates colors for rows rowBeg -> rowEnd of one column of the edgemap, for the
-		segments visible there. Segment tints are evaluated in edgemap space, the device
-		tint in canvas space.
-
-		canvasStart and simpleTransform give canvas pixel of column c, row r as:
-		canvasStart + c * (simpleTransform[0][0], simpleTransform[0][1]) + r * (simpleTransform[1][0], simpleTransform[1][1])
-	*/
-
-	void SoftBackend::_tintEdgemapColumn(SoftEdgemap* pEdgemap, int nSegments, EdgemapTinting& t, int column, int rowBeg, int rowEnd,
-										 const int* pEdgeStrips, CoordI canvasStart, const int simpleTransform[2][2])
-	{
-		// One color per segment for the whole column.
-
-		if (t.bColorPerColumn)
-		{
-			const SoftTint& global = m_softTint;
-
-			Color globalColor = global.flatColor();
-			if (!global.isFlat())
-				global.generate(canvasStart.x + column * simpleTransform[0][0], canvasStart.y + column * simpleTransform[0][1], 0, 0, 1, &globalColor);
-
-			// Transparent segments too, the kernels blend their color at edges.
-
-			for (int seg = 0; seg < nSegments; seg++)
-			{
-				const SoftTint& segTint = pEdgemap->m_segmentTints[seg];
-
-				Color col = segTint.flatColor();
-				if (!segTint.isFlat())
-					segTint.generate(column, 0, 0, 0, 1, &col);
-
-				col = col * globalColor;
-
-				t.colors[seg][0] = col.b;
-				t.colors[seg][1] = col.g;
-				t.colors[seg][2] = col.r;
-				t.colors[seg][3] = col.a;
-			}
-			return;
-		}
-
-		if (!t.bPerPixel || rowEnd <= rowBeg)
-			return;
-
-		// If no tint varies from column to column, all rows of all segments are generated
-		// once and reused for every column.
-
-		if (t.bColumnInvariant)
-		{
-			if (!t.bColumnsDone)
-			{
-				_tintEdgemapRows(pEdgemap, nSegments, t, column, 0, pEdgemap->m_size.h, nullptr, canvasStart, simpleTransform);
-				t.bColumnsDone = true;
-			}
-			return;
-		}
-
-		_tintEdgemapRows(pEdgemap, nSegments, t, column, rowBeg, rowEnd, pEdgeStrips, canvasStart, simpleTransform);
-	}
-
-	//____ _tintEdgemapRows() __________________________________________________
-	/*
-		Generates colors for rows rowBeg -> rowEnd of one column, for each segment only the rows
-		it covers in the column given by pEdgeStrips, or all rows if pEdgeStrips is nullptr.
-	*/
-
-	void SoftBackend::_tintEdgemapRows(SoftEdgemap* pEdgemap, int nSegments, EdgemapTinting& t, int column, int rowBeg, int rowEnd,
-									   const int* pEdgeStrips, CoordI canvasStart, const int simpleTransform[2][2])
-	{
-		const SoftTint& global = m_softTint;
-		int edgeStripPitch = pEdgemap->m_nbSegments - 1;
-
-		// Device tint along the column
-
-		bool bGlobalFlat = global.isFlat();
-		Color globalFlat = global.flatColor();
-
-		if (!bGlobalFlat)
-		{
-			int dx = simpleTransform[1][0];
-			int dy = simpleTransform[1][1];
-			int x = canvasStart.x + column * simpleTransform[0][0] + rowBeg * dx;
-			int y = canvasStart.y + column * simpleTransform[0][1] + rowBeg * dy;
-
-			global.generate(x, y, dx, dy, rowEnd - rowBeg, t.pGlobal + rowBeg);
-		}
-
-		// Generates colors for rows top -> bottom of a segment.
-
-		auto generateRows = [&](int seg, int top, int bottom)
-		{
-			if (top >= bottom)
-				return;
-
-			Color* pOut = t.pColumns + seg * t.pitch + top;
-			int length = bottom - top;
-
-			const SoftTint& segTint = pEdgemap->m_segmentTints[seg];
-
-			if (segTint.isFlat())
-			{
-				Color col = segTint.flatColor();
-
-				if (bGlobalFlat)
-				{
-					col = col * globalFlat;
-					for (int i = 0; i < length; i++)
-						pOut[i] = col;
-				}
-				else
-				{
-					const Color* pGlobal = t.pGlobal + top;
-					for (int i = 0; i < length; i++)
-						pOut[i] = pGlobal[i] * col;
-				}
-			}
-			else
-			{
-				segTint.generate(column, top, 0, 1, length, pOut);
-
-				if (!bGlobalFlat)
-				{
-					const Color* pGlobal = t.pGlobal + top;
-					for (int i = 0; i < length; i++)
-						pOut[i] = pOut[i] * pGlobal[i];
-				}
-				else if (globalFlat != Color::White)
-				{
-					for (int i = 0; i < length; i++)
-						pOut[i] = pOut[i] * globalFlat;
-				}
-			}
-		};
-
-		// Segments
-
-		for (int seg = 0; seg < nSegments; seg++)
-		{
-			// Rows covered by segment in this column, from edge above (if any) to edge below (if any),
-			// sampled at both sides of the column. Edges are in spx, e.g. 26.6.
-
-			int top = rowBeg;
-			int bottom = rowEnd;
-
-			int topEdgeEnd = rowBeg;			// End of rows the edge above passes through.
-			int bottomEdgeBeg = rowEnd;			// Beginning of rows the edge below passes through.
-
-			if (pEdgeStrips && seg > 0)
-			{
-				int e1 = pEdgeStrips[seg - 1];
-				int e2 = pEdgeStrips[seg - 1 + edgeStripPitch];
-				top = std::max(top, (std::min(e1, e2) >> 6) - 1);
-				topEdgeEnd = std::min(rowEnd, (std::max(e1, e2) >> 6) + 2);
-			}
-
-			if (pEdgeStrips && seg < nSegments - 1)
-			{
-				int e1 = pEdgeStrips[seg];
-				int e2 = pEdgeStrips[seg + edgeStripPitch];
-				bottom = std::min(bottom, (std::max(e1, e2) >> 6) + 2);
-				bottomEdgeBeg = std::max(rowBeg, (std::min(e1, e2) >> 6) - 1);
-			}
-
-			// The kernels skip the inside of transparent segments, but blend their color into
-			// pixels that edges pass through, so only rows around the edges are needed.
-
-			if (t.transparent[seg] && pEdgeStrips)
-			{
-				if (seg > 0)
-					generateRows(seg, top, std::min(bottom, topEdgeEnd));
-
-				if (seg < nSegments - 1)
-					generateRows(seg, std::max(top, bottomEdgeBeg), bottom);
-			}
-			else
-				generateRows(seg, top, bottom);
-		}
-	}
-
-	//____ _flattenEdgemapTinting() ____________________________________________
-	/*
-		Fallback for kernel sets without per pixel segment kernels: each segment gets one color,
-		its tint sampled at the center of the edgemap times the device tint at the center of
-		where the edgemap is drawn.
-	*/
-
-	void SoftBackend::_flattenEdgemapTinting(SoftEdgemap* pEdgemap, int nSegments, EdgemapTinting& t, CoordI canvasCenter)
-	{
-		if (!t.bPerPixel)
-			return;
-
-		Color global;
-		m_softTint.generate(canvasCenter.x, canvasCenter.y, 0, 0, 1, &global);
-
-		for (int seg = 0; seg < nSegments; seg++)
-		{
-			Color col;
-			pEdgemap->m_segmentTints[seg].generate(pEdgemap->m_size.w / 2, pEdgemap->m_size.h / 2, 0, 0, 1, &col);
-			col = col * global;
-
-			t.colors[seg][0] = col.b;
-			t.colors[seg][1] = col.g;
-			t.colors[seg][2] = col.r;
-			t.colors[seg][3] = col.a;
-		}
-
-		_endEdgemapTinting(t);
-		t.bPerPixel = false;
-		t.pColumns = nullptr;
-		t.pGlobal = nullptr;
-
-		static bool bWarned = false;
-		if (!bWarned)
-		{
-			Base::throwError(ErrorLevel::Warning, ErrorCode::RenderFailure, "Kernels for tinted edgemaps missing, tints on edgemaps are approximated with flat colors.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-			bWarned = true;
-		}
-	}
-
-	//____ _drawEdgemapPatch() ________________________________________________
-	/*
-		Draws the part of an edgemap that is within patch, one column of the edgemap at the time.
-
-		dest is the edgemap rectangle on the canvas and start the canvas pixel of the edgemap's
-		first sample column and row, see simpleTransform in _tintEdgemapColumn(). When tiling,
-		dest and start are for the copy at the origo given to the command. Other copies are found
-		by stepping whole edgemaps in edgemap space, the patch can be anywhere.
-
-		pBase is a pointer to canvas pixel baseCoord, pixels are found from it using xPitch and yPitch.
-
-		When tiling, each column is drawn by one kernel call per copy of the edgemap it passes
-		through vertically (in edgemap space), with its row range clipped to that copy. Horizontally
-		the columns wrap around. A tiling edgemap has a mirror of its first sample column stored
-		after the last, so the last column needs no special treatment.
-	*/
-
-	void SoftBackend::_drawEdgemapPatch(SoftEdgemap* pEdgemap, bool bTile, const RectI& patch, const RectI& dest, CoordI start,
-									   const int simpleTransform[2][2], uint8_t* pBase, CoordI baseCoord, int xPitch, int yPitch,
-									   int nSegments, EdgemapTinting& tinting, SegmentOp_p pOp)
-	{
-		int colPitch = simpleTransform[0][0] * xPitch + simpleTransform[0][1] * yPitch;
-		int rowPitch = simpleTransform[1][0] * xPitch + simpleTransform[1][1] * yPitch;
-
-		bool bHorizontalColumns = (simpleTransform[0][0] != 0);
-
-		int edgeStripPitch = pEdgemap->m_nbSegments - 1;
-
-		int mapW = pEdgemap->m_size.w;
-		int mapH = pEdgemap->m_size.h;
-
-		// Offset of patch in edgemap space, relative to the edgemap at dest.
-
-		int columnOfs;
-		int rowOfs;
-
-		int columns;
-		int rows;
-
-		if (bHorizontalColumns)
-		{
-			columnOfs = colPitch > 0 ? patch.x - dest.x : dest.right() - patch.right();
-			rowOfs = rowPitch > 0 ? patch.y - dest.y : dest.bottom() - patch.bottom();
-
-			columns = patch.w;
-			rows = patch.h;
-		}
-		else
-		{
-			columnOfs = colPitch > 0 ? patch.y - dest.y : dest.bottom() - patch.bottom();
-			rowOfs = rowPitch > 0 ? patch.x - dest.x : dest.right() - patch.right();
-
-			columns = patch.h;
-			rows = patch.w;
-		}
-
-		// Split offsets into copy of edgemap and column/row within it.
-
-		int columnCopy = 0;
-		int rowCopy = 0;
-
-		if (bTile)
-		{
-			columnCopy = (columnOfs >= 0 ? columnOfs : columnOfs - mapW + 1) / mapW;
-			columnOfs -= columnCopy * mapW;
-
-			rowCopy = (rowOfs >= 0 ? rowOfs : rowOfs - mapH + 1) / mapH;
-			rowOfs -= rowCopy * mapH;
-		}
-
-		// Canvas pixel offset from start to the same position in the next copy, column and row wise.
-
-		CoordI columnCopyStep = { mapW * simpleTransform[0][0], mapW * simpleTransform[0][1] };
-		CoordI rowCopyStep = { mapH * simpleTransform[1][0], mapH * simpleTransform[1][1] };
-
-		// Byte offset from pBase to sample column 0, row 0 of the edgemap at dest.
-
-		ptrdiff_t startOfs = ptrdiff_t(start.y - baseCoord.y) * yPitch + ptrdiff_t(start.x - baseCoord.x) * xPitch;
-
-		SegmentEdge edges[c_maxSegments - 1];
-
-		for (int x = 0; x < columns; x++)
-		{
-			const int* pEdgeStrips = pEdgemap->m_pSamples + columnOfs * edgeStripPitch;
-			ptrdiff_t columnStartOfs = startOfs + ptrdiff_t(columnCopy * mapW + columnOfs) * colPitch;
-
-			int row = rowOfs;
-			int copy = rowCopy;
-			int rowsLeft = rows;
-
-			while (rowsLeft > 0)
-			{
-				int nRows = std::min(rowsLeft, mapH - row);			// Never more than rowsLeft when not tiling.
-
-				int clipBeg = row * 256;
-				int clipEnd = clipBeg + (nRows * 256);
-
-				int nEdges = 0;
-				int skippedSegments = 0;
-
-				for (int y = 0; y < nSegments - 1; y++)
-				{
-					int beg = pEdgeStrips[y] * 4;
-					int end = pEdgeStrips[y + edgeStripPitch] * 4;
-
-					if (beg > end)
-						swap(beg, end);
-
-					if (beg >= clipEnd)
-						break;
-
-					if (end > clipBeg)
-					{
-						int coverageInc = (end == beg) ? 0 : (65536 * 256) / (end - beg);
-						int coverage = 0;
-
-						if (beg < clipBeg)
-						{
-							int cut = clipBeg - beg;
-							beg = clipBeg;
-							coverage += (coverageInc * cut) >> 8;
-						}
-
-						if (end > clipEnd)
-							end = clipEnd;
-
-
-						edges[nEdges].begin = beg;
-						edges[nEdges].end = end;
-						edges[nEdges].coverage = coverage;
-						edges[nEdges].coverageInc = coverageInc;
-						nEdges++;
-					}
-					else
-						skippedSegments++;
-				}
-
-				// Generate colors for column if tint varies over edgemap. Device tint is placed in canvas
-				// space, so we give the start of the copy we are in.
-
-				if (tinting.bPerPixel || tinting.bColorPerColumn)
-				{
-					CoordI copyStart = start + CoordI(columnCopyStep.x * columnCopy + rowCopyStep.x * copy, columnCopyStep.y * columnCopy + rowCopyStep.y * copy);
-					_tintEdgemapColumn(pEdgemap, nSegments, tinting, columnOfs, row, row + nRows, pEdgeStrips, copyStart, simpleTransform);
-				}
-
-				const int16_t* pColors = &tinting.colors[skippedSegments][0];
-
-				//
-
-				uint8_t* pStripStart = pBase + columnStartOfs + ptrdiff_t(copy * mapH) * rowPitch;
-
-				pOp(clipBeg, clipEnd, pStripStart, rowPitch, nEdges, edges, pColors, tinting.pColumns + skippedSegments * tinting.pitch, tinting.pitch,
-					tinting.transparent + skippedSegments, tinting.opaque + skippedSegments, m_colTrans);
-
-				rowsLeft -= nRows;
-				row = 0;
-				copy++;
-			}
-
-			columnOfs++;
-			if (columnOfs == mapW && bTile)
-			{
-				columnOfs = 0;
-				columnCopy++;
-			}
-		}
-	}
-
-	//____ _endEdgemapTinting() ________________________________________________
-
-	void SoftBackend::_endEdgemapTinting(EdgemapTinting& t)
-	{
-		if (t.bufferBytes > 0)
-			Base::memStackFree(t.bufferBytes);
-
-		t.bufferBytes = 0;
-	}
-
 	//____ _tintRowBuffer() ____________________________________________________
 
 	Color* SoftBackend::_tintRowBuffer(int length)
@@ -2660,6 +1998,567 @@ namespace wax
 			m_shapes.rasterizeRoundedBox(m_roundedBox, clip, &sink);
 		else
 			m_shapes.rasterizeRing(m_ring, clip, &sink);
+	}
+
+	// 2^24 / n for the edges of edgemaps less than four pixels wide, 0 for none.
+
+	namespace
+	{
+		struct Recip24Table
+		{
+			int v[1024];
+
+			constexpr Recip24Table() : v{}
+			{
+				for (int i = 1; i < 1024; i++)
+					v[i] = (1 << 24) / i;
+			}
+		};
+
+		constexpr Recip24Table c_recip24Table;
+		constexpr const int* s_recip24 = c_recip24Table.v;
+	}
+
+	//____ _setEdgemapColor() ________________________________________________
+	// The values the kernels have for a color that is the same along a strip, and whether it
+	// can be skipped or written. color is linear, with all tints in it.
+
+	void SoftBackend::_setEdgemapColor(int index, Color c)
+	{
+		int16_t* pColor = m_edgemapColors.data() + index * 8;
+
+		pColor[0] = c.b;
+		pColor[1] = c.g;
+		pColor[2] = c.r;
+		pColor[3] = c.a;
+
+		pColor[4] = int16_t((c.b * c.a) >> 12);
+		pColor[5] = int16_t((c.g * c.a) >> 12);
+		pColor[6] = int16_t((c.r * c.a) >> 12);
+		pColor[7] = c.a;
+
+		// A color that is transparent can be skipped where a transparent source has no effect.
+		// One that covers what was there can be written, unless
+		// it gets a tint for each pixel that might not.
+
+		uint8_t flags = 0;
+
+		if (m_bEdgemapSkipTransparent && c.a == 0)
+			flags = c_edgemapTransparent;
+		else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096 &&
+				 (!m_bEdgemapDeviceRow || m_softTint.isOpaque())))
+			flags = c_edgemapOpaque;
+
+		m_edgemapFlags[index] = flags;
+	}
+
+	//____ _beginEdgemap() ___________________________________________________
+	/*
+		Prepares the colors of an edgemap to be drawn at dest: which kind each is of, see
+		the header, and what it is if it is the same for all strips. Returns false if nothing
+		should be drawn.
+
+		A Tint of a color is over the edgemap, where a strip goes along x. The tint of the
+		device is over the canvas, where a strip goes the way the flip has it.
+	*/
+
+	bool SoftBackend::_beginEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip)
+	{
+		if (m_blendMode == BlendMode::Ignore)
+			return false;
+
+		const int nColors = pEdgemap->nbColors();
+		const SizeI size = pEdgemap->pixelSize();
+
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
+
+		const SoftTint& device = m_softTint;
+
+		const bool bDeviceFlat = device.isFlat();
+		const bool bDeviceAlong = !bDeviceFlat && ((xx != 0 && device.variesAlongX()) || (yx != 0 && device.variesAlongY()));
+		const bool bDeviceAcross = !bDeviceFlat && ((xy != 0 && device.variesAlongX()) || (yy != 0 && device.variesAlongY()));
+
+		const Color deviceFlat = bDeviceFlat ? device.flatColor() : Color::White;
+
+		m_edgemapDeviceColor = deviceFlat;
+		m_bEdgemapDeviceColor = (deviceFlat.b != 4096 || deviceFlat.g != 4096 || deviceFlat.r != 4096 || deviceFlat.a != 4096);
+
+		// Edgemaps of this backend are SoftEdgemaps, which keep their Tints prepared.
+
+		if (&pEdgemap->typeInfo() != &SoftEdgemap::TYPEINFO)
+		{
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Failed drawEdgemap operation. The edgemap is not a SoftEdgemap, as those made by the edgemap factory of the backend are.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
+
+		m_pEdgemapTints = static_cast<SoftEdgemap*>(pEdgemap)->m_softTints.data();
+
+		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
+
+		m_bEdgemapSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+									   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
+
+		m_edgemapColors.assign((nColors + 1) * 8, 0);
+		m_edgemapFlags.assign(nColors + 1, 0);
+		m_edgemapFlags[0] = c_edgemapTransparent;
+
+		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
+
+		// Nothing that varies, as for most edgemaps: all colors are the same for all strips.
+
+		if (!pEdgemap->hasTints() && bDeviceFlat)
+		{
+			m_bEdgemapPerPixel = false;
+			m_bEdgemapDynamic = false;
+			m_bEdgemapPerStrip = false;
+			m_bEdgemapDeviceRow = false;
+			m_bEdgemapDeviceRowPerStrip = false;
+			m_bEdgemapDevicePerStrip = false;
+
+			m_nEdgemapRowSlots = 0;				// Not those of the edgemap drawn before this one, whose kinds of colors are still there.
+			m_nEdgemapColumnSlots = 0;
+
+			m_pEdgemapOp = pKernels ? pKernels->pEdgemapKernels[0][(int)m_blendMode] : nullptr;
+
+			if (!m_pEdgemapOp)
+				return _missingEdgemapKernel();
+
+			for (int i = 1; i <= nColors; i++)
+				_setEdgemapColor(i, pEdgemap->colors()[i - 1].toLinear() * deviceFlat);
+
+			return true;
+		}
+
+		m_edgemapKinds.assign(nColors + 1, c_edgemapFixed);
+		m_edgemapBase.assign(nColors + 1, Color::Transparent);
+		m_edgemapSlots.assign(nColors + 1, -1);
+
+		// The kind of each color, by its own tint.
+
+		bool bAnyRow = false, bAnyRowPerStrip = false, bAnyPerStrip = false;
+
+		m_nEdgemapRowSlots = 0;
+		m_nEdgemapColumnSlots = 0;
+
+		for (int i = 1; i <= nColors; i++)
+		{
+			Tint* pTint = pEdgemap->tints()[i - 1];
+
+			if (!pTint)
+			{
+				m_edgemapBase[i] = pEdgemap->colors()[i - 1].toLinear() * deviceFlat;
+				continue;
+			}
+
+			// The Tint is kept prepared by the edgemap, without the color of the device,
+			// which the colors made from it are multiplied by.
+
+			const SoftTint& tint = m_pEdgemapTints[i - 1];
+
+			if (tint.isFlat())
+				m_edgemapBase[i] = tint.flatColor() * deviceFlat;
+			else if (m_bEdgemapSkipTransparent && (tint.isTransparent() || deviceFlat.a == 0))
+				m_edgemapBase[i] = Color::Transparent;
+			else if (tint.variesAlongX())
+			{
+				m_edgemapKinds[i] = tint.variesAlongY() ? c_edgemapRowPerStrip : c_edgemapRow;
+				m_edgemapSlots[i] = m_nEdgemapRowSlots++;
+
+				bAnyRow = true;
+				bAnyRowPerStrip = bAnyRowPerStrip || tint.variesAlongY();
+			}
+			else
+			{
+				m_edgemapKinds[i] = c_edgemapPerStrip;
+				m_edgemapSlots[i] = m_nEdgemapColumnSlots++;
+				bAnyPerStrip = true;
+			}
+		}
+
+		// The tint of the device: a row of its own if colors are for each pixel anyway or it
+		// varies along the strips, otherwise part of each color, for each strip.
+
+		m_bEdgemapPerPixel = bAnyRow || bDeviceAlong;
+		m_bEdgemapDeviceRow = !bDeviceFlat && m_bEdgemapPerPixel;
+		m_bEdgemapDeviceRowPerStrip = m_bEdgemapDeviceRow && bDeviceAcross;
+		m_bEdgemapDevicePerStrip = !bDeviceFlat && !m_bEdgemapPerPixel;
+
+		if (m_bEdgemapDevicePerStrip)
+		{
+			for (int i = 1; i <= nColors; i++)
+				m_edgemapKinds[i] = c_edgemapPerStrip;			// Those that were Fixed have no slot, their color is their flat one.
+
+			bAnyPerStrip = true;
+		}
+
+		m_bEdgemapDynamic = bAnyRow || bAnyPerStrip;
+		m_bEdgemapPerStrip = bAnyPerStrip || bAnyRowPerStrip || m_bEdgemapDeviceRowPerStrip;
+
+		// The kernel.
+
+		m_pEdgemapOp = pKernels ? pKernels->pEdgemapKernels[m_bEdgemapPerPixel ? 1 : 0][(int)m_blendMode] : nullptr;
+
+		if (!m_pEdgemapOp)
+			return _missingEdgemapKernel();
+
+		// Colors that are the same for all strips, and what can be said beforehand of those
+		// with a row: one that covers what was there all along can be written.
+
+		for (int i = 1; i <= nColors; i++)
+		{
+			const uint8_t kind = m_edgemapKinds[i];
+
+			if (kind == c_edgemapFixed)
+				_setEdgemapColor(i, m_edgemapBase[i]);
+			else if (kind != c_edgemapPerStrip)
+			{
+				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_pEdgemapTints[i - 1].isOpaque() &&
+					deviceFlat.a == 4096 && (!m_bEdgemapDeviceRow || device.isOpaque())))
+					m_edgemapFlags[i] = c_edgemapOpaque;
+			}
+		}
+
+		return true;
+	}
+
+	//____ _missingEdgemapKernel() ___________________________________________
+
+	bool SoftBackend::_missingEdgemapKernel()
+	{
+		char errorMsg[1024];
+
+		snprintf(errorMsg, 1024, "Failed drawEdgemap operation. SoftBackend is missing edgemap strip kernel%s for BlendMode::%s onto surface of format %s.",
+			m_bEdgemapPerPixel ? " for colors for each pixel" : "",
+			toString(m_blendMode),
+			toString(m_canvasSoftFormat));
+
+		Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		return false;
+	}
+
+	//____ _tileEdgemap() ____________________________________________________
+	// Draws what is within clip of an edgemap repeated along x and y, one of the copies at
+	// origo: each copy that reaches into clip, as an edgemap of its own.
+
+	void SoftBackend::_tileEdgemap(Edgemap* pEdgemap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
+	{
+		if (clip.w <= 0 || clip.h <= 0)
+			return;
+
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const SizeI size = pEdgemap->pixelSize();
+
+		const int w = mtx.xx != 0 ? size.w : size.h;
+		const int h = mtx.yy != 0 ? size.h : size.w;
+
+		auto copyOf = [](int position, int length) { return position >= 0 ? position / length : -((-position + length - 1) / length); };
+
+		const int xBeg = copyOf(clip.x - origo.x, w), xEnd = copyOf(clip.x + clip.w - 1 - origo.x, w) + 1;
+		const int yBeg = copyOf(clip.y - origo.y, h), yEnd = copyOf(clip.y + clip.h - 1 - origo.y, h) + 1;
+
+		for (int y = yBeg; y < yEnd; y++)
+			for (int x = xBeg; x < xEnd; x++)
+				_drawEdgemap(pEdgemap, { origo.x + x * w, origo.y + y * h }, flip, clip, pOrigin, pitch);
+	}
+
+	//____ _drawEdgemap() ____________________________________________________
+	/*
+		Draws what is within clip of an edgemap at dest.
+
+		Each row of the edgemap is a strip of pixels on the canvas: along a row
+		or a column and from either end, as flip has it. The transform of the flip tells how
+		far a step along x and along y of the canvas is in the edgemap, which is turned
+		around here to steps on the canvas for a column and a row of the edgemap. Rows the
+		edgemap keeps as one are drawn by one call.
+	*/
+
+	void SoftBackend::_drawEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
+	{
+		const Transform& mtx = s_standardTransforms[int(flip)];
+		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
+
+		const SizeI size = pEdgemap->pixelSize();
+		const RectI area = RectI::overlap(clip, { dest.x, dest.y, xx != 0 ? size.w : size.h, yy != 0 ? size.h : size.w });
+
+		if (area.w <= 0 || area.h <= 0)
+			return;
+
+		// Column and row of the edgemap at dest, and at the corners of what is to be drawn.
+
+		const int originX = (xx + yx < 0) ? size.w - 1 : 0;
+		const int originY = (xy + yy < 0) ? size.h - 1 : 0;
+
+		const int dx0 = area.x - dest.x, dy0 = area.y - dest.y;
+		const int dx1 = dx0 + area.w - 1, dy1 = dy0 + area.h - 1;
+
+		const int columnA = originX + dx0 * xx + dy0 * yx, columnB = originX + dx1 * xx + dy1 * yx;
+		const int rowA = originY + dx0 * xy + dy0 * yy, rowB = originY + dx1 * xy + dy1 * yy;
+
+		const int columnBeg = std::min(columnA, columnB), columnEnd = std::max(columnA, columnB) + 1;
+		const int rowBeg = std::min(rowA, rowB), rowEnd = std::max(rowA, rowB) + 1;
+
+		// Steps on the canvas for a column and a row, and where column 0 of row 0 is.
+
+		const int xPitch = m_canvasPixelBytes;
+
+		const int columnPitch = xx * xPitch + yx * pitch;
+		const int rowPitch = xy * xPitch + yy * pitch;
+
+		uint8_t* pFirst = pOrigin + ptrdiff_t(dest.y - originX * yx - originY * yy) * pitch + ptrdiff_t(dest.x - originX * xx - originY * xy) * xPitch;
+
+		//
+
+		const int maxBands = std::max(pEdgemap->maxBands(), 1);
+		const int maxRowEdges = maxBands * std::max(pEdgemap->maxEdges(), 1);
+
+		if ((int)m_edgemapBands.size() < maxBands)
+			m_edgemapBands.resize(maxBands);
+
+		if ((int)m_edgemapEdges.size() < maxRowEdges)
+			m_edgemapEdges.resize(maxRowEdges);
+
+		EdgemapBand* pBands = m_edgemapBands.data();
+		EdgemapEdge* pEdges = m_edgemapEdges.data();
+
+		const int nColors = pEdgemap->nbColors();
+
+		// Colors that are not the same for all strips are made for the row being drawn, when
+		// it has them. Rows of colors are for the columns drawn, and pointed at so that they
+		// are indexed by column. A row that is made for each strip is only made for the
+		// pixels the color has in it, from the first edge it is after to the edge after the
+		// last: m_edgemapSpans has that for the colors in m_edgemapTouched.
+
+		const int width = columnEnd - columnBeg;
+		const bool bDynamic = m_bEdgemapDynamic;
+
+		const Color** pColorRows = nullptr;
+		bool bDeviceRowMade = false;
+
+		if (bDynamic)
+		{
+			m_edgemapStamps.assign(nColors + 1, -1);
+
+			if ((int)m_edgemapSpans.size() < (nColors + 1) * 2)
+				m_edgemapSpans.resize((nColors + 1) * 2);
+		}
+
+		if (m_bEdgemapPerPixel)
+		{
+			m_edgemapRows.assign(nColors + 1, nullptr);
+			pColorRows = m_edgemapRows.data();
+
+			if ((int)m_edgemapRowBuffer.size() < (m_nEdgemapRowSlots + 1) * width)
+				m_edgemapRowBuffer.resize((m_nEdgemapRowSlots + 1) * width);
+		}
+
+		auto canvasOf = [&](int column, int row) -> CoordI
+		{
+			return { dest.x + (column - originX) * xx + (row - originY) * xy, dest.y + (column - originX) * yx + (row - originY) * yy };
+		};
+
+		// Colors made from a Tint, by the color of the device.
+
+		auto multiply = [this](Color* pColors, int n)
+		{
+			const int b = m_edgemapDeviceColor.b, g = m_edgemapDeviceColor.g, r = m_edgemapDeviceColor.r, a = m_edgemapDeviceColor.a;
+
+			for (int i = 0; i < n; i++)
+			{
+				pColors[i].b = int16_t((pColors[i].b * b) >> 12);
+				pColors[i].g = int16_t((pColors[i].g * g) >> 12);
+				pColors[i].r = int16_t((pColors[i].r * r) >> 12);
+				pColors[i].a = int16_t((pColors[i].a * a) >> 12);
+			}
+		};
+
+		// Colors that are the same along a strip and not from one to the next, by a Tint of
+		// their own or by that of the device: what they are for each row to be drawn, made
+		// here in one go for each.
+
+		const int nRowsDrawn = rowEnd - rowBeg;
+
+		const Color* pDeviceColumn = nullptr;
+
+		if (m_nEdgemapColumnSlots > 0 || m_bEdgemapDevicePerStrip)
+		{
+			if ((int)m_edgemapColumnBuffer.size() < (m_nEdgemapColumnSlots + 1) * nRowsDrawn)
+				m_edgemapColumnBuffer.resize((m_nEdgemapColumnSlots + 1) * nRowsDrawn);
+
+			for (int i = 1; i <= nColors; i++)
+			{
+				if (m_edgemapKinds[i] == c_edgemapPerStrip && m_edgemapSlots[i] >= 0)
+				{
+					Color* pColumn = m_edgemapColumnBuffer.data() + m_edgemapSlots[i] * nRowsDrawn;
+
+					m_pEdgemapTints[i - 1].generate(0, rowBeg, 0, 1, nRowsDrawn, pColumn);
+
+					if (m_bEdgemapDeviceColor)
+						multiply(pColumn, nRowsDrawn);
+				}
+			}
+
+			if (m_bEdgemapDevicePerStrip)
+			{
+				Color* pColumn = m_edgemapColumnBuffer.data() + m_nEdgemapColumnSlots * nRowsDrawn;
+				const CoordI at = canvasOf(columnBeg, rowBeg);
+
+				m_softTint.generate(at.x, at.y, xy, yy, nRowsDrawn, pColumn);
+				pDeviceColumn = pColumn;
+			}
+		}
+
+		// Color has pixels begin up to end of the row being set up.
+
+		auto touch = [&](int color, int row, int begin, int end)
+		{
+			int* pSpan = m_edgemapSpans.data() + color * 2;
+
+			if (m_edgemapStamps[color] != row)
+			{
+				m_edgemapStamps[color] = row;
+				m_edgemapTouched.push_back(color);
+
+				pSpan[0] = begin;
+				pSpan[1] = end;
+			}
+			else
+			{
+				pSpan[0] = std::min(pSpan[0], begin);
+				pSpan[1] = std::max(pSpan[1], end);
+			}
+		};
+
+		auto makeColor = [&](int color, int row)
+		{
+			const uint8_t kind = m_edgemapKinds[color];
+
+			if (kind == c_edgemapPerStrip)
+			{
+				const int slot = m_edgemapSlots[color];
+
+				Color c = slot >= 0 ? m_edgemapColumnBuffer[slot * nRowsDrawn + (row - rowBeg)] : m_edgemapBase[color];
+
+				if (pDeviceColumn)
+					c = c * pDeviceColumn[row - rowBeg];
+
+				_setEdgemapColor(color, c);
+			}
+			else
+			{
+				Color* pRow = m_edgemapRowBuffer.data() + m_edgemapSlots[color] * width;
+
+				int begin = columnBeg, end = columnEnd;
+
+				if (kind == c_edgemapRow)
+					m_edgemapStamps[color] = INT_MAX;					// Made once, for all strips.
+				else
+				{
+					begin = std::max(m_edgemapSpans[color * 2], columnBeg);
+					end = std::min(m_edgemapSpans[color * 2 + 1], columnEnd);
+				}
+
+				if (end > begin)
+				{
+					Color* pSpan = pRow + (begin - columnBeg);
+
+					m_pEdgemapTints[color - 1].generate(begin, row, 1, 0, end - begin, pSpan);
+
+					if (m_bEdgemapDeviceColor)
+						multiply(pSpan, end - begin);
+				}
+
+				m_edgemapRows[color] = pRow - columnBeg;
+			}
+		};
+
+		EdgemapStrips strips;
+
+		strips.colBeg = columnBeg;
+		strips.colEnd = columnEnd;
+		strips.pixelPitch = columnPitch;
+		strips.stripPitch = rowPitch;
+		strips.pColors = m_edgemapColors.data();
+		strips.pColorFlags = m_edgemapFlags.data();
+		strips.pColorRows = pColorRows;
+		strips.pDeviceRow = m_bEdgemapDeviceRow ? m_edgemapRowBuffer.data() + m_nEdgemapRowSlots * width - columnBeg : nullptr;
+
+		for (int row = rowBeg; row < rowEnd; )
+		{
+			const int nRows = m_bEdgemapPerStrip ? 1 : std::min(pEdgemap->sameRows(row), rowEnd - row);
+
+			const int nBands = pEdgemap->rowBands(row);
+
+			if (nBands > 0)
+			{
+				int nEdges = 0;
+
+				for (int b = 0; b < nBands; b++)
+				{
+					const Edgemap::Band from = pEdgemap->band(row, b);
+					EdgemapBand& band = pBands[b];
+
+					band.weight = from.height;
+					band.pEdges = pEdges + nEdges;
+
+					const int n = from.nEdges;
+
+					for (int i = 0; i < n; i++)
+					{
+						const spx xTop = from.pTop[i], xBottom = from.pBottom[i];
+						EdgemapEdge& edge = pEdges[nEdges++];
+
+						edge.begin = std::min(xTop, xBottom) * 4;
+						edge.end = std::max(xTop, xBottom) * 4;
+						edge.pixelBegin = edge.begin >> 8;
+						edge.pixelEnd = (edge.end + 255) >> 8;
+
+						// Most edges are less than four pixels wide, many of them upright, so no
+						// branch on that and no division.
+
+						const int width = edge.end - edge.begin;
+
+						edge.inc = width < 1024 ? int(s_recip24[width]) : width <= 4096 ? (1 << 24) / width : 0;
+						edge.color = from.pColors[i] <= nColors ? from.pColors[i] : 0;
+					}
+
+					band.pEdgesEnd = pEdges + nEdges;
+
+					// The colors of the band that are to be made for this row, each with the
+					// pixels from its edge to the end of the next one.
+
+					if (bDynamic)
+					{
+						for (const EdgemapEdge* pEdge = band.pEdges; pEdge < band.pEdgesEnd; pEdge++)
+						{
+							if (m_edgemapKinds[pEdge->color] != c_edgemapFixed && m_edgemapStamps[pEdge->color] != INT_MAX)
+								touch(pEdge->color, row, pEdge->pixelBegin, pEdge + 1 < band.pEdgesEnd ? pEdge[1].pixelEnd : columnEnd);
+						}
+					}
+				}
+
+				if (bDynamic)
+				{
+					for (int color : m_edgemapTouched)
+						makeColor(color, row);
+
+					m_edgemapTouched.clear();
+				}
+
+				if (m_bEdgemapDeviceRow && (!bDeviceRowMade || m_bEdgemapDeviceRowPerStrip))
+				{
+					const CoordI at = canvasOf(columnBeg, row);
+
+					m_softTint.generate(at.x, at.y, xx, yx, width, m_edgemapRowBuffer.data() + m_nEdgemapRowSlots * width);
+					bDeviceRowMade = true;
+				}
+
+				m_pEdgemapOp(strips, pFirst + ptrdiff_t(row) * rowPitch, nRows, nBands, pBands, m_colTrans);
+			}
+
+			row += nRows;
+		}
 	}
 
 	//____ _setupShapeSegment() ________________________________________________

@@ -19,7 +19,6 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-
 #include <wax_sdlgpuedgemap.h>
 #include <wax_base.h>
 
@@ -36,32 +35,6 @@ namespace wax
 			return nullptr;
 
 		return SdlGpuEdgemap_p(new SdlGpuEdgemap(blueprint));
-	}
-
-	SdlGpuEdgemap_p SdlGpuEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint) || edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = SdlGpuEdgemap_p(new SdlGpuEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
-	SdlGpuEdgemap_p SdlGpuEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint) || edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = SdlGpuEdgemap_p(new SdlGpuEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
 	}
 
 	//____ constructor ___________________________________________________________
@@ -125,23 +98,32 @@ namespace wax
 		info.size = uint32_t(m_content.size() * sizeof(float));
 
 		m_pBuffer = SDL_CreateGPUBuffer( pDevice, &info );
-
 		WAX_SDL_CHECK( m_pBuffer != nullptr, "Creating the buffer of an edgemap" );
 	}
 
-	//____ _samplesUpdated() _____________________________________________________
+	//____ what has changed ______________________________________________________
 
-	void SdlGpuEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
+	void SdlGpuEdgemap::_contentUpdated()
 	{
-		GpuEdgemap::_samplesUpdated(edgeBegin, edgeEnd, sampleBegin, sampleEnd);
+		GpuEdgemap::_contentUpdated();
 		m_bChanged = true;
 	}
 
-	//____ _colorsUpdated() ______________________________________________________
-
-	void SdlGpuEdgemap::_colorsUpdated(int beginSegment, int endSegment)
+	void SdlGpuEdgemap::_samplesUpdated(int sampleBegin, int sampleEnd)
 	{
-		GpuEdgemap::_colorsUpdated(beginSegment, endSegment);
+		GpuEdgemap::_samplesUpdated(sampleBegin, sampleEnd);
+		m_bChanged = true;
+	}
+
+	void SdlGpuEdgemap::_edgeColorsUpdated()
+	{
+		GpuEdgemap::_edgeColorsUpdated();
+		m_bChanged = true;
+	}
+
+	void SdlGpuEdgemap::_colorsUpdated(int begin, int end)
+	{
+		GpuEdgemap::_colorsUpdated(begin, end);
 		m_bChanged = true;
 	}
 

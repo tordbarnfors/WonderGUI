@@ -19,23 +19,20 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#ifndef WAX_SOFTEDGEMAPFACTORY_DOT_H
+#ifndef	WAX_SOFTEDGEMAPFACTORY_DOT_H
 #define	WAX_SOFTEDGEMAPFACTORY_DOT_H
 #pragma once
-
 
 #include <wax_edgemapfactory.h>
 
 namespace wax
 {
 
-
 	class SoftEdgemapFactory;
 	typedef	StrongPtr<SoftEdgemapFactory>	SoftEdgemapFactory_p;
 	typedef	WeakPtr<SoftEdgemapFactory>	SoftEdgemapFactory_wp;
 
-
-	//____ SoftEdgemapFactory _______________________________________________________
+	//____ SoftEdgemapFactory _______________________________________________
 
 	class SoftEdgemapFactory : public EdgemapFactory
 	{
@@ -45,7 +42,6 @@ namespace wax
 
 		static SoftEdgemapFactory_p	create() { return SoftEdgemapFactory_p(new SoftEdgemapFactory()); }
 
-
 		//.____ Identification _________________________________________________
 
 		const TypeInfo&		typeInfo(void) const override;
@@ -53,23 +49,12 @@ namespace wax
 
 		//.____ Misc _______________________________________________________
 
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint) override;
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
+		Edgemap_p	createEdgemap(const Edgemap::Blueprint& blueprint) override;
 
 	protected:
-		SoftEdgemapFactory(){}
+		SoftEdgemapFactory() {}
 		virtual ~SoftEdgemapFactory() {}
 	};
+}
 
-
-	//==============================================================================
-
-} // namespace wax
-#endif // WAX_SOFTEDGEMAPFACTORY_DOT_H
-
-
-
-
-
-
+#endif //WAX_SOFTEDGEMAPFACTORY_DOT_H

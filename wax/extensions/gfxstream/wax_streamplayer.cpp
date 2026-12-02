@@ -103,7 +103,6 @@ namespace wax
 		m_vObjects.clear();
 
 		m_surfaceDataBuffers.clear();
-		m_edgemapDataBuffers.clear();
 		m_pendingSurfaces.clear();
 		m_warpmapDataBuffers.clear();
 
@@ -942,198 +941,6 @@ namespace wax
 		}
 
 
-		case GfxStream::ChunkId::CreateEdgemap:
-		{
-			uint16_t	objectId;
-			SizeI		size;
-			uint16_t	nbSegments;
-			uint16_t	tiling;
-
-			decoder >> objectId;
-			decoder >> size;
-			decoder >> nbSegments;
-			decoder >> tiling;
-
-			if (objectId >= m_vObjects.size() )
-				m_vObjects.resize(objectId + 16, nullptr);
-			else if( m_vObjects[objectId] != nullptr )
-			{
-				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "CreateEdgemap with objectId that already is in use. The old object will be replaced.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-			}
-
-			Edgemap::Blueprint		bp;
-			
-			bp.size = size;
-			bp.segments = nbSegments;
-			bp.tiling = (tiling != 0);
-			
-			m_vObjects[objectId] = m_pEdgemapFactory->createEdgemap(bp);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapRenderSegments:
-		{
-			uint16_t	objectId;
-			uint16_t	nbSegments;
-
-			decoder >> objectId;
-			decoder >> nbSegments;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapRenderSegments with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			static_cast<Edgemap*>(m_vObjects[objectId].rawPtr())->setRenderSegments(nbSegments);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapColors:
-		{
-			uint16_t	objectId;
-			int			begin;
-			int			end;
-			
-			decoder >> objectId;
-			decoder >> begin;
-			decoder >> end;
-
-			int nColors = end - begin;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapColors with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-				m_pDecoder->skip(sizeof(Color)*nColors);
-				break;
-			}
-
-			int memAllocated = sizeof(Color)*nColors;
-			auto * pColors = (Color*) Base::memStackAlloc(memAllocated);
-			
-			for( int i = 0 ; i < nColors ; i++ )
-				decoder >> pColors[i];
-
-			static_cast<Edgemap*>(m_vObjects[objectId].rawPtr())->setColors(begin, end, pColors);
-
-			Base::memStackFree(memAllocated);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapTint:
-		{
-			uint16_t	objectId;
-			uint16_t	segment;
-
-			decoder >> objectId;
-			decoder >> segment;
-
-			int nBytes = header.size - 4;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || nBytes <= 0 || nBytes > TintTools::c_maxSerializedTintBytes )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapTint with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-				if( nBytes > 0 )
-					m_pDecoder->skip(nBytes);
-				break;
-			}
-
-			uint8_t buffer[TintTools::c_maxSerializedTintBytes];
-			decoder >> GfxStream::ReadBytes{ nBytes, buffer };
-
-			int bytesRead;
-			Tint_p pTint = TintTools::deserializeTint(buffer, bytesRead);
-
-			auto pEdgemap = static_cast<Edgemap*>(m_vObjects[objectId].rawPtr());
-			if( segment < pEdgemap->segments() )
-				pEdgemap->setColors(segment, segment+1, &pTint);
-			break;
-		}
-				
-		case GfxStream::ChunkId::EdgemapUpdate:
-		{
-			uint16_t	objectId;
-			uint8_t		edgeBegin;
-			uint8_t		edgeEnd;
-			uint16_t	sampleBegin;
-			uint16_t	sampleEnd;
-
-			decoder >> objectId;
-			decoder >> edgeBegin;
-			decoder >> edgeEnd;
-			decoder >> sampleBegin;
-			decoder >> sampleEnd;
-
-			int nSamples = sampleEnd - sampleBegin;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapUpdate with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			m_edgemapDataBuffers.emplace_back(wax_static_cast<Edgemap_p>(m_vObjects[objectId]), edgeBegin, edgeEnd, sampleBegin, sampleEnd);
-
-			m_updateObject = objectId;
-			break;
-		}
-				
-		case GfxStream::ChunkId::EdgemapSamples:
-		{
-			GfxStream::DataInfo dataInfo;
-			decoder >> dataInfo;
-
-			int objectId = dataInfo.objectId > 0 ? dataInfo.objectId : m_updateObject;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapSamples with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				m_pDecoder->skip(header.size - dataInfo.encodedSize);
-				break;
-			}
-
-			auto pEdgemap = wax_static_cast<Edgemap_p>(m_vObjects[objectId]);
-
-			auto it = m_edgemapDataBuffers.begin();
-			while( it != m_edgemapDataBuffers.end() && it->pEdgemap != pEdgemap )
-				it++;
-
-			if( it == m_edgemapDataBuffers.end() )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapSamples chunk, but edgemap has not been prepared by preceeding EdgemapUpdate chunk", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				m_pDecoder->skip(header.size - dataInfo.encodedSize);
-				break;
-			}
-
-			_loadIntoDataBuffer( dataInfo, it->buffer, header.size - dataInfo.encodedSize);
-
-			if (it->buffer.size > 0)
-			{
-				pEdgemap->importSamples(SampleOrigo::Top, (spx*) it->buffer.pBuffer, it->edgeBegin, it->edgeEnd, it->sampleBegin, it->sampleEnd, 1, (it->edgeEnd - it->edgeBegin));
-				m_edgemapDataBuffers.erase(it);
-			}
-
-			break;
-		}
-
-		case GfxStream::ChunkId::DeleteEdgemap:
-		{
-			uint16_t	objectId;
-
-			decoder >> objectId;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || !m_vObjects[objectId]->isInstanceOf(Edgemap::TYPEINFO) )
-			{
-				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "DeleteEdgemap with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			m_vObjects[objectId] = nullptr;
-			break;
-		}
-
 		case GfxStream::ChunkId::CreateWarpmap:
 		{
 			uint16_t	objectId;
@@ -1282,6 +1089,271 @@ namespace wax
 			break;
 		}
 
+		case GfxStream::ChunkId::CreateEdgemap:
+		{
+			uint16_t	objectId, nColors, nEdges;
+			SizeI		size;
+			uint8_t		layout, bTiling;
+
+			decoder >> objectId;
+			decoder >> size;
+			decoder >> nColors;
+			decoder >> nEdges;
+			decoder >> layout;
+			decoder >> bTiling;
+
+			if (objectId >= m_vObjects.size())
+				m_vObjects.resize(objectId + 16, nullptr);
+			else if (m_vObjects[objectId] != nullptr)
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "CreateEdgemap with objectId that already is in use. The old object will be replaced.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			}
+
+			m_vObjects[objectId] = nullptr;
+
+			auto it = std::remove_if(m_edgemapDataBuffers.begin(), m_edgemapDataBuffers.end(), [objectId](const EdgemapDataBuffer& b) { return b.objectId == objectId; });
+			m_edgemapDataBuffers.erase(it, m_edgemapDataBuffers.end());
+
+			EdgemapFactory_p pFactory = m_pEdgemapFactory;
+
+			if (!pFactory)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "CreateEdgemap, but the StreamPlayer was given no EdgemapFactory.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			if (layout > uint8_t(Edgemap::Layout::Simple))
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "CreateEdgemap with a layout that is not known.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			Edgemap::Blueprint bp;
+
+			bp.colors = nColors;
+			bp.edges = nEdges;
+			bp.layout = Edgemap::Layout(layout);
+			bp.size = size;
+			bp.tiling = (bTiling != 0);
+
+			m_vObjects[objectId] = pFactory->createEdgemap(bp);			// Null, with an error, if the blueprint doesn't hold.
+			break;
+		}
+
+		case GfxStream::ChunkId::SetEdgemapColors:
+		{
+			uint16_t	objectId, begin, end, filler;
+
+			decoder >> objectId;
+			decoder >> begin;
+			decoder >> end;
+			decoder >> filler;
+
+			const int nBytes = header.size - 8;
+			const int nColors = int(end) - int(begin);
+
+			Edgemap * pEdgemap = _edgemapOf(objectId);
+
+			if (!pEdgemap || nColors < 0 || nBytes != nColors * int(sizeof(Color)))
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapColors with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			int memAllocated = sizeof(Color) * nColors;
+			auto * pColors = (Color*) Base::memStackAlloc(memAllocated);
+
+			for (int i = 0; i < nColors; i++)
+				decoder >> pColors[i];
+
+			pEdgemap->setColors(begin, end, pColors);						// Checks the range.
+
+			Base::memStackFree(memAllocated);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetEdgemapTint:
+		{
+			uint16_t	objectId, color;
+
+			decoder >> objectId;
+			decoder >> color;
+
+			int nBytes = header.size - 4;
+
+			Edgemap * pEdgemap = _edgemapOf(objectId);
+
+			if (!pEdgemap || nBytes <= 0 || nBytes > TintTools::c_maxSerializedTintBytes)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapTint with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			uint8_t buffer[TintTools::c_maxSerializedTintBytes];
+			decoder >> GfxStream::ReadBytes{ nBytes, buffer };
+
+			int bytesRead;
+			Tint_p pTint = TintTools::deserializeTint(buffer, bytesRead);
+
+			if (pTint && color < pEdgemap->nbColors())
+				pEdgemap->setTint(color, pTint);
+			break;
+		}
+
+		case GfxStream::ChunkId::EdgemapUpdate:
+		{
+			uint16_t	objectId, kind;
+			int			numbers[4];
+
+			decoder >> objectId;
+			decoder >> kind;
+			decoder >> numbers[0];
+			decoder >> numbers[1];
+			decoder >> numbers[2];
+			decoder >> numbers[3];
+
+			Edgemap * pEdgemap = _edgemapOf(objectId);
+
+			// How much is to come, which is all there is to check until it has.
+
+			int64_t expected = -1;
+
+			if (pEdgemap && numbers[0] >= 0 && numbers[1] >= 0 && numbers[2] >= 0 && numbers[3] >= 0)
+			{
+				if (kind == GfxStream::EdgemapUpdateKind::Content)
+					expected = (int64_t(numbers[0]) + int64_t(numbers[1]) * 2 + int64_t(numbers[2])) * 4 + ((int64_t(numbers[3]) + 3) & ~int64_t(3));
+				else if (kind == GfxStream::EdgemapUpdateKind::Samples && numbers[0] < numbers[1] && numbers[1] <= pEdgemap->nbSamples())
+					expected = int64_t(numbers[1] - numbers[0]) * pEdgemap->rowEdges() * 4;
+			}
+
+			auto it = std::remove_if(m_edgemapDataBuffers.begin(), m_edgemapDataBuffers.end(), [objectId](const EdgemapDataBuffer& b) { return b.objectId == objectId; });
+
+			if (it != m_edgemapDataBuffers.end())
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "EdgemapUpdate before the data of the previous update had arrived. It is dropped.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				m_edgemapDataBuffers.erase(it, m_edgemapDataBuffers.end());
+			}
+
+			if (expected <= 0 || expected > int64_t(1) << 30)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapUpdate with invalid objectId, kind or numbers", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			auto& pending = m_edgemapDataBuffers.emplace_back();
+
+			pending.objectId = objectId;
+			pending.kind = kind;
+			pending.expectedBytes = int(expected);
+
+			for (int i = 0; i < 4; i++)
+				pending.numbers[i] = numbers[i];
+
+			break;
+		}
+
+		case GfxStream::ChunkId::EdgemapData:
+		{
+			GfxStream::DataInfo dataInfo;
+			decoder >> dataInfo;
+
+			auto pData = _findEdgemapDataBuffer(uint16_t(dataInfo.objectId));
+
+			// The buffer is as large as the stream says, which is to be what the update said,
+			// or somewhat more if the data is compressed.
+
+			if (!pData || dataInfo.bufferSize < pData->expectedBytes || int64_t(dataInfo.bufferSize) > int64_t(pData->expectedBytes) * 2 + 4096)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapData without an EdgemapUpdate before it, or of another size than that said", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				m_pDecoder->skip(header.size - dataInfo.encodedSize);
+
+				if (pData)
+					m_edgemapDataBuffers.erase(m_edgemapDataBuffers.begin() + (pData - m_edgemapDataBuffers.data()));
+				break;
+			}
+
+			_loadIntoDataBuffer(dataInfo, pData->data, header.size - dataInfo.encodedSize);
+
+			if (dataInfo.bLastChunk)
+				_applyEdgemapUpdate(pData);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetEdgemapEdgeColors:
+		{
+			uint16_t	objectId, nEdges;
+
+			decoder >> objectId;
+			decoder >> nEdges;
+
+			const int nBytes = header.size - 4;
+
+			Edgemap * pEdgemap = _edgemapOf(objectId);
+
+			if (!pEdgemap || nEdges > nBytes || nEdges > Edgemap::maxBandEdges())
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapEdgeColors with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
+				if (nBytes > 0)
+					m_pDecoder->skip(nBytes);
+				break;
+			}
+
+			uint8_t colors[256];
+			decoder >> GfxStream::ReadBytes{ nEdges, colors };
+
+			if (nBytes > nEdges)
+				m_pDecoder->skip(nBytes - nEdges);
+
+			for (int edge = 0; edge < nEdges && edge < pEdgemap->rowEdges(); edge++)
+				pEdgemap->setEdgeColor(edge, colors[edge]);
+			break;
+		}
+
+		case GfxStream::ChunkId::SetEdgemapRenderEdges:
+		{
+			uint16_t	objectId, nEdges;
+
+			decoder >> objectId;
+			decoder >> nEdges;
+
+			Edgemap * pEdgemap = _edgemapOf(objectId);
+
+			if (!pEdgemap)
+			{
+				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapRenderEdges with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			pEdgemap->setRenderEdges(nEdges);
+			break;
+		}
+
+		case GfxStream::ChunkId::DeleteEdgemap:
+		{
+			uint16_t	objectId;
+
+			decoder >> objectId;
+
+			auto it = std::remove_if(m_edgemapDataBuffers.begin(), m_edgemapDataBuffers.end(), [objectId](const EdgemapDataBuffer& b) { return b.objectId == objectId; });
+			m_edgemapDataBuffers.erase(it, m_edgemapDataBuffers.end());
+
+			if (!_edgemapOf(objectId))
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "DeleteEdgemap with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+
+			m_vObjects[objectId] = nullptr;
+			break;
+		}
+
 		default:
 			// We don't know how to handle this, so let's just skip it
 
@@ -1290,6 +1362,77 @@ namespace wax
 		}
 
 		return true;
+	}
+
+	//____ _edgemapOf() _______________________________________________________
+	// The edgemap an objectId of the stream is, null if it is none.
+
+	Edgemap * StreamPlayer::_edgemapOf( uint16_t objectId )
+	{
+		if (objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || !m_vObjects[objectId]->isInstanceOf(Edgemap::TYPEINFO))
+			return nullptr;
+
+		return static_cast<Edgemap*>(m_vObjects[objectId].rawPtr());
+	}
+
+	//____ _findEdgemapDataBuffer() ___________________________________________
+
+	StreamPlayer::EdgemapDataBuffer * StreamPlayer::_findEdgemapDataBuffer( uint16_t objectId )
+	{
+		for( auto& data : m_edgemapDataBuffers )
+			if( data.objectId == objectId )
+				return &data;
+
+		return nullptr;
+	}
+
+	//____ _applyEdgemapUpdate() ______________________________________________
+	/*
+		Applies an EdgemapUpdate whose data has all arrived, and drops the buffer. Content is
+		checked by the edgemap as it takes it, see Edgemap::importContent(): nothing in it
+		is relied on here but that it is as many bytes as the update said.
+	*/
+
+	void StreamPlayer::_applyEdgemapUpdate( EdgemapDataBuffer * pData )
+	{
+		Edgemap * pEdgemap = _edgemapOf(pData->objectId);
+
+		if (!pEdgemap || pData->data.size != pData->expectedBytes)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapData is not as much as its EdgemapUpdate said. The update is dropped.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+		}
+		else if (pData->kind == GfxStream::EdgemapUpdateKind::Content)
+		{
+			const uint8_t * p = pData->data.pBuffer;
+
+			Edgemap::Content content;
+
+			content.nRows = pData->numbers[0];
+			content.nBands = pData->numbers[1];
+			content.nPositions = pData->numbers[2];
+			content.nEdgeColors = pData->numbers[3];
+
+			content.pRows = (const uint32_t*) p;
+			p += size_t(content.nRows) * 4;
+
+			content.pBands = (const uint32_t*) p;
+			p += size_t(content.nBands) * 8;
+
+			content.pPositions = (const spx*) p;
+			p += size_t(content.nPositions) * 4;
+
+			content.pEdgeColors = p;
+
+			pEdgemap->importContent(content);
+		}
+		else
+		{
+			const int nEdges = pEdgemap->rowEdges();
+
+			pEdgemap->importSamples((const spx*) pData->data.pBuffer, 0, nEdges, pData->numbers[0], pData->numbers[1], 1, nEdges);
+		}
+
+		m_edgemapDataBuffers.erase(m_edgemapDataBuffers.begin() + (pData - m_edgemapDataBuffers.data()));
 	}
 
 	//____ _findWarpmapDataBuffer() _____________________________________________

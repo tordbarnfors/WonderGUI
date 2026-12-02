@@ -15,13 +15,12 @@
 #include "tests/surfacefill.h"
 #include "tests/softshapes.h"
 #include "tests/shaperender.h"
-#include "tests/edgemap.h"
-#include "tests/edgemapring.h"
-#include "tests/edgemapwave.h"
-#include "tests/edgemapbox.h"
 #include "tests/warpmap.h"
 #include "tests/warprender.h"
 #include "tests/linerender.h"
+#include "tests/edgemap.h"
+#include "tests/edgemapshape.h"
+#include "tests/edgemapwave.h"
 #include "tests/textsystem.h"
 
 
@@ -43,13 +42,12 @@ TestFramework::TestFramework( std::ostream& output ) :
 	addCollection( new SurfaceFillTest() );
 	addCollection( new SoftShapesTest() );
 	addCollection( new ShapeRenderTest() );
-	addCollection( new EdgemapTest() );
-	addCollection( new EdgemapRingTest() );
-	addCollection( new EdgemapWaveTest() );
-	addCollection( new EdgemapBoxTest() );
 	addCollection( new WarpmapTest() );
 	addCollection( new WarpRenderTest() );
 	addCollection( new LineRenderTest() );
+	addCollection( new EdgemapTest() );
+	addCollection( new EdgemapShapeTest() );
+	addCollection( new EdgemapWaveTest() );
 	addCollection( new TextSystemTest() );
 }
 

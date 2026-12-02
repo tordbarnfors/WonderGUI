@@ -19,74 +19,60 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#ifndef	WG_PLUGINEDGEMAP_DOT_H
-#define	WG_PLUGINEDGEMAP_DOT_H
+#ifndef WG_PLUGINEDGEMAP_DOT_H
+#define WG_PLUGINEDGEMAP_DOT_H
 #pragma once
-
 
 #include <wax_edgemap.h>
 #include <wg_types.h>
 
 typedef void* wax_obj;
-typedef struct wax_edgemapBP_struct wax_edgemapBP;
 
 namespace wg
 {
-
 	class PluginEdgemap;
 	typedef	StrongPtr<PluginEdgemap>	PluginEdgemap_p;
-	typedef	WeakPtr<PluginEdgemap>	    PluginEdgemap_wp;
+	typedef	WeakPtr<PluginEdgemap>	PluginEdgemap_wp;
 
-	//____ PluginEdgemap _____________________________________________________________
+	//____ PluginEdgemap ____________________________________________________
+	/**
+	 * @brief Edgemap of the host, used by a plugin.
+	 *
+	 * The content and the colors are kept on both sides, the host's for drawing and ours for
+	 * what is read back. What is set or written here is passed on to the host: colors and
+	 * Tints as they are set, samples as they are imported, and the content of an edgemap with
+	 * Layout::Complex as a whole each time it has been written, as it is kept.
+	 */
 
 	class PluginEdgemap : public Edgemap
 	{
-		friend class PluginEdgemapFactory;
-
 	public:
 
 		//.____ Creation __________________________________________
 
-		static PluginEdgemap_p	create( wax_obj object );
+		static PluginEdgemap_p	create( wax_obj object, const Blueprint& blueprint );		// The blueprint the object was made from.
 
 		//.____ Identification __________________________________________
 
 		const TypeInfo&	typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Appearance ____________________________________________________
-
-		bool			setRenderSegments(int nSegments) override;
-
-		// Flat colors and tints are kept on both sides, the host's for rendering
-		// and ours for flatColors() and tints().
-
-		bool			setColors( int begin, int end, const Color * pColors ) override;
-		bool			setColors( int begin, int end, const Tint_p * pTints ) override;
-
-		void			exportBounds( spx * pMinMaxOutput, int nSections, int sectionWidth,
-						 int topEdge, int bottomEdge, int mapOffset = 0, int minMaxPitch = 2 ) override;
-
-
 		//.____ Misc _________________________________________________________
-		 
-		inline wax_obj		cObject() { return m_cEdgemap; }
 
-	private:
-		PluginEdgemap( wax_obj object );
+		inline wax_obj	cObject() { return m_cEdgemap; }
+
+	protected:
+		PluginEdgemap( wax_obj object, const Blueprint& blueprint );
 		~PluginEdgemap();
 
-		void 	_importSamples(SampleOrigo origo, const spx* pSource, int edgeBegin, int edgeEnd,
-							   int sampleBegin, int sampleEnd, int edgePitch, int samplePitch) override;
+		void	_colorsUpdated(int begin, int end) override;
+		void	_contentUpdated() override;
+		void	_samplesUpdated(int sampleBegin, int sampleEnd) override;
+		void	_edgeColorsUpdated() override;
+		void	_renderEdgesUpdated() override;
 
-		void 	_importSamples(SampleOrigo origo, const float* pSource, int edgeBegin, int edgeEnd,
-							   int sampleBegin, int sampleEnd, int edgePitch, int samplePitch) override;
-
-		void	_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd) override;
-		void	_colorsUpdated(int beginSegment, int endSegment) override;
-
-		wax_obj	m_cEdgemap;
+		wax_obj	m_cEdgemap = nullptr;
 	};
+
 } // namespace wg
 #endif //WG_PLUGINEDGEMAP_DOT_H
-

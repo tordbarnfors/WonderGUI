@@ -1035,7 +1035,7 @@ namespace wax
 		return pObject && _isOfType(pObject->typeInfo(), DX12Surface::TYPEINFO);
 	}
 
-	//____ _isNativeEdgemap() ____________________________________________________
+	//____ _isNativeEdgemap() __________________________________________________
 
 	bool DX12Backend::_isNativeEdgemap(const Object* pObject) const
 	{
@@ -1842,7 +1842,8 @@ namespace wax
 			entry = SRVSlot();
 	}
 
-	//____ _bindEdgemap() _____________________________________________________
+	//____ _bindEdgemap() ___________________________________________________
+	// Kept by DX12BufferPool until the GPU is done with what is recorded.
 
 	bool DX12Backend::_bindEdgemap(GpuEdgemap* pEdgemap)
 	{
@@ -1850,11 +1851,6 @@ namespace wax
 
 		if (!m_bCommandListOpen || pDX12Edgemap->_gpuAddress() == 0)
 			return false;
-
-		// The command list mentions the edgemap's buffer but keeps no reference to
-		// it, and DeviceGen2 lets go of the edgemap when the session ends. A
-		// waveform drawn from a temporary is still safe: DX12BufferPool doesn't hand
-		// out the memory of a buffer again until the GPU is done with what we record.
 
 		m_commandList->SetGraphicsRootShaderResourceView(5, pDX12Edgemap->_gpuAddress());
 		return true;

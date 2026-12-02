@@ -29,8 +29,8 @@
 #include <wax_c_device.h>
 #include <wg_types.h>
 #include <wg_pluginsurfacefactory.h>
-#include <wg_pluginedgemapfactory.h>
 #include <wg_pluginwarpmapfactory.h>
+#include <wg_pluginedgemapfactory.h>
 
 #include <vector>
 
@@ -64,8 +64,8 @@ namespace wg
 		CanvasLayers_p		canvasLayers() const override { return m_pCanvasLayers; }
 
 		SurfaceFactory_p surfaceFactory() override;
-        EdgemapFactory_p edgemapFactory() override;
         WarpmapFactory_p warpmapFactory() override;
+        EdgemapFactory_p edgemapFactory() override;
 
 		//.____ Geometry _________________________________________________
 
@@ -139,6 +139,11 @@ namespace wg
         void    drawRoundedBox(const RoundedBoxSpec& spec) override;
         void    drawRing(const RingSpec& spec) override;
 
+        void    drawEdgemap(CoordSPX dest, Edgemap * pEdgemap) override;
+        void    flipDrawEdgemap(CoordSPX dest, Edgemap * pEdgemap, GfxFlip flip) override;
+        void    tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift = { 0,0 }) override;
+        void    flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) override;
+
         // Blit methods
 
         void    blit(CoordSPX dest) override;
@@ -171,17 +176,13 @@ namespace wg
 		void	rotScaleBlur(const RectSPX& dest, float rotationDegrees, float scale, CoordF srcCenter = { 0.5f, 0.5f }, CoordF destCenter = { 0.5f,0.5f }) override;
 
 		
-        // Edgemap methods
 
-        void	drawEdgemap(CoordSPX dest, Edgemap* pEdgemap) override;
-        void	flipDrawEdgemap(CoordSPX dest, Edgemap* pEdgemap, GfxFlip flip) override;
 
-        void	tileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, CoordSPX shift = { 0,0 }) override;
-        void	flipTileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) override;
 
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset = { 0,0 }) override;
+        void	flipWarpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) override;
 
         // Special draw/blit methods
 
@@ -206,8 +207,8 @@ namespace wg
 		
 		wax_obj	m_hostBlurbrush = nullptr;
 		PluginSurfaceFactory_p	m_pSurfaceFactory;
-        PluginEdgemapFactory_p	m_pEdgemapFactory;
         PluginWarpmapFactory_p	m_pWarpmapFactory;
+        PluginEdgemapFactory_p	m_pEdgemapFactory;
 
 		// Plugin side copies of state that can't be retrieved from the host.
 

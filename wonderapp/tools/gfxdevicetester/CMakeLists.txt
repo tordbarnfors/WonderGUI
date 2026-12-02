@@ -18,14 +18,18 @@ set( SOURCES
 	testsuites/canvasformattests.h
 	testsuites/canvaslayertests.h
 	testsuites/colortests.h
-	testsuites/edgemaptests.h
 	testsuites/edgemaptinttests.h
 	testsuites/roundedboxtests.h
 	testsuites/ringtests.h
 	testsuites/warptests.h
 	testsuites/linecaptests.h
+	testsuites/edgemappolylinetests.h
+	testsuites/edgemapfiguretests.h
+	testsuites/edgemapshapetests.h
+	testsuites/edgemaptests.h
 	testsuites/edgemapboxtests.h
 	testsuites/edgemapringtests.h
+	testsuites/edgemapwarptests.h
 	testsuites/edgemapwavetests.h
 	testsuites/filltests.h
 	testsuites/flattenlayerstests.h

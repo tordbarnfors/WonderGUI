@@ -50,8 +50,8 @@ DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBrid
 	auto pGfxDevice 		= PluginGfxDevice::create(hGfxDevice, pSurfaceFactory, pEdgemapFactory);
 	
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	wg::Base::setDefaultDevice(pGfxDevice);
+	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	
 	
 	auto pPluginRoot = PluginRoot::create(hPluginCapsule, PluginBase::context());

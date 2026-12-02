@@ -32,7 +32,6 @@
 #include <wax_pointers.h>
 #include <wax_types.h>
 #include <wax_color.h>
-#include <wax_edgemap.h>
 
 
 #include <wax_geo.h>
@@ -69,7 +68,7 @@ namespace wax
 			int		nFill;
 			int		nBlit;				// Includes Blit, ClipBlit och Tile.
 			int		nBlur;
-			int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap.
+			int		nEdgemapDraws;		// DrawEdgemap and TileEdgemap.
 			int		nWarpDraws;			// WarpBlit and WarpDrawEdgemap.
 			int		nLineCoords;		// Total number of coordinates for line commands (=total lines in line commands *2)
 
@@ -101,11 +100,11 @@ namespace wax
 			ClipBlit,					// Might be blitting from outside source surface.
 			Tile,
 			Blur,
-			DrawEdgemap,
-			TileEdgemap,				// Same parameters as DrawEdgemap, but edgemap is repeated over the rects.
 			DrawShape,					// See below.
 			WarpBlit,					// See below.
-			WarpDrawEdgemap				// See below.
+			DrawEdgemap,				// See below.
+			TileEdgemap,				// Same parameters as DrawEdgemap, but the edgemap is repeated over the rects.
+			WarpDrawEdgemap			// See below.
 		};
 
 		/*
@@ -124,15 +123,20 @@ namespace wax
 			  TileEdgemap		Same as DrawEdgemap.
 			  WarpBlit			See below.
 			  WarpDrawEdgemap	See below.
+		*/
 
-			DrawEdgemap and TileEdgemap. Layout, in 16-bit words:
+		/*
+			DrawEdgemap draws an Edgemap, see there for how. Layout, in 16-bit words:
 
-			  uint16	Command::DrawEdgemap or Command::TileEdgemap
-			  uint16	nRects			Clip rectangles in rect buffer.
+			  uint16	Command::DrawEdgemap
+			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the edgemap.
 			  uint16	flip			GfxFlip.
 			  uint16	padding
-			  uint32	edgemap			Index of the edgemap in the object table.
-			  int32		origo x, y		spx.
+			  uint32	edgemap		Index of the edgemap in the object table.
+			  int32		dest x, y		Top-left corner of the edgemap as flipped, spx, on whole pixels.
+
+			TileEdgemap is the same, with dest the top-left corner of one of the copies and the
+			clip rectangles anywhere.
 		*/
 
 		/*
@@ -153,16 +157,30 @@ namespace wax
 		*/
 
 		/*
-			WarpBlit and WarpDrawEdgemap draw the blit source or an edgemap through a Warpmap, see
-			Warpmap for how. Layout, in 16-bit words:
+			WarpBlit draws the blit source through a Warpmap, see Warpmap for how. Layout, in
+			16-bit words:
 
-			  uint16	Command::WarpBlit or Command::WarpDrawEdgemap
+			  uint16	Command::WarpBlit
 			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the Warpmap.
 			  uint32	warpmap			Index of the Warpmap in the object table.
-			  uint32	edgemap			WarpDrawEdgemap only. Index of the edgemap in the object table.
 			  int32		dest x, y		Top-left corner of the Warpmap, spx. Rounded to nearest pixel.
 			  int32		offset x, y		Source offset, spx.
-			  int32		source x, y, w, h	WarpBlit only. Source rectangle of the blit source, spx.
+			  int32		source x, y, w, h	Source rectangle of the blit source, spx.
+		*/
+
+		/*
+			WarpDrawEdgemap draws an edgemap through a Warpmap, as WarpBlit draws the blit
+			source. What the Warpmap has positions in is the edgemap as flipped. Layout, in
+			16-bit words:
+
+			  uint16	Command::WarpDrawEdgemap
+			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the Warpmap.
+			  uint32	warpmap			Index of the Warpmap in the object table.
+			  uint32	edgemap		Index of the edgemap in the object table.
+			  uint16	flip			GfxFlip.
+			  uint16	padding
+			  int32		dest x, y		Top-left corner of the Warpmap, spx. Rounded to nearest pixel.
+			  int32		offset x, y		Source offset, spx.
 		*/
 
 		/*
@@ -295,6 +313,7 @@ namespace wax
 			int				nRects;
 			uint32_t		warpmap;				// Index in object table.
 			uint32_t		edgemap;				// Index in object table, WarpDrawEdgemap only.
+			GfxFlip			flip;					// WarpDrawEdgemap only, otherwise GfxFlip::None.
 			CoordSPX		dest;
 			CoordSPX		sourceOffset;
 			RectSPX			source;					// WarpBlit only.
@@ -358,10 +377,11 @@ namespace wax
 		virtual const CanvasInfo *	canvasInfo(CanvasRef ref) const = 0;
 
 		virtual SurfaceFactory_p	surfaceFactory() = 0;
+		// The factory of the edgemaps this backend draws.
+
 		virtual EdgemapFactory_p	edgemapFactory() = 0;
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
-		virtual int		maxEdges() const = 0;
 
 		virtual bool	canBeBlitSource(const TypeInfo& type) const = 0;
 		virtual bool	canBeCanvas(const TypeInfo& type) const = 0;

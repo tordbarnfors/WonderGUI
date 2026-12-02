@@ -102,16 +102,10 @@ wax_obj wax_backendSurfaceFactory(wax_obj backend)
 
 wax_obj wax_backendEdgemapFactory(wax_obj backend)
 {
-	return getPtr(backend)->edgemapFactory().rawPtr();
+	return static_cast<Object*>(getPtr(backend)->edgemapFactory().rawPtr());
 }
 
 wax_obj wax_backendWarpmapFactory(wax_obj backend)
 {
 	return getPtr(backend)->warpmapFactory().rawPtr();
 }
-
-int wax_backendMaxEdges(wax_obj backend)
-{
-	return getPtr(backend)->maxEdges();
-}
-

@@ -40,38 +40,6 @@ namespace wax
 		return GlEdgemap_p(new GlEdgemap(blueprint));
 	}
 
-	GlEdgemap_p GlEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint))
-			return nullptr;
-
-		if (edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = GlEdgemap_p(new GlEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
-	GlEdgemap_p GlEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint))
-			return nullptr;
-
-		if (edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = GlEdgemap_p(new GlEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
 	//____ constructor ___________________________________________________________
 
 	GlEdgemap::GlEdgemap(const Blueprint& bp) : GpuEdgemap(bp)
@@ -127,19 +95,29 @@ namespace wax
 		m_bChanged = true;
 	}
 
-	//____ _samplesUpdated() _____________________________________________________
+	//____ what has changed ______________________________________________________
 
-	void GlEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
+	void GlEdgemap::_contentUpdated()
 	{
-		GpuEdgemap::_samplesUpdated(edgeBegin, edgeEnd, sampleBegin, sampleEnd);
+		GpuEdgemap::_contentUpdated();
 		m_bChanged = true;
 	}
 
-	//____ _colorsUpdated() ______________________________________________________
-
-	void GlEdgemap::_colorsUpdated(int beginSegment, int endSegment)
+	void GlEdgemap::_samplesUpdated(int sampleBegin, int sampleEnd)
 	{
-		GpuEdgemap::_colorsUpdated(beginSegment, endSegment);
+		GpuEdgemap::_samplesUpdated(sampleBegin, sampleEnd);
+		m_bChanged = true;
+	}
+
+	void GlEdgemap::_edgeColorsUpdated()
+	{
+		GpuEdgemap::_edgeColorsUpdated();
+		m_bChanged = true;
+	}
+
+	void GlEdgemap::_colorsUpdated(int begin, int end)
+	{
+		GpuEdgemap::_colorsUpdated(begin, end);
 		m_bChanged = true;
 	}
 

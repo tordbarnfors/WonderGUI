@@ -19,30 +19,27 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#ifndef	WG_PLUGINEDGEMAPFACTORY_DOT_H
-#define	WG_PLUGINEDGEMAPFACTORY_DOT_H
+#ifndef WG_PLUGINEDGEMAPFACTORY_DOT_H
+#define WG_PLUGINEDGEMAPFACTORY_DOT_H
 #pragma once
 
 #include <wax_edgemapfactory.h>
-#include <wax_c_edgemap.h>
 #include <wg_types.h>
-
-#include <vector>
 
 typedef void* wax_obj;
 
 namespace wg
 {
-
 	class PluginEdgemapFactory;
 	typedef	StrongPtr<PluginEdgemapFactory>	PluginEdgemapFactory_p;
 	typedef	WeakPtr<PluginEdgemapFactory>		PluginEdgemapFactory_wp;
 
-	//____ PluginEdgemapFactory _____________________________________________________
+	//____ PluginEdgemapFactory _____________________________________________
 
 	class PluginEdgemapFactory : public EdgemapFactory
 	{
 	public:
+
 		//.____ Creation __________________________________________
 
 		static PluginEdgemapFactory_p	create(wax_obj cFactory) { return PluginEdgemapFactory_p(new PluginEdgemapFactory(cFactory)); }
@@ -54,33 +51,14 @@ namespace wg
 
 		//.____ Misc _______________________________________________________
 
-		Edgemap_p createEdgemap(const Edgemap::Blueprint& blueprint) override;
-		Edgemap_p createEdgemap(const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
-		Edgemap_p createEdgemap(const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
-
+		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint ) override;
 
 	protected:
-		PluginEdgemapFactory( wax_obj cFactory );
-		~PluginEdgemapFactory();
+		PluginEdgemapFactory( wax_obj cFactory ) : m_cFactory(cFactory) {}
+		virtual ~PluginEdgemapFactory() {}
 
-		class bpTranslator
-		{
-		public:
-			bpTranslator( const Edgemap::Blueprint& cppBP );
-			~bpTranslator();
-
-			const wax_edgemapBP * bp() const { return &m_cBP; };
-		private:
-			wax_edgemapBP	m_cBP;
-
-			wax_obj			m_hostTints[Edgemap::maxSegments];		// Host copies of blueprint tints, released by destructor.
-		};
-
-
-		wax_obj	m_cFactory;
+		wax_obj	m_cFactory;			// Not retained, see PluginSurfaceFactory.
 	};
-}
 
-
+} // namespace wg
 #endif //WG_PLUGINEDGEMAPFACTORY_DOT_H
-

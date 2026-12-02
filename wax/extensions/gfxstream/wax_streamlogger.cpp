@@ -481,164 +481,6 @@ namespace wax
 				break;
 			}
 
-			case GfxStream::ChunkId::CreateEdgemap:
-			{
-
-				uint16_t	edgemapId;
-				SizeI		size;
-				uint16_t	nbSegments;
-				uint16_t	tiling;
-
-				decoder >> edgemapId;
-				decoder >> size;
-				decoder >> nbSegments;
-				decoder >> tiling;
-
-				m_charStream << "    edgemapId   = " << edgemapId << std::endl;
-				m_charStream << "    size        = " << size.w << ", " << size.h << std::endl;
-				m_charStream << "    segments    = " << nbSegments << std::endl;
-				m_charStream << "    tiling      = " << (tiling ? "true" : "false") << std::endl;
-				break;
-			}
-
-			case GfxStream::ChunkId::SetEdgemapRenderSegments:
-			{
-				uint16_t	edgemapId;
-				uint16_t	segments;
-
-				decoder >> edgemapId;
-				decoder >> segments;
-
-				m_charStream << "    edgemapId  = " << edgemapId << std::endl;
-				m_charStream << "    segments    = " << segments << std::endl;
-				break;
-			}
-
-			case GfxStream::ChunkId::SetEdgemapColors:
-			{
-				uint16_t	edgemapId;
-				int			begin;
-				int			end;
-				
-				decoder >> edgemapId;
-				decoder >> begin;
-				decoder >> end;
-
-				m_charStream << "    edgemapId  = " << edgemapId << std::endl;
-				m_charStream << "    begin       = " << begin << std::endl;
-				m_charStream << "    end         = " << end << std::endl;
-
-				Color col;
-				int nColors = end - begin;
-				for( int i = 0 ; i < nColors ; i++ )
-				{
-					char tmp[16];
-					snprintf(tmp,16,"    %i", i);
-
-					decoder >> col;
-					_printColor(tmp, col);
-				}
-
-				break;
-			}
-
-			case GfxStream::ChunkId::SetEdgemapTint:
-			{
-				uint16_t	edgemapId;
-				uint16_t	segment;
-
-				decoder >> edgemapId;
-				decoder >> segment;
-
-				int nBytes = header.size - 4;
-
-				m_charStream << "    edgemapId  = " << edgemapId << std::endl;
-				m_charStream << "    segment    = " << segment << std::endl;
-
-				if( nBytes <= 0 || nBytes > TintTools::c_maxSerializedTintBytes )
-				{
-					m_charStream << "    ERROR: Invalid size of tint data: " << nBytes << " bytes." << std::endl;
-					if( nBytes > 0 )
-						decoder.skip(nBytes);
-					break;
-				}
-
-				uint8_t buffer[TintTools::c_maxSerializedTintBytes];
-				decoder >> GfxStream::ReadBytes{ nBytes, buffer };
-
-				int bytesRead;
-				Tint_p pTint = TintTools::deserializeTint(buffer, bytesRead);
-
-				auto printTint = [&](Tint* p, const char* indent)
-				{
-					m_charStream << indent << "shape = " << toString(p->shape()) << ", spread = " << toString(p->spread())
-						<< ", radiusMode = " << toString(p->radiusMode()) << std::endl;
-					m_charStream << indent << "begin = " << p->begin().x << ", " << p->begin().y << "  end = " << p->end().x << ", " << p->end().y
-						<< "  center = " << p->center().x << ", " << p->center().y << "  radius = " << p->radius().w << ", " << p->radius().h << std::endl;
-
-					for( int i = 0 ; i < p->nbStops() ; i++ )
-					{
-						char tmp[64];
-						snprintf(tmp, 64, "%sstop %f", indent, p->stops()[i].pos);
-						_printColor(tmp, p->stops()[i].color);
-					}
-				};
-
-				if( !pTint )
-					m_charStream << "    tint       = none" << std::endl;
-				else if( pTint->isMix() )
-				{
-					m_charStream << "    tint       = mix of " << pTint->nbMixComponents() << std::endl;
-					for( int i = 0 ; i < pTint->nbMixComponents() ; i++ )
-					{
-						m_charStream << "      weight " << pTint->mixWeight(i) << ":" << std::endl;
-						printTint(pTint->mixComponent(i), "        ");
-					}
-				}
-				else
-					printTint(pTint, "    ");
-				break;
-			}
-
-			case GfxStream::ChunkId::EdgemapUpdate:
-			{
-				uint16_t	edgemapId;
-				uint8_t		edgeBegin;
-				uint8_t		edgeEnd;
-				uint16_t	sampleBegin;
-				uint16_t	sampleEnd;
-
-				decoder >> edgemapId;
-				decoder >> edgeBegin;
-				decoder >> edgeEnd;
-				decoder >> sampleBegin;
-				decoder >> sampleEnd;
-
-				m_charStream << "    edgemapId  = " << edgemapId << std::endl;
-				m_charStream << "    edgeBegin   = " << int(edgeBegin) << std::endl;
-				m_charStream << "    edgeEnd     = " << int(edgeEnd) << std::endl;
-				m_charStream << "    sampleBegin = " << sampleBegin << std::endl;
-				m_charStream << "    sampleEnd   = " << sampleEnd << std::endl;
-
-				break;
-			}
-
-			case GfxStream::ChunkId::EdgemapSamples:
-			{
-				int toSkip = _readPrintDataInfo(header.size);
-				decoder.skip(toSkip);
-				break;
-			}
-
-			case GfxStream::ChunkId::DeleteEdgemap:
-			{
-				uint16_t	edgemapId;
-
-				decoder >> edgemapId;
-				m_charStream << "    edgemapId  = " << edgemapId << std::endl;
-				break;
-			}
-
 			case GfxStream::ChunkId::CreateWarpmap:
 			{
 				uint16_t	warpmapId;
@@ -694,6 +536,136 @@ namespace wax
 
 				decoder >> warpmapId;
 				m_charStream << "    warpmapId  = " << warpmapId << std::endl;
+				break;
+			}
+
+			case GfxStream::ChunkId::CreateEdgemap:
+			{
+				uint16_t	edgemapId, nColors, nEdges;
+				SizeI		size;
+				uint8_t		layout, bTiling;
+
+				decoder >> edgemapId;
+				decoder >> size;
+				decoder >> nColors;
+				decoder >> nEdges;
+				decoder >> layout;
+				decoder >> bTiling;
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+				m_charStream << "    size        = " << size.w << ", " << size.h << std::endl;
+				m_charStream << "    colors      = " << nColors << std::endl;
+				m_charStream << "    edges       = " << nEdges << std::endl;
+				m_charStream << "    layout      = " << (layout == 0 ? "Complex" : layout == 1 ? "Simple" : "unknown") << std::endl;
+				m_charStream << "    tiling      = " << int(bTiling) << std::endl;
+				break;
+			}
+
+			case GfxStream::ChunkId::SetEdgemapColors:
+			{
+				uint16_t	edgemapId, begin, end, filler;
+
+				decoder >> edgemapId;
+				decoder >> begin;
+				decoder >> end;
+				decoder >> filler;
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+				m_charStream << "    begin       = " << begin << std::endl;
+				m_charStream << "    end         = " << end << std::endl;
+
+				decoder.skip(header.size - 8);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetEdgemapTint:
+			{
+				uint16_t	edgemapId, color;
+
+				decoder >> edgemapId;
+				decoder >> color;
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+				m_charStream << "    color       = " << color << std::endl;
+				m_charStream << "    tint bytes  = " << header.size - 4 << std::endl;
+
+				decoder.skip(header.size - 4);
+				break;
+			}
+
+			case GfxStream::ChunkId::EdgemapUpdate:
+			{
+				uint16_t	edgemapId, kind;
+				int			numbers[4];
+
+				decoder >> edgemapId;
+				decoder >> kind;
+				decoder >> numbers[0];
+				decoder >> numbers[1];
+				decoder >> numbers[2];
+				decoder >> numbers[3];
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+
+				if (kind == GfxStream::EdgemapUpdateKind::Content)
+				{
+					m_charStream << "    kind        = Content" << std::endl;
+					m_charStream << "    rows        = " << numbers[0] << std::endl;
+					m_charStream << "    bands       = " << numbers[1] << std::endl;
+					m_charStream << "    positions   = " << numbers[2] << std::endl;
+					m_charStream << "    edgeColors  = " << numbers[3] << std::endl;
+				}
+				else if (kind == GfxStream::EdgemapUpdateKind::Samples)
+				{
+					m_charStream << "    kind        = Samples" << std::endl;
+					m_charStream << "    sampleBegin = " << numbers[0] << std::endl;
+					m_charStream << "    sampleEnd   = " << numbers[1] << std::endl;
+				}
+				else
+					m_charStream << "    kind        = " << kind << " (unknown)" << std::endl;
+
+				break;
+			}
+
+			case GfxStream::ChunkId::EdgemapData:
+			{
+				int toSkip = _readPrintDataInfo(header.size);
+				decoder.skip(toSkip);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetEdgemapEdgeColors:
+			{
+				uint16_t	edgemapId, nEdges;
+
+				decoder >> edgemapId;
+				decoder >> nEdges;
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+				m_charStream << "    edges       = " << nEdges << std::endl;
+
+				decoder.skip(header.size - 4);
+				break;
+			}
+
+			case GfxStream::ChunkId::SetEdgemapRenderEdges:
+			{
+				uint16_t	edgemapId, nEdges;
+
+				decoder >> edgemapId;
+				decoder >> nEdges;
+
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
+				m_charStream << "    renderEdges = " << nEdges << std::endl;
+				break;
+			}
+
+			case GfxStream::ChunkId::DeleteEdgemap:
+			{
+				uint16_t	edgemapId;
+
+				decoder >> edgemapId;
+				m_charStream << "    edgemapId = " << edgemapId << std::endl;
 				break;
 			}
 

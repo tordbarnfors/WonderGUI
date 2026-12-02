@@ -99,47 +99,9 @@ wax_obj wax_createSoftSurfaceFactory()
 wax_obj wax_createSoftEdgemap( const wax_edgemapBP* blueprint )
 {
 	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
+	convertEdgemapBlueprint(&bp, blueprint);
 
 	auto p = SoftEdgemap::create(bp);
-	if( !p )
-		return nullptr;
-
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createSoftEdgemapFromFloats( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto p = SoftEdgemap::create(bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
-	if( !p )
-		return nullptr;
-
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createSoftEdgemapFromSpx( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto p = SoftEdgemap::create(bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
 	if( !p )
 		return nullptr;
 

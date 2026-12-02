@@ -42,7 +42,7 @@ using namespace wax;
 /*
 	Draws through Warpmaps with GfxDeviceGen2 and the software backends:
 
-	- A Warpmap that maps its rectangle straight onto the source draws as drawEdgemap() and blit().
+	- A Warpmap that maps its rectangle straight onto the source draws as flipDrawEdgemap() and blit().
 	- SoftBackend estimates coverage from the mapping, ReferenceBackend measures it by supersampling.
 	  They are compared with a tolerance, allowing for a few pixels where edges have sharp corners.
 	- LinearBackend draws exactly as SoftBackend.
@@ -200,43 +200,47 @@ namespace
 
 	//____ Resources __________________________________________________________
 
-	// An edgemap with three edges: straight, a slow wave and a faster one.
+	// An edgemap for a source 48 pixels wide and 24 high with three edges across it: straight,
+	// a slow wave and a faster one, a sample for each column from the top. So it is that
+	// turned over, with a row for each column, and is drawn turned back, by c_flip. Its Tints
+	// are turned with it. An edge at its left side has the first color right of it, and
+	// nothing is right of the last edge.
+
+	const GfxFlip c_flip = GfxFlip::Rot90FlipX;				// Has x and y of an edgemap change places.
 
 	Edgemap_p makeEdgemap(GfxDevice* pDevice, bool bTiling, bool bTinted = false)
 	{
-		const int w = 48, h = 24, nEdges = 3;
+		const int w = 48, h = 24, nEdges = 4;
 		std::vector<spx> samples(nEdges * (w + 1));
 
 		for (int i = 0; i <= w; i++)
 		{
 			double a = 2 * M_PI * i / w;
-			samples[i] = spx(std::lround(h * 0.2 * 64));
-			samples[(w + 1) + i] = spx(std::lround(h * (0.5 + 0.15 * std::sin(a * 2)) * 64));
-			samples[2 * (w + 1) + i] = spx(std::lround(h * (0.8 + 0.08 * std::sin(a * 4)) * 64));
+			samples[i] = 0;
+			samples[(w + 1) + i] = spx(std::lround(h * 0.2 * 64));
+			samples[2 * (w + 1) + i] = spx(std::lround(h * (0.5 + 0.15 * std::sin(a * 2)) * 64));
+			samples[3 * (w + 1) + i] = spx(std::lround(h * (0.8 + 0.08 * std::sin(a * 4)) * 64));
 		}
 
-		Color colors[4] = { Color(4096, 4096, 4096, 4096), Color(400, 1800, 4000, 3500), Color(4000, 2000, 300, 4096), Color(0, 0, 0, 0) };
+		Color colors[3] = { Color(4096, 4096, 4096, 4096), Color(400, 1800, 4000, 3500), Color(4000, 2000, 300, 4096) };
 
-		Tint_p tints[4];
+		auto pMap = pDevice->edgemapFactory()->createEdgemap(WGBP(Edgemap, _.colors = 3, _.edges = nEdges, _.layout = Edgemap::Layout::Simple, _.size = { h, w }, _.tiling = bTiling));
+
+		pMap->setColors(0, 3, colors);
+
 		if (bTinted)
 		{
-			tints[1] = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.f });
+			pMap->setTint(1, Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 0.f, 1.f }));
 
 			Tint::Blueprint radial;
 			radial.shape = TintShape::Radial;
-			radial.center = { 0.3f, 0.6f };
+			radial.center = { 0.6f, 0.3f };
 			radial.stops = { { 0.f, Color(4096, 0, 4096, 4096) }, { 1.f, Color(0, 4096, 0, 3000) } };
-			tints[2] = Tint::create(radial);
+			pMap->setTint(2, Tint::create(radial));
 		}
 
-		Edgemap::Blueprint bp;
-		bp.size = { w, h };
-		bp.segments = 4;
-		bp.colors = colors;
-		bp.tints = bTinted ? tints : nullptr;
-		bp.tiling = bTiling;
-
-		return pDevice->edgemapFactory()->createEdgemap(bp, SampleOrigo::Top, samples.data(), nEdges, w + 1);
+		pMap->importSamples(samples.data(), 0, nEdges, 0, bTiling ? w : w + 1, w + 1);
+		return pMap;
 	}
 
 	// A surface with a pattern that has no two neighbors alike.
@@ -363,9 +367,9 @@ namespace
 		auto pArc = makeRing(pDevice, 44, c_edgemapSource, 270.f, -135.f);
 		auto pWave = makeWave(pDevice, 44, c_edgemapSource);
 
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pRing, pEdgemap);
-		pDevice->warpDrawEdgemap({ 50 * 64, 2 * 64 }, pArc, pEdgemap, { 11 * 64, 3 * 64 });
-		pDevice->warpDrawEdgemap({ 98 * 64, 2 * 64 }, pWave, pTinted);
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pRing, pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 50 * 64, 2 * 64 }, pArc, pEdgemap, c_flip, { 11 * 64, 3 * 64 });
+		pDevice->flipWarpDrawEdgemap({ 98 * 64, 2 * 64 }, pWave, pTinted, c_flip);
 
 		pDevice->setBlitSource(makeSurface(pDevice, true, SampleMethod::Bilinear));
 		pDevice->warpBlit({ 2 * 64, 50 * 64 }, makeRing(pDevice, 44, c_surfaceSource));
@@ -469,31 +473,31 @@ WarpRenderTest::~WarpRenderTest()
 }
 
 //____ identityEdgemapTest() __________________________________________________
-// A Warpmap mapping straight onto an edgemap draws it as drawEdgemap() does.
+// A Warpmap mapping straight onto an edgemap draws it as flipDrawEdgemap() does.
 
 bool WarpRenderTest::identityEdgemapTest(std::ostream& output)
 {
 	auto pRes = resourceDevice();
 
 	auto pEdgemap = makeEdgemap(pRes, false, true);
-	auto pWarpmap = identity(pEdgemap->pixelSize(), 7);
+	auto pWarpmap = identity({ c_edgemapSource.w / 64, c_edgemapSource.h / 64 }, 7);
 
 	auto direct = [&](GfxDevice* pDevice)
 	{
-		pDevice->drawEdgemap({ 5 * 64, 9 * 64 }, pEdgemap);
+		pDevice->flipDrawEdgemap({ 5 * 64, 9 * 64 }, pEdgemap, c_flip);
 		pDevice->setTint({ 0, 0, 160 * 64, 96 * 64 }, Tint::create(Color(4096, 4096, 4096, 4096), Color(1000, 4096, 2000, 3000), { 0.f, 0.f }, { 1.f, 1.f }));
-		pDevice->drawEdgemap({ 70 * 64 + 20, 40 * 64 - 10 }, pEdgemap);
+		pDevice->flipDrawEdgemap({ 70 * 64 + 20, 40 * 64 - 10 }, pEdgemap, c_flip);
 	};
 
 	auto warped = [&](GfxDevice* pDevice)
 	{
-		pDevice->warpDrawEdgemap({ 5 * 64, 9 * 64 }, pWarpmap, pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 5 * 64, 9 * 64 }, pWarpmap, pEdgemap, c_flip);
 		pDevice->setTint({ 0, 0, 160 * 64, 96 * 64 }, Tint::create(Color(4096, 4096, 4096, 4096), Color(1000, 4096, 2000, 3000), { 0.f, 0.f }, { 1.f, 1.f }));
-		pDevice->warpDrawEdgemap({ 70 * 64 + 20, 40 * 64 - 10 }, pWarpmap, pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 70 * 64 + 20, 40 * 64 - 10 }, pWarpmap, pEdgemap, c_flip);
 	};
 
-	bool bOk = compare(output, "SoftBackend", render(TestBackend::Soft, warped), "warp", render(TestBackend::Soft, direct), "drawEdgemap", 2);
-	bOk = bOk && compare(output, "ReferenceBackend", render(TestBackend::Reference, warped), "warp", render(TestBackend::Reference, direct), "drawEdgemap", 2);
+	bool bOk = compare(output, "SoftBackend", render(TestBackend::Soft, warped), "warp", render(TestBackend::Soft, direct), "flipDrawEdgemap", 2);
+	bOk = bOk && compare(output, "ReferenceBackend", render(TestBackend::Reference, warped), "warp", render(TestBackend::Reference, direct), "flipDrawEdgemap", 2);
 
 	return bOk;
 }
@@ -620,7 +624,7 @@ bool WarpRenderTest::meshSeamTest(std::ostream& output)
 	{
 		return [=](GfxDevice* pDevice)
 		{
-			pDevice->warpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap);
+			pDevice->flipWarpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap, c_flip);
 			pDevice->setBlitSource(pSurface);
 			pDevice->warpBlit({ 80 * 64, 4 * 64 }, pWarpmap, { 0, 0, 24 * 64, 16 * 64 });
 			pDevice->setBlendMode(BlendMode::Add);
@@ -681,7 +685,7 @@ bool WarpRenderTest::perspectiveWeightTest(std::ostream& output)
 	{
 		return [=](GfxDevice* pDevice)
 		{
-			pDevice->warpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap);
+			pDevice->flipWarpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap, c_flip);
 			pDevice->setBlitSource(pSurface);
 			pDevice->warpBlit({ 84 * 64, 4 * 64 }, pWarpmap, { 64 * 4, 0 });
 		};
@@ -761,7 +765,7 @@ bool WarpRenderTest::vertexCoverageTest(std::ostream& output)
 		return [=](GfxDevice* pDevice)
 		{
 			pDevice->setTintColor(tint);
-			pDevice->warpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap);
+			pDevice->flipWarpDrawEdgemap({ 4 * 64, 4 * 64 }, pWarpmap, pEdgemap, c_flip);
 			pDevice->setBlitSource(pSurface);
 			pDevice->warpBlit({ 84 * 64, 4 * 64 }, pWarpmap);
 		};
@@ -840,7 +844,7 @@ bool WarpRenderTest::blendModesTest(std::ostream& output)
 			pDevice->setMorphFactor(0.3f);
 			pDevice->setFixedBlendColor(fixedColor);
 
-			pDevice->warpDrawEdgemap({ 4 * 64, 4 * 64 }, pRing, pEdgemap);
+			pDevice->flipWarpDrawEdgemap({ 4 * 64, 4 * 64 }, pRing, pEdgemap, c_flip);
 			pDevice->setBlitSource(pSurface);
 			pDevice->warpBlit({ 60 * 64, 4 * 64 }, pWave);
 			pDevice->warpBlit({ 110 * 64, 4 * 64 }, pBlitRing);
@@ -882,7 +886,7 @@ bool WarpRenderTest::offsetPeriodTest(std::ostream& output)
 	{
 		return [=](GfxDevice* pDevice)
 		{
-			pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pArc, pEdgemap, { edgemapOffset + 7 * 64, 0 });
+			pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pArc, pEdgemap, c_flip, { edgemapOffset + 7 * 64, 0 });
 			pDevice->setBlitSource(pSurface);
 			pDevice->warpBlit({ 60 * 64, 2 * 64 }, pBlitArc, { 4 * 64, 0, 24 * 64, 16 * 64 }, { blitOffset + 3 * 64, 0 });
 		};
@@ -972,7 +976,7 @@ bool WarpRenderTest::streamTest(std::ostream& output)
 
 		auto pWarpmap = makeRing(pDevice, 40, c_edgemapSource, 270.f, -135.f);
 		pWarpmap->setPeriods(c_edgemapSource.w * 2, 0);
-		pDevice->warpDrawEdgemap({ 64 * 110, 64 * 50 }, pWarpmap, makeEdgemap(pDevice, true), { 64 * 30, 0 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 110, 64 * 50 }, pWarpmap, makeEdgemap(pDevice, true), c_flip, { 64 * 30, 0 });
 	};
 
 	return compare(output, "Streamed warps", renderStreamed(scene), "streamed", render(TestBackend::Soft, scene), "direct", 0);
@@ -1219,7 +1223,7 @@ bool WarpRenderTest::nonSquareCellsTest(std::ostream& output)
 		{
 			// Resources made by the device drawn with, so they are streamed too.
 
-			pDevice->warpDrawEdgemap({ 4 * 64, 4 * 64 }, sheared(pDevice, cellSize), makeEdgemap(pDevice, true));
+			pDevice->flipWarpDrawEdgemap({ 4 * 64, 4 * 64 }, sheared(pDevice, cellSize), makeEdgemap(pDevice, true), c_flip);
 			pDevice->setBlitSource(makeSurface(pDevice, true, SampleMethod::Bilinear));
 			pDevice->warpBlit({ 80 * 64, 4 * 64 }, sheared(pDevice, cellSize), { 64 * 2, 64 * 1, 64 * 24, 64 * 12 }, { 64 * 3, 0 });
 		};
@@ -1272,11 +1276,11 @@ bool WarpRenderTest::cApiTest(std::ostream& output)
 											   _.startAngle = 30.f, _.sweep = 300.f), SoftWarpmapFactory::create());
 		auto pBent = createMesh(SoftWarpmapFactory::create(), bent);
 
-		pDevice->warpDrawEdgemap({ 64 * 3, 64 * 4 }, pRing->generate(), pEdgemap, { 64 * 5, 0 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 3, 64 * 4 }, pRing->generate(), pEdgemap, c_flip, { 64 * 5, 0 });
 
 		auto pFrame = RoundedRectWarp::create(WGBP(RoundedRectWarp, _.size = { 44, 40 }, _.sourceSize = c_edgemapSource, _.rect = { 64 * 6, 64 * 6, 64 * 32, 64 * 28 },
 												   _.cornerRadius = 64 * 7, _.topDistance = 64 * 5, _.bottomDistance = -64 * 4, _.start = 0.2f, _.sweep = -0.8f), SoftWarpmapFactory::create());
-		pDevice->warpDrawEdgemap({ 64 * 3, 64 * 50 }, pFrame->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 64 * 3, 64 * 50 }, pFrame->generate(), pEdgemap, c_flip);
 		pDevice->setBlitSource(pSurface);
 		pDevice->warpBlit({ 64 * 60, 64 * 4 }, pBent, { 64 * 2, 64 * 3 });
 		pDevice->warpBlit({ 64 * 110, 64 * 4 }, pBent, { 64 * 4, 64 * 2, 64 * 20, 64 * 12 }, { 0, 0 });
@@ -1318,7 +1322,7 @@ bool WarpRenderTest::cApiTest(std::ostream& output)
 		wax_importWarpmapTriangles(bentLater, 0, 10, pTriangles);
 		wax_importWarpmapTriangles(bentLater, 10, bent.bp.triangles - 10, pTriangles + 10);
 
-		wax_warpDrawEdgemap(device, { 64 * 3, 64 * 4 }, wax_generateWarpGenerator(ring), (wax_obj) static_cast<Object*>(pEdgemap.rawPtr()), { 64 * 5, 0 });
+		wax_flipWarpDrawEdgemap(device, { 64 * 3, 64 * 4 }, wax_generateWarpGenerator(ring), (wax_obj) static_cast<Object*>(pEdgemap.rawPtr()), WAX_GFXFLIP_ROT90_FLIP_X, { 64 * 5, 0 });
 
 		wax_roundedRectWarpBP frameBP = {};
 		frameBP.size = { 44, 40 };
@@ -1331,7 +1335,7 @@ bool WarpRenderTest::cApiTest(std::ostream& output)
 		frameBP.sweep = -0.8f;
 
 		wax_obj frame = wax_createRoundedRectWarp(&frameBP, factory);
-		wax_warpDrawEdgemap(device, { 64 * 3, 64 * 50 }, wax_generateWarpGenerator(frame), (wax_obj) static_cast<Object*>(pEdgemap.rawPtr()), { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 64 * 3, 64 * 50 }, wax_generateWarpGenerator(frame), (wax_obj) static_cast<Object*>(pEdgemap.rawPtr()), WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
 		wax_release(frame);
 		pDevice->setBlitSource(pSurface);
 		wax_warpBlit(device, { 64 * 60, 64 * 4 }, cBent, { 64 * 2, 64 * 3 });
@@ -1409,18 +1413,15 @@ bool WarpRenderTest::seamColorTest(std::ostream& output)
 	auto pTiling = makeSurface(pRes, true, SampleMethod::Bilinear);
 	auto pClamped = makeSurface(pRes, false, SampleMethod::Bilinear);
 
-	// An edgemap without edges, its one segment a gradient across it.
+	// An edgemap that is all one color, a gradient along the source: its one edge at its
+	// left side. Turned over as that of makeEdgemap().
 
-	Color color = Color::White;
-	Tint_p pGradient = Tint::create(Color(4096, 0, 0, 4096), Color(0, 4096, 1000, 4096), { 0.f, 0.f }, { 1.f, 0.f });
+	auto pEdgemap = pRes->edgemapFactory()->createEdgemap(WGBP(Edgemap, _.colors = 1, _.edges = 1, _.layout = Edgemap::Layout::Simple, _.size = { 24, 48 }));
 
-	Edgemap::Blueprint bp;
-	bp.size = { 48, 24 };
-	bp.segments = 1;
-	bp.colors = &color;
-	bp.tints = &pGradient;
+	pEdgemap->setTint(0, Tint::create(Color(4096, 0, 0, 4096), Color(0, 4096, 1000, 4096), { 0.f, 0.f }, { 0.f, 1.f }));
 
-	auto pEdgemap = pRes->edgemapFactory()->createEdgemap(bp);
+	const std::vector<spx> leftSide(49, 0);
+	pEdgemap->importSamples(leftSide.data(), 0, 1, 0, 49);
 
 	auto scene = [&](GfxDevice* pDevice)
 	{
@@ -1431,8 +1432,8 @@ bool WarpRenderTest::seamColorTest(std::ostream& output)
 		pDevice->setBlitSource(pClamped);
 		pDevice->warpBlit({ 98 * 64, 2 * 64 }, pArc);
 
-		pDevice->warpDrawEdgemap({ 2 * 64, 50 * 64 }, pEdgemapArc, pEdgemap);
-		pDevice->warpDrawEdgemap({ 50 * 64, 50 * 64 }, pEdgemapArc, pEdgemap, { 7 * 64, 0 });
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 50 * 64 }, pEdgemapArc, pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 50 * 64, 50 * 64 }, pEdgemapArc, pEdgemap, c_flip, { 7 * 64, 0 });
 	};
 
 	return compare(output, "Seams", render(TestBackend::Soft, scene), "SoftBackend", render(TestBackend::Reference, scene), "ReferenceBackend", 6, 4, 12);
@@ -1532,11 +1533,11 @@ bool WarpRenderTest::generateTest(std::ostream& output)
 		auto pWarp = CircularWarp::create(WGBP(CircularWarp, _.size = { 44, 44 }, _.sourceSize = source, _.topRadius = 21 * 64, _.bottomRadius = 10 * 64,
 											   _.sweep = 270.f), pDevice->warpmapFactory());
 
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pWarp->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pWarp->generate(), pEdgemap, c_flip);
 		pWarp->setAngles(90.f, 180.f);
-		pDevice->warpDrawEdgemap({ 50 * 64, 2 * 64 }, pWarp->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 50 * 64, 2 * 64 }, pWarp->generate(), pEdgemap, c_flip);
 		pWarp->setRadii(20 * 64, 6 * 64);
-		pDevice->warpDrawEdgemap({ 98 * 64, 2 * 64 }, pWarp->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 98 * 64, 2 * 64 }, pWarp->generate(), pEdgemap, c_flip);
 	};
 
 	auto separateGenerators = [=](GfxDevice* pDevice)
@@ -1551,9 +1552,9 @@ bool WarpRenderTest::generateTest(std::ostream& output)
 		auto pThird = CircularWarp::create(WGBP(CircularWarp, _.size = { 44, 44 }, _.sourceSize = source, _.topRadius = 20 * 64, _.bottomRadius = 6 * 64,
 												_.startAngle = 90.f, _.sweep = 180.f), pFactory);
 
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pFirst->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 50 * 64, 2 * 64 }, pSecond->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 98 * 64, 2 * 64 }, pThird->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pFirst->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 50 * 64, 2 * 64 }, pSecond->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 98 * 64, 2 * 64 }, pThird->generate(), pEdgemap, c_flip);
 	};
 
 	for (TestBackend backend : { TestBackend::Soft, TestBackend::Linear, TestBackend::Reference })
@@ -1590,14 +1591,14 @@ bool WarpRenderTest::rotationOffsetTest(std::ostream& output)
 
 	auto turned = [&](GfxDevice* pDevice)
 	{
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pRing->generate(), pEdgemap, pRing->rotationOffset(75.f));
-		pDevice->warpDrawEdgemap({ 60 * 64, 2 * 64 }, pFrame->generate(), pEdgemap, pFrame->shiftOffset(0.3f));
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pRing->generate(), pEdgemap, c_flip, pRing->rotationOffset(75.f));
+		pDevice->flipWarpDrawEdgemap({ 60 * 64, 2 * 64 }, pFrame->generate(), pEdgemap, c_flip, pFrame->shiftOffset(0.3f));
 	};
 
 	auto generated = [&](GfxDevice* pDevice)
 	{
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pTurnedRing->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 60 * 64, 2 * 64 }, pMovedFrame->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pTurnedRing->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 60 * 64, 2 * 64 }, pMovedFrame->generate(), pEdgemap, c_flip);
 	};
 
 	// Vertices of the two differ by rounding to spx, so a few pixels by a level or two.
@@ -1638,13 +1639,13 @@ bool WarpRenderTest::roundedRectTest(std::ostream& output)
 		auto pArc = RoundedRectWarp::create(WGBP(RoundedRectWarp, _.size = { 48, 40 }, _.sourceSize = c_edgemapSource, _.rect = { 64 * 6, 64 * 6, 64 * 36, 64 * 28 },
 												 _.cornerRadius = 64 * 12, _.topDistance = 64 * 4, _.bottomDistance = -64 * 6, _.start = 0.3f, _.sweep = -0.6f), pFactory);
 
-		pDevice->warpDrawEdgemap({ 2 * 64, 2 * 64 }, pBand->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 2 * 64 }, pBand->generate(), pEdgemap, c_flip);
 
 		pDevice->setBlitSource(makeSurface(pDevice, true, SampleMethod::Bilinear));
 		pDevice->warpBlit({ 54 * 64, 2 * 64 }, pSharp->generate());
 
-		pDevice->warpDrawEdgemap({ 106 * 64, 2 * 64 }, pArc->generate(), pEdgemap, { 64 * 9, 0 });
-		pDevice->warpDrawEdgemap({ 2 * 64, 48 * 64 }, pBand->generate(), makeEdgemap(pDevice, false, true));
+		pDevice->flipWarpDrawEdgemap({ 106 * 64, 2 * 64 }, pArc->generate(), pEdgemap, c_flip, { 64 * 9, 0 });
+		pDevice->flipWarpDrawEdgemap({ 2 * 64, 48 * 64 }, pBand->generate(), makeEdgemap(pDevice, false, true), c_flip);
 	};
 
 	return compare(output, "Rounded rects", render(TestBackend::Soft, scene), "SoftBackend", render(TestBackend::Reference, scene), "ReferenceBackend", 6, 60, 48) &&
@@ -1671,8 +1672,8 @@ bool WarpRenderTest::cylinderTest(std::ostream& output)
 		pDevice->warpBlit({ 36 * 64, 2 * 64 }, pReel->generate(), pReel->rotationOffset(-200.f));
 
 		auto pEdgemap = makeEdgemap(pDevice, true);
-		pDevice->warpDrawEdgemap({ 70 * 64, 2 * 64 }, pCan->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 70 * 64, 42 * 64 }, pCan->generate(), pEdgemap, pCan->rotationOffset(60.f));
+		pDevice->flipWarpDrawEdgemap({ 70 * 64, 2 * 64 }, pCan->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 70 * 64, 42 * 64 }, pCan->generate(), pEdgemap, c_flip, pCan->rotationOffset(60.f));
 	};
 
 	if (!compare(output, "Cylinders", render(TestBackend::Soft, scene), "SoftBackend", render(TestBackend::Reference, scene), "ReferenceBackend", 6, 60, 48) ||
@@ -1709,8 +1710,8 @@ bool WarpRenderTest::cylinderTest(std::ostream& output)
 
 		auto pEdgemap = makeEdgemap(pDevice, true);
 		wax_obj edgemap = (wax_obj) static_cast<Object*>(pEdgemap.rawPtr());
-		wax_warpDrawEdgemap(device, { 70 * 64, 2 * 64 }, wax_generateWarpGenerator(cCan), edgemap, { 0, 0 });
-		wax_warpDrawEdgemap(device, { 70 * 64, 42 * 64 }, wax_generateWarpGenerator(cCan), edgemap, wax_cylinderWarpRotationOffset(cCan, 60.f));
+		wax_flipWarpDrawEdgemap(device, { 70 * 64, 2 * 64 }, wax_generateWarpGenerator(cCan), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 70 * 64, 42 * 64 }, wax_generateWarpGenerator(cCan), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, wax_cylinderWarpRotationOffset(cCan, 60.f));
 
 		TEST_ASSERT(wax_cylinderWarpAxis(cCan) == WAX_AXIS_Y && wax_cylinderWarpSpan(cReel) == 110.f && wax_cylinderWarpSweep(cReel) == 360.f);
 
@@ -1807,8 +1808,8 @@ bool WarpRenderTest::perspectiveTest(std::ostream& output)
 		pDevice->warpBlit({ 2 * 64, 48 * 64 }, pPinned->generate());
 
 		auto pEdgemap = makeEdgemap(pDevice, false);
-		pDevice->warpDrawEdgemap({ 80 * 64, 2 * 64 }, pCard->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 80 * 64, 50 * 64 }, pShared->generate(), pEdgemap);
+		pDevice->flipWarpDrawEdgemap({ 80 * 64, 2 * 64 }, pCard->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 80 * 64, 50 * 64 }, pShared->generate(), pEdgemap, c_flip);
 	};
 
 	if (!compare(output, "Perspective", render(TestBackend::Soft, scene), "SoftBackend", render(TestBackend::Reference, scene), "ReferenceBackend", 6, 60, 48) ||
@@ -1837,7 +1838,7 @@ bool WarpRenderTest::perspectiveTest(std::ostream& output)
 
 				CoordSPX pos = { (2 + i * 50) * 64, 2 * 64 };
 				if (bp.sourceSize == c_edgemapSource)
-					pDevice->warpDrawEdgemap(pos, pWarpmap, pEdgemap);
+					pDevice->flipWarpDrawEdgemap(pos, pWarpmap, pEdgemap, c_flip);
 				else
 					pDevice->warpBlit(pos, pWarpmap);
 
@@ -1909,8 +1910,8 @@ bool WarpRenderTest::perspectiveTest(std::ostream& output)
 
 		auto pEdgemap = makeEdgemap(pDevice, false);
 		wax_obj edgemap = (wax_obj) static_cast<Object*>(pEdgemap.rawPtr());
-		wax_warpDrawEdgemap(device, { 80 * 64, 2 * 64 }, wax_generateWarpGenerator(cCard), edgemap, { 0, 0 });
-		wax_warpDrawEdgemap(device, { 80 * 64, 50 * 64 }, wax_generateWarpGenerator(cShared), edgemap, { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 80 * 64, 2 * 64 }, wax_generateWarpGenerator(cCard), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 80 * 64, 50 * 64 }, wax_generateWarpGenerator(cShared), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
 
 		wax_release(cShared);
 		wax_release(cCard);
@@ -1954,8 +1955,8 @@ bool WarpRenderTest::ballTest(std::ostream& output)
 		pDevice->warpBlit({ 50 * 64, 2 * 64 }, pRolled->generate());
 
 		auto pEdgemap = makeEdgemap(pDevice, true);
-		pDevice->warpDrawEdgemap({ 100 * 64, 2 * 64 }, pMarble->generate(), pEdgemap);
-		pDevice->warpDrawEdgemap({ 100 * 64, 50 * 64 }, pMarble->generate(), pEdgemap, pMarble->rotationOffset(100.f));
+		pDevice->flipWarpDrawEdgemap({ 100 * 64, 2 * 64 }, pMarble->generate(), pEdgemap, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 100 * 64, 50 * 64 }, pMarble->generate(), pEdgemap, c_flip, pMarble->rotationOffset(100.f));
 	};
 
 	auto normal = [=](GfxDevice* pDevice) { scene(pDevice, 4.f); };
@@ -2014,8 +2015,8 @@ bool WarpRenderTest::ballTest(std::ostream& output)
 
 		auto pEdgemap = makeEdgemap(pDevice, true);
 		wax_obj edgemap = (wax_obj) static_cast<Object*>(pEdgemap.rawPtr());
-		wax_warpDrawEdgemap(device, { 100 * 64, 2 * 64 }, wax_generateWarpGenerator(cMarble), edgemap, { 0, 0 });
-		wax_warpDrawEdgemap(device, { 100 * 64, 50 * 64 }, wax_generateWarpGenerator(cMarble), edgemap, wax_ballWarpRotationOffset(cMarble, 100.f));
+		wax_flipWarpDrawEdgemap(device, { 100 * 64, 2 * 64 }, wax_generateWarpGenerator(cMarble), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 100 * 64, 50 * 64 }, wax_generateWarpGenerator(cMarble), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, wax_ballWarpRotationOffset(cMarble, 100.f));
 
 		wax_release(cMarble);
 		wax_release(cRolled);
@@ -2058,7 +2059,7 @@ bool WarpRenderTest::lensTest(std::ostream& output)
 		pDevice->setBlitSource(makeSurface(pDevice, true, SampleMethod::Nearest));
 		pDevice->warpBlit({ 52 * 64, 52 * 64 }, pLoupe->generate(), { 52 * 64, 52 * 64, 40 * 64, 40 * 64 });
 
-		pDevice->warpDrawEdgemap({ 100 * 64, 50 * 64 }, pGauge->generate(), makeEdgemap(pDevice, true));
+		pDevice->flipWarpDrawEdgemap({ 100 * 64, 50 * 64 }, pGauge->generate(), makeEdgemap(pDevice, true), c_flip);
 	};
 
 	auto normal = [=](GfxDevice* pDevice) { scene(pDevice, 4.f); };
@@ -2128,7 +2129,7 @@ bool WarpRenderTest::lensTest(std::ostream& output)
 
 		auto pEdgemap = makeEdgemap(pDevice, true);
 		wax_obj edgemap = (wax_obj) static_cast<Object*>(pEdgemap.rawPtr());
-		wax_warpDrawEdgemap(device, { 100 * 64, 50 * 64 }, wax_generateWarpGenerator(cGauge), edgemap, { 0, 0 });
+		wax_flipWarpDrawEdgemap(device, { 100 * 64, 50 * 64 }, wax_generateWarpGenerator(cGauge), edgemap, WAX_GFXFLIP_ROT90_FLIP_X, { 0, 0 });
 
 		for (wax_obj o : { cGauge, cLoupe, cBubble, cThick, cGlass })
 			wax_release(o);

@@ -196,7 +196,7 @@ namespace wg
 			bool			dropTarget = false;
 			bool			disabled = false;
 
-			EdgemapFactory_p	edgemapFactory = nullptr;
+			EdgemapFactory_p	edgemapFactory = nullptr;				// Default edgemap factory of Base if not set.
 			Finalizer_p		finalizer = nullptr;
 
 			GfxFlip			flip = GfxFlip::None;

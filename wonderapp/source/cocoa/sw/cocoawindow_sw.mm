@@ -113,8 +113,7 @@ bool initGfxBackend()
 	auto pSurfaceFactory = SoftSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	wg::Base::setDefaultEdgemapFactory(SoftEdgemapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 

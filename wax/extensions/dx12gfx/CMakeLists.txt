@@ -37,7 +37,7 @@ set(SHADERS
 	../hlsl/ps_fill_aa.hlsl
 	../hlsl/ps_line.hlsl
 	../hlsl/ps_mipmap.hlsl
-	../hlsl/ps_segments.hlsl
+	../hlsl/ps_edgemap.hlsl
 	../hlsl/ps_shape_box.hlsl
 	../hlsl/ps_shape_line.hlsl
 	../hlsl/ps_shape_ring.hlsl
@@ -51,7 +51,7 @@ set(SHADERS
 	../hlsl/vs_fill_aa.hlsl
 	../hlsl/vs_line.hlsl
 	../hlsl/vs_mipmap.hlsl
-	../hlsl/vs_segments.hlsl
+	../hlsl/vs_edgemap.hlsl
 	../hlsl/vs_shape.hlsl
 	../hlsl/vs_warp.hlsl
 	../hlsl/warp.hlsl

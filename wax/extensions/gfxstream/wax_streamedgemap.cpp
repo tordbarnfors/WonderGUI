@@ -21,247 +21,232 @@
 =========================================================================*/
 #include <wax_streamedgemap.h>
 #include <wax_streambackend.h>
-#include <wax_base.h>
 #include <wax_tinttools.h>
+#include <wax_base.h>
 
+#include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace wax
 {
+	const TypeInfo StreamEdgemap::TYPEINFO = { "StreamEdgemap", &Edgemap::TYPEINFO };
 
-const TypeInfo StreamEdgemap::TYPEINFO = { "StreamEdgemap", &Edgemap::TYPEINFO };
+	//____ create() ___________________________________________________________
 
-
-//____ create() ______________________________________________________________
-
-StreamEdgemap_p	StreamEdgemap::create(StreamEncoder* pEncoder, const Blueprint& blueprint)
-{
-	if (!pEncoder)
-		return nullptr;
-
-	if (!_validateBlueprint(blueprint))
-		return nullptr;
-
-	auto p = StreamEdgemap_p(new StreamEdgemap(pEncoder, blueprint));
-	pEncoder->flush();
-	return p;
-}
-
-StreamEdgemap_p StreamEdgemap::create(StreamEncoder* pEncoder, const Edgemap::Blueprint& blueprint, SampleOrigo origo,
-	const float* pSamples, int edges, int edgePitch, int samplePitch)
-{
-	if (!pEncoder)
-		return nullptr;
-
-	if (!_validateBlueprint(blueprint))
-		return nullptr;
-
-	if (edges >= blueprint.segments)
-		return nullptr;
-
-	auto p = StreamEdgemap_p(new StreamEdgemap(pEncoder, blueprint));
-
-	p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-	p->m_nbRenderSegments = edges + 1;
-	pEncoder->flush();
-	return p;
-}
-
-StreamEdgemap_p StreamEdgemap::create(StreamEncoder* pEncoder, const Edgemap::Blueprint& blueprint, SampleOrigo origo,
-	const spx* pSamples, int edges, int edgePitch, int samplePitch)
-{
-	if (!pEncoder)
-		return nullptr;
-
-	if (!_validateBlueprint(blueprint))
-		return nullptr;
-
-	if (edges >= blueprint.segments)
-		return nullptr;
-
-	auto p = StreamEdgemap_p(new StreamEdgemap(pEncoder, blueprint));
-
-	p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-	p->m_nbRenderSegments = edges + 1;
-	pEncoder->flush();
-	return p;
-}
-
-//____ constructor ___________________________________________________________
-
-StreamEdgemap::StreamEdgemap(StreamEncoder* pEncoder, const Blueprint& bp) : Edgemap(bp)
-{
-	m_pEncoder = pEncoder;
-	m_inStreamId = pEncoder->allocObjectId();
-
-	_sendCreateEdgemap(m_pEncoder);
-}
-
-//____ destructor ____________________________________________________________
-
-StreamEdgemap::~StreamEdgemap()
-{
-	auto& encoder = * m_pEncoder;
-
-	encoder << GfxStream::Header{ GfxStream::ChunkId::DeleteEdgemap, 0, 2 };
-	encoder << m_inStreamId;
-
-	m_pEncoder->freeObjectId(m_inStreamId);
-	m_pEncoder->flush();
-}
-
-//____ typeInfo() ____________________________________________________________
-
-const TypeInfo& StreamEdgemap::typeInfo(void) const
-{
-	return TYPEINFO;
-}
-
-//____ setRenderSegments() _____________________________________________________
-
-bool StreamEdgemap::setRenderSegments(int nSegments)
-{
-	if( !Edgemap::setRenderSegments(nSegments) )
-		return false;
-
-	auto& encoder = * m_pEncoder;
-		
-	encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapRenderSegments, 0, 4 };
-	encoder << m_inStreamId;
-	encoder << (uint16_t) nSegments;
-		
-	return true;
-}
-
-
-//____ _samplesUpdated() _______________________________________________________
-
-void StreamEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
-{
-	// Mirrored first column of a tiling edgemap. Not visible through the API,
-	// the receiving edgemap mirrors its first column itself.
-
-	if (sampleBegin >= samples())
-		return;
-
+	StreamEdgemap_p StreamEdgemap::create( StreamEncoder * pEncoder, const Blueprint& blueprint )
 	{
-		// Stream header
+		if (!pEncoder || !_validateBlueprint(blueprint))
+			return nullptr;
 
-		int beginBlockSize = 2 + 1 + 1 + 2 + 2;
+		auto p = StreamEdgemap_p(new StreamEdgemap(pEncoder, blueprint));
+		pEncoder->flush();
+		return p;
+	}
+
+	//____ constructor ________________________________________________________
+	/*
+		The receiving end makes its edgemap from the same blueprint, so it is as this one is
+		when made: nothing more is sent until something is set.
+	*/
+
+	StreamEdgemap::StreamEdgemap( StreamEncoder * pEncoder, const Blueprint& bp ) : Edgemap(bp)
+	{
+		m_pEncoder = pEncoder;
+		m_inStreamId = pEncoder->allocObjectId();
 
 		auto& encoder = * m_pEncoder;
 
-		encoder << GfxStream::Header{ GfxStream::ChunkId::EdgemapUpdate, 0, beginBlockSize };
+		encoder << GfxStream::Header{ GfxStream::ChunkId::CreateEdgemap, 0, 16 };
 		encoder << m_inStreamId;
-		encoder << (uint8_t)edgeBegin;
-		encoder << (uint8_t)edgeEnd;
-		encoder << (uint16_t)sampleBegin;
-		encoder << (uint16_t)sampleEnd;
+		encoder << m_size;
+		encoder << (uint16_t) m_colors.size();
+		encoder << (uint16_t) m_simpleEdges;
+		encoder << (uint8_t) m_layout;
+		encoder << (uint8_t) m_bTiling;
+	}
 
+	//____ destructor _________________________________________________________
 
-		int nbEdges = m_nbSegments - 1;
-		int copyEdges = edgeEnd - edgeBegin;
-		int skipEdges = nbEdges - copyEdges;
+	StreamEdgemap::~StreamEdgemap()
+	{
+		auto& encoder = * m_pEncoder;
 
+		encoder << GfxStream::Header{ GfxStream::ChunkId::DeleteEdgemap, 0, 2 };
+		encoder << m_inStreamId;
 
-		// Copy all samples to one linear buffer
+		m_pEncoder->freeObjectId(m_inStreamId);
+		m_pEncoder->flush();
+	}
 
-		int samples = (edgeEnd - edgeBegin) * (sampleEnd - sampleBegin);
-		int bufferBytes = sizeof(spx) * samples;
+	//____ typeInfo() _________________________________________________________
 
-		spx * pBuffer = (spx*) Base::memStackAlloc(bufferBytes);
+	const TypeInfo& StreamEdgemap::typeInfo(void) const
+	{
+		return TYPEINFO;
+	}
 
-		spx* pDest = pBuffer;
-		spx* pSource = m_pSamples + sampleBegin * nbEdges + edgeBegin;
+	//____ _colorsUpdated() ______________________________________________________
+	/*
+		The colors first, which makes them flat at the receiving end, then a chunk for each
+		that has a Tint. An edgemap has more colors than a chunk has room for, so they are sent
+		some at a time.
+	*/
 
-		for (int sample = sampleBegin; sample < sampleEnd; sample++)
+	void StreamEdgemap::_colorsUpdated(int begin, int end)
+	{
+		if (!m_pEncoder)
+			return;
+
+		auto& encoder = * m_pEncoder;
+
+		const int c_colorsInChunk = 128;
+
+		for (int first = begin; first < end; first += c_colorsInChunk)
 		{
-			for (int i = 0; i < copyEdges; i++)
-				*pDest++ = *pSource++;
+			const int n = std::min(end - first, c_colorsInChunk);
 
-			pSource += skipEdges;
+			encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapColors, 0, uint16_t(8 + n * sizeof(Color)) };
+			encoder << m_inStreamId;
+			encoder << (uint16_t) first;
+			encoder << (uint16_t) (first + n);
+			encoder << (uint16_t) 0;
+
+			encoder << GfxStream::WriteBytes{ int(n * sizeof(Color)), m_colors.data() + first };
 		}
 
-		// Compress and stream samples
+		for (int i = begin; i < end; i++)
+		{
+			if (!m_tints[i])
+				continue;
 
-		StreamBackend::_compressSplitAndEncode( m_pEncoder, GfxStream::ChunkId::EdgemapSamples, m_inStreamId, nullptr, pBuffer, pBuffer + samples );
+			uint8_t	buffer[TintTools::c_maxSerializedTintBytes];
+			int nBytes = TintTools::serializeTint(m_tints[i], buffer);
 
-		// Release temporary buffer
-
-		Base::memStackFree(bufferBytes);	// pBuffer
+			encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapTint, 0, uint16_t(4 + nBytes) };
+			encoder << m_inStreamId;
+			encoder << (uint16_t) i;
+			encoder << GfxStream::WriteBytes{ nBytes, buffer };
+		}
 	}
-}
 
-//____ _colorsUpdated() ________________________________________________________
+	//____ _contentUpdated() _____________________________________________________
+	/*
+		All of the content as it is kept, in one buffer: the row words, the bands, the
+		positions and then the entries of color with bytes added to make them whole words.
+		See GfxStream::EdgemapUpdateKind.
 
-void StreamEdgemap::_colorsUpdated(int beginSegment, int endSegment)
-{
-	auto& encoder = * m_pEncoder;
+		Also called while the base class is being made, when there is no encoder yet: the
+		receiving end has the same empty content then.
+	*/
 
-	// Flat colors for all segments in range. This also clears any tints on the receiving side.
-
-	if( endSegment > beginSegment )
+	void StreamEdgemap::_contentUpdated()
 	{
-		int nColors = endSegment - beginSegment;
-		int blockSize = 10 + nColors * sizeof(Color);
+		if (!m_pEncoder)
+			return;
 
-		encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapColors, 0, blockSize };
+		auto& encoder = * m_pEncoder;
+
+		const Content mine = content();
+
+		encoder << GfxStream::Header{ GfxStream::ChunkId::EdgemapUpdate, 0, 20 };
 		encoder << m_inStreamId;
-		encoder << beginSegment;
-		encoder << endSegment;
+		encoder << (uint16_t) GfxStream::EdgemapUpdateKind::Content;
+		encoder << (int32_t) mine.nRows;
+		encoder << (int32_t) mine.nBands;
+		encoder << (int32_t) mine.nPositions;
+		encoder << (int32_t) mine.nEdgeColors;
 
-		encoder << GfxStream::WriteBytes{ int(nColors*sizeof(Color)), m_pFlatColors + beginSegment };
+		const size_t rowBytes = size_t(mine.nRows) * 4;
+		const size_t bandBytes = size_t(mine.nBands) * 8;
+		const size_t positionBytes = size_t(mine.nPositions) * 4;
+		const size_t colorBytes = (size_t(mine.nEdgeColors) + 3) & ~size_t(3);
+
+		std::vector<uint8_t> buffer(rowBytes + bandBytes + positionBytes + colorBytes, 0);
+
+		uint8_t* p = buffer.data();
+
+		if (rowBytes > 0)
+			std::memcpy(p, mine.pRows, rowBytes);
+		p += rowBytes;
+
+		if (bandBytes > 0)
+			std::memcpy(p, mine.pBands, bandBytes);
+		p += bandBytes;
+
+		if (positionBytes > 0)
+			std::memcpy(p, mine.pPositions, positionBytes);
+		p += positionBytes;
+
+		if (mine.nEdgeColors > 0)
+			std::memcpy(p, mine.pEdgeColors, mine.nEdgeColors);
+
+		StreamBackend::_compressSplitAndEncode(m_pEncoder, GfxStream::ChunkId::EdgemapData, m_inStreamId, nullptr, buffer.data(), buffer.data() + buffer.size());
 	}
 
-	// Tints, one chunk per segment that has one.
+	//____ _samplesUpdated() _____________________________________________________
+	/*
+		The samples as they are after the import, all edges of them: in order, which the
+		receiving end then has nothing to do to. They are kept sample by sample, so they are
+		sent as they are.
+	*/
 
-	for( int seg = beginSegment ; seg < endSegment ; seg++ )
+	void StreamEdgemap::_samplesUpdated(int sampleBegin, int sampleEnd)
 	{
-		if( !m_pTints[seg] )
-			continue;
+		sampleBegin = std::max(sampleBegin, 0);
+		sampleEnd = std::min(sampleEnd, nbSamples());
 
-		uint8_t	buffer[TintTools::c_maxSerializedTintBytes];
-		int nBytes = TintTools::serializeTint(m_pTints[seg], buffer);
+		if (!m_pEncoder || sampleEnd <= sampleBegin)
+			return;
 
-		encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapTint, 0, 4 + nBytes };
+		auto& encoder = * m_pEncoder;
+
+		encoder << GfxStream::Header{ GfxStream::ChunkId::EdgemapUpdate, 0, 20 };
 		encoder << m_inStreamId;
-		encoder << (uint16_t) seg;
-		encoder << GfxStream::WriteBytes{ nBytes, buffer };
+		encoder << (uint16_t) GfxStream::EdgemapUpdateKind::Samples;
+		encoder << (int32_t) sampleBegin;
+		encoder << (int32_t) sampleEnd;
+		encoder << (int32_t) 0;
+		encoder << (int32_t) 0;
+
+		const spx* pBegin = samples(sampleBegin);
+
+		StreamBackend::_compressSplitAndEncode(m_pEncoder, GfxStream::ChunkId::EdgemapData, m_inStreamId, nullptr, pBegin, pBegin + size_t(sampleEnd - sampleBegin) * rowEdges());
 	}
-}
 
-//____ _sendCreateEdgemap() ___________________________________________________
+	//____ _edgeColorsUpdated() __________________________________________________
 
-void StreamEdgemap::_sendCreateEdgemap( StreamEncoder* pEncoder )
-{
-	int blockSize = 14;
-	
-	auto& encoder = * m_pEncoder;
-	
-	encoder << GfxStream::Header{ GfxStream::ChunkId::CreateEdgemap, 0, blockSize };
-	encoder << m_inStreamId;
-	encoder << m_size;
-	encoder << (uint16_t) m_nbSegments;
-	encoder << (uint16_t) m_bTiling;
-	
-	_colorsUpdated(0, m_nbSegments);
-}
+	void StreamEdgemap::_edgeColorsUpdated()
+	{
+		if (!m_pEncoder)
+			return;
 
-//____ _findBestPackFormat() _________________________________________________
+		auto& encoder = * m_pEncoder;
 
-GfxStream::SpxFormat StreamEdgemap::_findBestPackFormat( int spxMask )
-{
-	if( (spxMask & 0xFFDFC03F) == 0 )
-		return GfxStream::SpxFormat::Uint8_int;						// Fits in uint8_t without binals.
-	
-	if( (spxMask & 0xFFDF0000) == 0 )
-		return GfxStream::SpxFormat::Uint16_dec;					// Fits in uint16_t with binals.
+		const int nEdges = rowEdges();
+		const int padding = nEdges & 1;
 
-	if( (spxMask & 0xFFE0003F) == 0 )
-		return GfxStream::SpxFormat::Int16_int;						// Fits in int16_t without binals.
+		encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapEdgeColors, 0, uint16_t(4 + nEdges + padding) };
+		encoder << m_inStreamId;
+		encoder << (uint16_t) nEdges;
+		encoder << GfxStream::WriteBytes{ nEdges, m_edgeColors.data() };
 
-	return GfxStream::SpxFormat::Int32_dec;							// We need 32 bits.
-}
+		if (padding)
+			encoder << (uint8_t) 0;
+	}
+
+	//____ _renderEdgesUpdated() _________________________________________________
+
+	void StreamEdgemap::_renderEdgesUpdated()
+	{
+		if (!m_pEncoder)
+			return;
+
+		auto& encoder = * m_pEncoder;
+
+		encoder << GfxStream::Header{ GfxStream::ChunkId::SetEdgemapRenderEdges, 0, 4 };
+		encoder << m_inStreamId;
+		encoder << (uint16_t) m_renderEdges;
+	}
 
 } // namespace wax
-

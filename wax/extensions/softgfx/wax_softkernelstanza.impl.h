@@ -2634,520 +2634,6 @@ void _transform_blit(const SoftSurface* WAX_RESTRICT pSrcSurf, BinalCoord pos, c
 	}
 }
 
-//____ _add_segment_color() _______________________________________________
-
-template<SoftBackend::StripSource SOURCE>
-static inline void _add_segment_color(int blendFraction, int offset, const int16_t* WAX_RESTRICT pSegmentColor, const Color* WAX_RESTRICT pSegmentTintmap, int& accB, int& accG, int& accR, int& accA)
-{
-	if constexpr(SOURCE == SoftBackend::StripSource::Colors)
-	{
-		accB += (blendFraction * pSegmentColor[0]) >> 4;
-		accG += (blendFraction * pSegmentColor[1]) >> 4;
-		accR += (blendFraction * pSegmentColor[2]) >> 4;
-		accA += blendFraction << 8;
-	}
-	else if constexpr(SOURCE == SoftBackend::StripSource::Tintmaps)
-	{
-		accB += (blendFraction * pSegmentTintmap[offset].b) >> 4;
-		accG += (blendFraction * pSegmentTintmap[offset].g) >> 4;
-		accR += (blendFraction * pSegmentTintmap[offset].r) >> 4;
-		accA += blendFraction << 8;
-	}
-	else if constexpr(SOURCE == SoftBackend::StripSource::ColorsAndTintmaps)
-	{
-		accB += (blendFraction >> 4) * ((pSegmentTintmap[offset].b * pSegmentColor[0]) >> 12);
-		accG += (blendFraction >> 4) * ((pSegmentTintmap[offset].g * pSegmentColor[1]) >> 12);
-		accR += (blendFraction >> 4) * ((pSegmentTintmap[offset].r * pSegmentColor[2]) >> 12);
-		accA += blendFraction << 8;
-	}
-}
-
-//____ _draw_segment_strip() _______________________________________________
-template<SoftBackend::StripSource SOURCE, BlendMode BLEND, SoftFormat DSTFORMAT>
-void _draw_segment_strip(int colBeg, int colEnd, uint8_t* WAX_RESTRICT pStripStart, int pixelPitch, int nEdges, SoftBackend::SegmentEdge* WAX_RESTRICT pEdges, const int16_t* WAX_RESTRICT pSegmentColors, const Color* WAX_RESTRICT pSegmentTintmap, int segmentTintmapPitch, const bool* WAX_RESTRICT pTransparentSegments, const bool* WAX_RESTRICT pOpaqueSegments, const SoftBackend::ColTrans& tint)
-{
-	constexpr bool bFast8 = SoftFormatInfo::isLinear(DSTFORMAT);
-
-	constexpr int bits = bFast8 ? 8 : 12;
-
-	// Setup fixed blend color
-
-	int16_t fixedB, fixedG, fixedR, fixedA;
-
-	if constexpr(bFast8)
-	{
-		const uint8_t* WAX_RESTRICT pPackTab = Color::packLinearTab;
-
-		fixedB = pPackTab[tint.fixedBlendColor.b];
-		fixedG = pPackTab[tint.fixedBlendColor.g];
-		fixedR = pPackTab[tint.fixedBlendColor.r];
-		fixedA = pPackTab[tint.fixedBlendColor.a];
-	}
-	else
-	{
-		fixedB = tint.fixedBlendColor.b;
-		fixedG = tint.fixedBlendColor.g;
-		fixedR = tint.fixedBlendColor.r;
-		fixedA = tint.fixedBlendColor.a;
-	}
-
-	// Render the column
-	int offset = colBeg;				// 24.8 format, but binals cleared (always pointing at beginning of full pixel).
-	uint8_t* WAX_RESTRICT pDst = pStripStart + (offset >> 8) * pixelPitch;
-
-	while (offset < colEnd)
-	{
-		if (nEdges == 0 || offset + 255 < pEdges[0].begin)
-		{
-			// We are fully inside a segment, no need to take any edge into account.
-
-			int end = nEdges == 0 ? colEnd : pEdges[0].begin;
-
-			if (*pTransparentSegments)									// This test is still valid in GRADIENT mode.
-			{
-				pDst = pStripStart + (end >> 8) * pixelPitch;
-				offset = end & 0xFFFFFF00;												// Just skip segment since it is transparent
-			}
-			else
-			{
-				int16_t inB, inG, inR, inA;
-
-				if constexpr(SOURCE == SoftBackend::StripSource::Colors)
-				{
-					if constexpr(bFast8)
-					{
-						inB = Color::packLinearTab[pSegmentColors[0]];
-						inG = Color::packLinearTab[pSegmentColors[1]];
-						inR = Color::packLinearTab[pSegmentColors[2]];
-						inA = Color::packLinearTab[pSegmentColors[3]];
-					}
-					else
-					{
-						inB = pSegmentColors[0];
-						inG = pSegmentColors[1];
-						inR = pSegmentColors[2];
-						inA = pSegmentColors[3];
-					}
-				}
-
-				// An opaque flat color writes the same pixel all through the segment. In longer runs it is
-				// packed once and copied, unless the format leaves some bytes as they are, like the X of XRGB.
-
-				constexpr int pixelBytes = SoftFormatInfo::bytesPerPixel(DSTFORMAT);
-
-				if constexpr (SOURCE == SoftBackend::StripSource::Colors && DSTFORMAT != SoftFormat::Undefined &&
-							  !SoftFormatInfo::isIndexed(DSTFORMAT) && (pixelBytes == 1 || pixelBytes == 2 || pixelBytes == 4))
-				{
-					if (*pOpaqueSegments && end - offset >= 4 * 256)
-					{
-						using Pixel = std::conditional_t<pixelBytes == 4, uint32_t, std::conditional_t<pixelBytes == 2, uint16_t, uint8_t>>;
-
-						Pixel cleared = 0, filled = Pixel(~Pixel(0));
-
-						if constexpr(bFast8)
-						{
-							_write_pixel_fast8<DSTFORMAT>((uint8_t*)&cleared, inB, inG, inR, inA);
-							_write_pixel_fast8<DSTFORMAT>((uint8_t*)&filled, inB, inG, inR, inA);
-						}
-						else
-						{
-							_write_pixel<DSTFORMAT>((uint8_t*)&cleared, inB, inG, inR, inA);
-							_write_pixel<DSTFORMAT>((uint8_t*)&filled, inB, inG, inR, inA);
-						}
-
-						if (cleared == filled)
-						{
-							int nPixels = (end - offset) >> 8;
-
-							if (pixelPitch == pixelBytes)
-							{
-								// Four bytes at a time, which is a single store also where copying
-								// more becomes a call.
-
-								uint32_t word;
-								for (int i = 0; i < 4; i += pixelBytes)
-									std::memcpy((uint8_t*)&word + i, &cleared, pixelBytes);
-
-								int bytes = nPixels * pixelBytes;
-								uint8_t* p = pDst;
-
-								for (; bytes >= 4; bytes -= 4, p += 4)
-									std::memcpy(p, &word, 4);
-
-								for (; bytes > 0; bytes -= pixelBytes, p += pixelBytes)
-									std::memcpy(p, &cleared, pixelBytes);
-							}
-							else
-							{
-								uint8_t* p = pDst;
-								for (int i = 0; i < nPixels; i++, p += pixelPitch)
-									std::memcpy(p, &cleared, pixelBytes);
-							}
-
-							pDst += nPixels * pixelPitch;
-							offset += nPixels * 256;
-						}
-					}
-				}
-
-				if (*pOpaqueSegments)
-				{
-					while (offset + 255 < end)
-					{
-						if constexpr(SOURCE == SoftBackend::StripSource::Tintmaps)
-						{
-							if constexpr(bFast8)
-							{
-								inB = Color::packLinearTab[pSegmentTintmap[offset >> 8].b];
-								inG = Color::packLinearTab[pSegmentTintmap[offset >> 8].g];
-								inR = Color::packLinearTab[pSegmentTintmap[offset >> 8].r];
-								inA = Color::packLinearTab[pSegmentTintmap[offset >> 8].a];
-
-							}
-							else
-							{
-								inB = pSegmentTintmap[offset >> 8].b;
-								inG = pSegmentTintmap[offset >> 8].g;
-								inR = pSegmentTintmap[offset >> 8].r;
-								inA = pSegmentTintmap[offset >> 8].a;
-							}
-						}
-
-						if constexpr(SOURCE == SoftBackend::StripSource::ColorsAndTintmaps)
-						{
-							if constexpr(bFast8)
-							{
-								inB = Color::packLinearTab[(pSegmentTintmap[offset >> 8].b * pSegmentColors[0]) >> 12];
-								inG = Color::packLinearTab[(pSegmentTintmap[offset >> 8].g * pSegmentColors[1]) >> 12];
-								inR = Color::packLinearTab[(pSegmentTintmap[offset >> 8].r * pSegmentColors[2]) >> 12];
-								inA = Color::packLinearTab[(pSegmentTintmap[offset >> 8].a * pSegmentColors[3]) >> 12];
-							}
-							else
-							{
-								inB = (pSegmentTintmap[offset >> 8].b * pSegmentColors[0]) >> 12;
-								inG = (pSegmentTintmap[offset >> 8].g * pSegmentColors[1]) >> 12;
-								inR = (pSegmentTintmap[offset >> 8].r * pSegmentColors[2]) >> 12;
-								inA = (pSegmentTintmap[offset >> 8].a * pSegmentColors[3]) >> 12;
-							}
-						}
-
-						if constexpr(bFast8)
-						{
-							_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
-						}
-						else
-						{
-							_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
-						}
-
-						pDst += pixelPitch;
-						offset += 256;
-					}
-				}
-				else
-				{
-					while (offset + 255 < end)
-					{
-						if constexpr(SOURCE == SoftBackend::StripSource::Tintmaps)
-						{
-							if constexpr(bFast8)
-							{
-								inB = Color::packLinearTab[pSegmentTintmap[offset >> 8].b];
-								inG = Color::packLinearTab[pSegmentTintmap[offset >> 8].g];
-								inR = Color::packLinearTab[pSegmentTintmap[offset >> 8].r];
-								inA = Color::packLinearTab[pSegmentTintmap[offset >> 8].a];
-							}
-							else
-							{
-								inB = pSegmentTintmap[offset >> 8].b;
-								inG = pSegmentTintmap[offset >> 8].g;
-								inR = pSegmentTintmap[offset >> 8].r;
-								inA = pSegmentTintmap[offset >> 8].a;
-							}
-						}
-						else if constexpr(SOURCE == SoftBackend::StripSource::ColorsAndTintmaps)
-						{
-							if constexpr(bFast8)
-							{
-								inB = Color::packLinearTab[(pSegmentTintmap[offset >> 8].b * pSegmentColors[0]) >> 12];
-								inG = Color::packLinearTab[(pSegmentTintmap[offset >> 8].g * pSegmentColors[1]) >> 12];
-								inR = Color::packLinearTab[(pSegmentTintmap[offset >> 8].r * pSegmentColors[2]) >> 12];
-								inA = Color::packLinearTab[(pSegmentTintmap[offset >> 8].a * pSegmentColors[3]) >> 12];
-							}
-							else
-							{
-								inB = (pSegmentTintmap[offset >> 8].b * pSegmentColors[0]) >> 12;
-								inG = (pSegmentTintmap[offset >> 8].g * pSegmentColors[1]) >> 12;
-								inR = (pSegmentTintmap[offset >> 8].r * pSegmentColors[2]) >> 12;
-								inA = (pSegmentTintmap[offset >> 8].a * pSegmentColors[3]) >> 12;
-							}
-						}
-
-						int16_t backB, backG, backR, backA;
-						int16_t outB, outG, outR, outA;
-
-						if constexpr(bFast8)
-						{
-							_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
-							_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
-																		  outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
-							_write_pixel_fast8<DSTFORMAT>(pDst, outB, outG, outR, outA);
-						}
-						else
-						{
-							_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
-							_blend_pixels<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
-															outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
-							_write_pixel<DSTFORMAT>(pDst, outB, outG, outR, outA);
-						}
-
-						pDst += pixelPitch;
-						offset += 256;
-					}
-
-				}
-			}
-		}
-		else
-		{
-			{
-				int edge = 0;
-
-				int	segmentFractions[SoftBackend::c_maxSegments];
-				int remainingFractions = 65536;
-
-				while (edge < nEdges && offset + 255 >= pEdges[edge].begin)
-				{
-					int frac;				// Fractions of pixel below edge.
-
-					if (offset + 255 < pEdges[edge].end)
-					{
-						int beginHeight = 256 - (pEdges[edge].begin & 0xFF);
-						int coverageInc = (pEdges[edge].coverageInc * beginHeight) >> 8;
-
-						frac = ((pEdges[edge].coverage + coverageInc / 2) * beginHeight) >> 8;
-
-						pEdges[edge].coverage += coverageInc;
-						pEdges[edge].begin = offset + 256;
-					}
-					else
-					{
-						frac = ((((pEdges[edge].coverage + 65536) / 2) * (pEdges[edge].end - pEdges[edge].begin)) >> 8)
-							+ (256 - (pEdges[edge].end & 0xFF)) * (65536 / 256);
-					}
-
-					frac = std::min( frac, remainingFractions );
-
-					segmentFractions[edge] = remainingFractions - frac;
-
-					remainingFractions = frac;
-					edge++;
-				}
-
-				segmentFractions[edge] = remainingFractions;
-
-				int16_t backB, backG, backR, backA;
-
-				_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
-
-				int16_t outB = 0, outG = 0, outR = 0, outA = 0;
-
-				int accB = 0;
-				int accG = 0;
-				int accR = 0;
-				int accA = 0;
-
-				if constexpr(BLEND == BlendMode::Replace)
-				{
-					// Segments are weighted by both coverage and alpha, giving us a premultiplied
-					// color which we then convert back to straight alpha.
-
-					for (int i = 0; i <= edge; i++)
-					{
-						int alpha;
-
-						if constexpr( SOURCE == SoftBackend::StripSource::Colors)
-							alpha = pSegmentColors[i * 4 + 3];
-						if constexpr( SOURCE == SoftBackend::StripSource::Tintmaps )
-							alpha = (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a;
-						if constexpr( SOURCE == SoftBackend::StripSource::ColorsAndTintmaps )
-							alpha = pSegmentColors[i * 4 + 3] * (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a / 4096;
-
-						// On canvases without alpha the result of each segment is opaque, so they are weighted
-						// by coverage only.
-
-						int blendFraction = SoftFormatInfo::hasAlpha(DSTFORMAT) ? ((segmentFractions[i] * alpha) / 4096) : segmentFractions[i];
-						_add_segment_color<SOURCE>(blendFraction, offset >> 8, &pSegmentColors[i * 4], pSegmentTintmap + i * segmentTintmapPitch, accB, accG, accR, accA);
-					}
-
-					outA = accA >> 12;
-
-					if (accA == 65536 << 8)
-					{
-						outB = accB >> 12;
-						outG = accG >> 12;
-						outR = accR >> 12;
-					}
-					else if (accA > 0)
-					{
-						outB = std::min(4096, int((int64_t(accB) << 12) / accA));
-						outG = std::min(4096, int((int64_t(accG) << 12) / accA));
-						outR = std::min(4096, int((int64_t(accR) << 12) / accA));
-					}
-				}
-				else if constexpr(BLEND == BlendMode::Blend)
-				{
-					int backFraction = 65536;
-
-					for (int i = 0; i <= edge; i++)
-					{
-						int alpha;
-						
-						if constexpr( SOURCE == SoftBackend::StripSource::Colors)
-							alpha = pSegmentColors[i * 4 + 3];
-						if constexpr( SOURCE == SoftBackend::StripSource::Tintmaps )
-							alpha = (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a;
-						if constexpr( SOURCE == SoftBackend::StripSource::ColorsAndTintmaps )
-							alpha = pSegmentColors[i * 4 + 3] * (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a / 4096;
-
-						
-						int blendFraction = ((segmentFractions[i] * alpha) / 4096);
-						backFraction -= blendFraction;
-						_add_segment_color<SOURCE>(blendFraction, offset >> 8, &pSegmentColors[i * 4], pSegmentTintmap + i * segmentTintmapPitch, accB, accG, accR, accA);
-					}
-
-					if (!SoftFormatInfo::hasAlpha(DSTFORMAT) || backA == 4096)
-					{
-						outB = (accB >> 12) + ((backB * backFraction) >> 16);
-						outG = (accG >> 12) + ((backG * backFraction) >> 16);
-						outR = (accR >> 12) + ((backR * backFraction) >> 16);
-						outA = (accA >> 12) + ((backA * backFraction) >> 16);
-					}
-					else
-					{
-						// Porter-Duff over onto a canvas that isn't opaque: colors are mixed premultiplied
-						// and divided by the resulting alpha.
-
-						int backWeight = (backA * backFraction) >> 16;
-						outA = (accA >> 12) + backWeight;
-
-						if (outA > 0)
-						{
-							outB = std::min(4096, ((accB >> 12) * 4096 + backB * backWeight) / outA);
-							outG = std::min(4096, ((accG >> 12) * 4096 + backG * backWeight) / outA);
-							outR = std::min(4096, ((accR >> 12) * 4096 + backR * backWeight) / outA);
-						}
-					}
-				}
-				else if constexpr(BLEND == BlendMode::BlendFixedColor)
-				{
-					int backFraction = 65536;
-
-					for (int i = 0; i <= edge; i++)
-					{
-						int alpha;
-
-						if constexpr(SOURCE == SoftBackend::StripSource::Colors)
-							alpha = pSegmentColors[i * 4 + 3];
-						if constexpr( SOURCE == SoftBackend::StripSource::Tintmaps )
-							alpha = (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a;
-						if constexpr( SOURCE == SoftBackend::StripSource::ColorsAndTintmaps )
-							alpha = pSegmentColors[i * 4 + 3] * (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a / 4096;
-
-						int blendFraction = ((segmentFractions[i] * alpha) / 4096);
-						backFraction -= blendFraction;
-						_add_segment_color<SOURCE>(blendFraction, offset >> 8, &pSegmentColors[i * 4], pSegmentTintmap + i * segmentTintmapPitch, accB, accG, accR, accA);
-					}
-
-					outB = (accB >> 12) + ((fixedB * backFraction) >> 16);
-					outG = (accG >> 12) + ((fixedG * backFraction) >> 16);
-					outR = (accR >> 12) + ((fixedR * backFraction) >> 16);
-					outA = (accA >> 12) + ((fixedA * backFraction) >> 16);	// This should be correct...
-				}
-				else if constexpr(_is_effect_mode<BLEND>())
-				{
-					// Effect modes apply the segments together, as one source that is their premultiplied
-					// average weighted by coverage, with the alpha of them all together. The segments cover
-					// the whole pixel, so on alpha-only canvases no part of it is left for Multiply and Min
-					// to fade towards 1.
-
-					for (int i = 0; i <= edge; i++)
-					{
-						int alpha;
-
-						if constexpr(SOURCE == SoftBackend::StripSource::Colors)
-							alpha = pSegmentColors[i * 4 + 3];
-						if constexpr( SOURCE == SoftBackend::StripSource::Tintmaps )
-							alpha = (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a;
-						if constexpr( SOURCE == SoftBackend::StripSource::ColorsAndTintmaps )
-							alpha = pSegmentColors[i * 4 + 3] * (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a / 4096;
-
-						int blendFraction = ((segmentFractions[i] * alpha) / 4096);
-						_add_segment_color<SOURCE>(blendFraction, offset >> 8, &pSegmentColors[i * 4], pSegmentTintmap + i * segmentTintmapPitch, accB, accG, accR, accA);
-					}
-
-					_blend_effect<BLEND, DSTFORMAT>(accB >> 12, accG >> 12, accR >> 12, accA >> 12, backB, backG, backR, backA,
-													outB, outG, outR, outA);
-				}
-				else if constexpr(BLEND == BlendMode::Morph)
-				{
-					int backFraction = 65536;
-
-					for (int i = 0; i <= edge; i++)
-					{
-						int alpha;
-						
-						if constexpr( SOURCE == SoftBackend::StripSource::Colors)
-							alpha = pSegmentColors[i * 4 + 3];
-						if constexpr(SOURCE == SoftBackend::StripSource::Tintmaps)
-							alpha = (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a;
-						if constexpr( SOURCE == SoftBackend::StripSource::ColorsAndTintmaps )
-							alpha = pSegmentColors[i * 4 + 3] * (pSegmentTintmap + i * segmentTintmapPitch)[offset >> 8].a / 4096;
-
-						int blendFraction = ((segmentFractions[i] * alpha) / 4096);
-						backFraction -= blendFraction;
-						_add_segment_color<SOURCE>(blendFraction, offset >> 8, &pSegmentColors[i * 4], pSegmentTintmap + i * segmentTintmapPitch, accB, accG, accR, accA);
-					}
-
-					// Cross-fade of premultiplied colors, so that a transparent side just fades out.
-
-					int backWeight = (backA * (4096 - tint.morphFactor)) >> 12;
-					int morph = tint.morphFactor;
-
-					outA = backWeight + (((accA >> 12) * morph) >> 12);
-
-					if (outA > 0)
-					{
-						outB = std::min(4096, ((accB >> 12) * morph + backB * backWeight) / outA);
-						outG = std::min(4096, ((accG >> 12) * morph + backG * backWeight) / outA);
-						outR = std::min(4096, ((accR >> 12) * morph + backR * backWeight) / outA);
-					}
-					else
-						outB = outG = outR = 0;
-				}
-
-				_write_pixel<DSTFORMAT>(pDst, outB, outG, outR, outA);
-			}
-			pDst += pixelPitch;
-			offset += 256;
-		}
-
-		while (nEdges > 0 && offset >= pEdges[0].end)
-		{
-			pEdges++;
-			nEdges--;
-
-			pTransparentSegments++;
-			pOpaqueSegments++;
-			if constexpr(SOURCE == SoftBackend::StripSource::Tintmaps || SOURCE == SoftBackend::StripSource::ColorsAndTintmaps)
-				pSegmentTintmap += segmentTintmapPitch;
-			else
-				pSegmentColors += 4;
-
-		}
-	}
-}
-
 //____ _limit4096() _______________________________________________________
 // Clamps to 0 -> 4096, like SoftBackend::s_limit4096Tab but for any value.
 
@@ -3156,24 +2642,17 @@ static inline int _limit4096(int value)
 	return value < 0 ? 0 : value > 4096 ? 4096 : value;
 }
 
-//____ _draw_coverage_span() _______________________________________________
+//____ _blend_coverage_pixel() ______________________________________________
 //
-// Blends a span of partly covered pixels, pixelPitch bytes apart, along a row or down
-// a column, see SoftBackend::CoveragePixel. Colors are premultiplied: weighted by both
-// coverage and alpha.
+// Blends one partly covered pixel, see _draw_coverage_span().
 //
-// With a paint mode a pixel gets the average of what the blend mode gives the covered part and
-// the original pixel for the rest, weighted by their areas and averaged as premultiplied colors.
-// Effect modes are applied with a strength scaled by the coverage. See "Blending and transparency"
-// in the guide.
-//
-// Pixels can be shared by several segments, so the source is a sum over them. For effect modes
-// that makes them one source, applied once, as they should be.
-//
-// Alpha-only destinations treat alpha as the color, like the fill kernels.
+// INRANGE is for a caller that knows the pixel to have blue, green and red no more than its
+// alpha, and that no more than 4096, as the colors of a pixel added up by their parts have.
+// What BlendMode::Blend makes of that on a canvas without alpha is within 0 -> 4096, as it is
+// at most 4096 - alpha of the canvas and alpha of the pixel, so it is written as it is.
 
-template<BlendMode BLEND, SoftFormat DSTFORMAT>
-void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length, const SoftBackend::CoveragePixel* WAX_RESTRICT pPixels, const SoftBackend::ColTrans& tint)
+template<BlendMode BLEND, SoftFormat DSTFORMAT, bool INRANGE = false>
+static inline void _blend_coverage_pixel(uint8_t* WAX_RESTRICT pDst, const SoftBackend::CoveragePixel& px, const SoftBackend::ColTrans& tint)
 {
 	constexpr bool bAlphaOnly = (DSTFORMAT == SoftFormat::Alpha_8);
 	constexpr bool bAlpha = SoftFormatInfo::hasAlpha(DSTFORMAT);
@@ -3214,110 +2693,788 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 		}
 	};
 
-	for (int i = 0; i < length; i++)
+	const int cov = px.coverage;
+
+	if (cov > 0)
 	{
-		const SoftBackend::CoveragePixel& px = pPixels[i];
-		const int cov = px.coverage;
+		int16_t backB, backG, backR, backA;
+		_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
 
-		if (cov > 0)
+		int outB = backB, outG = backG, outR = backR, outA = backA;
+
+		if constexpr (BLEND == BlendMode::Replace && !bAlpha)
 		{
-			int16_t backB, backG, backR, backA;
-			_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+			// The canvas doesn't store alpha, so the covered part gets the color of the source as if
+			// it was opaque and is mixed with the rest of the canvas by coverage.
 
-			int outB = backB, outG = backG, outR = backR, outA = backA;
+			int inv = 4096 - cov;
 
-			if constexpr (BLEND == BlendMode::Replace && !bAlpha)
+			uint32_t reciprocal = SoftBackend::s_reciprocalTab[px.a];		// 0 if px.a is, adding nothing.
+			uint32_t half = px.a / 2;
+
+			outB = ((backB * inv + 2048) >> 12) + _divide(px.b * cov, half, reciprocal);
+			outG = ((backG * inv + 2048) >> 12) + _divide(px.g * cov, half, reciprocal);
+			outR = ((backR * inv + 2048) >> 12) + _divide(px.r * cov, half, reciprocal);
+		}
+		else if constexpr (BLEND == BlendMode::Replace)
+		{
+			// The covered part is replaced, the rest of the canvas is kept.
+
+			paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, 4096, 4096 - cov, outB, outG, outR, outA);
+		}
+		else if constexpr (BLEND == BlendMode::Blend)
+		{
+			int inv = 4096 - px.a;
+
+			if (!bAlpha || backA == 4096)
 			{
-				// The canvas doesn't store alpha, so the covered part gets the color of the source as if
-				// it was opaque and is mixed with the rest of the canvas by coverage.
-
-				int inv = 4096 - cov;
-
-				uint32_t reciprocal = SoftBackend::s_reciprocalTab[px.a];		// 0 if px.a is, adding nothing.
-				uint32_t half = px.a / 2;
-
-				outB = ((backB * inv + 2048) >> 12) + _divide(px.b * cov, half, reciprocal);
-				outG = ((backG * inv + 2048) >> 12) + _divide(px.g * cov, half, reciprocal);
-				outR = ((backR * inv + 2048) >> 12) + _divide(px.r * cov, half, reciprocal);
+				outB = ((backB * inv + 2048) >> 12) + px.b;
+				outG = ((backG * inv + 2048) >> 12) + px.g;
+				outR = ((backR * inv + 2048) >> 12) + px.r;
+				outA = ((backA * inv + 2048) >> 12) + px.a;
 			}
-			else if constexpr (BLEND == BlendMode::Replace)
+			else
+				paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, 4096, inv, outB, outG, outR, outA);
+		}
+		else if constexpr (BLEND == BlendMode::BlendFixedColor)
+		{
+			int inv = 4096 - cov;
+			int fixed = cov - px.a;					// Covered but transparent part shows the fixed color.
+
+			outB = ((backB * inv + fixedB * fixed + 2048) >> 12) + px.b;
+			outG = ((backG * inv + fixedG * fixed + 2048) >> 12) + px.g;
+			outR = ((backR * inv + fixedR * fixed + 2048) >> 12) + px.r;
+			outA = ((backA * inv + fixedA * fixed + 2048) >> 12) + px.a;
+		}
+		else if constexpr (_is_effect_mode<BLEND>())
+		{
+			// The source is applied with a strength scaled by coverage, as which it already is premultiplied.
+			// On alpha-only canvases its alpha is the value, which for Multiply and Min is faded towards 1
+			// where the pixel isn't covered.
+
+			int value = px.a;
+
+			if constexpr (bAlphaOnly && (BLEND == BlendMode::Multiply || BLEND == BlendMode::Min))
+				value += 4096 - cov;
+
+			int16_t effB, effG, effR, effA;
+			_blend_effect<BLEND, DSTFORMAT>(px.b, px.g, px.r, value, backB, backG, backR, backA, effB, effG, effR, effA);
+
+			outB = effB;
+			outG = effG;
+			outR = effR;
+			outA = effA;
+		}
+		else if constexpr (BLEND == BlendMode::Morph && !bAlpha)
+		{
+			// The canvas doesn't store alpha, so the cross-fade of the covered part is made opaque
+			// and mixed with the rest of the canvas by coverage.
+
+			int backWeight = ((4096 - morph) * cov + 2048) >> 12;
+			int weight = backWeight + ((px.a * morph + 2048) >> 12);
+			int inv = 4096 - cov;
+
+			uint32_t reciprocal = SoftBackend::s_reciprocalTab[std::min(weight, 4096)];	// 0 if weight is, leaving the canvas.
+			uint32_t half = weight / 2;
+
+			if (weight > 0)
 			{
-				// The covered part is replaced, the rest of the canvas is kept.
-
-				paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, 4096, 4096 - cov, outB, outG, outR, outA);
+				outB = ((backB * inv + 2048) >> 12) + ((_divide(backB * backWeight + px.b * morph, half, reciprocal) * cov) >> 12);
+				outG = ((backG * inv + 2048) >> 12) + ((_divide(backG * backWeight + px.g * morph, half, reciprocal) * cov) >> 12);
+				outR = ((backR * inv + 2048) >> 12) + ((_divide(backR * backWeight + px.r * morph, half, reciprocal) * cov) >> 12);
 			}
-			else if constexpr (BLEND == BlendMode::Blend)
-			{
-				int inv = 4096 - px.a;
+		}
+		else if constexpr (BLEND == BlendMode::Morph)
+		{
+			// The covered part cross-fades to the source by the morph factor.
 
-				if (!bAlpha || backA == 4096)
-				{
-					outB = ((backB * inv + 2048) >> 12) + px.b;
-					outG = ((backG * inv + 2048) >> 12) + px.g;
-					outR = ((backR * inv + 2048) >> 12) + px.r;
-					outA = ((backA * inv + 2048) >> 12) + px.a;
-				}
-				else
-					paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, 4096, inv, outB, outG, outR, outA);
-			}
-			else if constexpr (BLEND == BlendMode::BlendFixedColor)
-			{
-				int inv = 4096 - cov;
-				int fixed = cov - px.a;					// Covered but transparent part shows the fixed color.
-
-				outB = ((backB * inv + fixedB * fixed + 2048) >> 12) + px.b;
-				outG = ((backG * inv + fixedG * fixed + 2048) >> 12) + px.g;
-				outR = ((backR * inv + fixedR * fixed + 2048) >> 12) + px.r;
-				outA = ((backA * inv + fixedA * fixed + 2048) >> 12) + px.a;
-			}
-			else if constexpr (_is_effect_mode<BLEND>())
-			{
-				// The source is applied with a strength scaled by coverage, as which it already is premultiplied.
-				// On alpha-only canvases its alpha is the value, which for Multiply and Min is faded towards 1
-				// where the pixel isn't covered.
-
-				int value = px.a;
-
-				if constexpr (bAlphaOnly && (BLEND == BlendMode::Multiply || BLEND == BlendMode::Min))
-					value += 4096 - cov;
-
-				int16_t effB, effG, effR, effA;
-				_blend_effect<BLEND, DSTFORMAT>(px.b, px.g, px.r, value, backB, backG, backR, backA, effB, effG, effR, effA);
-
-				outB = effB;
-				outG = effG;
-				outR = effR;
-				outA = effA;
-			}
-			else if constexpr (BLEND == BlendMode::Morph && !bAlpha)
-			{
-				// The canvas doesn't store alpha, so the cross-fade of the covered part is made opaque
-				// and mixed with the rest of the canvas by coverage.
-
-				int backWeight = ((4096 - morph) * cov + 2048) >> 12;
-				int weight = backWeight + ((px.a * morph + 2048) >> 12);
-				int inv = 4096 - cov;
-
-				uint32_t reciprocal = SoftBackend::s_reciprocalTab[std::min(weight, 4096)];	// 0 if weight is, leaving the canvas.
-				uint32_t half = weight / 2;
-
-				if (weight > 0)
-				{
-					outB = ((backB * inv + 2048) >> 12) + ((_divide(backB * backWeight + px.b * morph, half, reciprocal) * cov) >> 12);
-					outG = ((backG * inv + 2048) >> 12) + ((_divide(backG * backWeight + px.g * morph, half, reciprocal) * cov) >> 12);
-					outR = ((backR * inv + 2048) >> 12) + ((_divide(backR * backWeight + px.r * morph, half, reciprocal) * cov) >> 12);
-				}
-			}
-			else if constexpr (BLEND == BlendMode::Morph)
-			{
-				// The covered part cross-fades to the source by the morph factor.
-
-				paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, morph, 4096 - ((morph * cov + 2048) >> 12), outB, outG, outR, outA);
-			}
-
-			_write_pixel<DSTFORMAT>(pDst, _limit4096(outB), _limit4096(outG), _limit4096(outR), _limit4096(outA));
+			paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, morph, 4096 - ((morph * cov + 2048) >> 12), outB, outG, outR, outA);
 		}
 
+		if constexpr (INRANGE && BLEND == BlendMode::Blend && !bAlpha)
+			_write_pixel<DSTFORMAT>(pDst, int16_t(outB), int16_t(outG), int16_t(outR), 4096);
+		else
+			_write_pixel<DSTFORMAT>(pDst, _limit4096(outB), _limit4096(outG), _limit4096(outR), _limit4096(outA));
+	}
+}
+
+//____ _draw_coverage_span() _______________________________________________
+//
+// Blends a span of partly covered pixels, pixelPitch bytes apart, along a row or down
+// a column, see SoftBackend::CoveragePixel. Colors are premultiplied: weighted by both
+// coverage and alpha.
+//
+// With a paint mode a pixel gets the average of what the blend mode gives the covered part and
+// the original pixel for the rest, weighted by their areas and averaged as premultiplied colors.
+// Effect modes are applied with a strength scaled by the coverage. See "Blending and transparency"
+// in the guide.
+//
+// Pixels can be shared by several segments, so the source is a sum over them. For effect modes
+// that makes them one source, applied once, as they should be.
+//
+// Alpha-only destinations treat alpha as the color, like the fill kernels.
+
+template<BlendMode BLEND, SoftFormat DSTFORMAT>
+void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length, const SoftBackend::CoveragePixel* WAX_RESTRICT pPixels, const SoftBackend::ColTrans& tint)
+{
+	for (int i = 0; i < length; i++)
+	{
+		_blend_coverage_pixel<BLEND, DSTFORMAT>(pDst, pPixels[i], tint);
 		pDst += pixelPitch;
+	}
+}
+
+//____ _draw_edgemap_strip() ______________________________________________
+//
+// Draws pixels colBeg up to colEnd of a row of an edgemap, pixelPitch bytes apart, so along a
+// row or a column of the canvas and either way. And of the nStrips - 1 rows after it that are the
+// same, stripPitch bytes from each other. See SoftBackend::EdgemapBand for how the row is given,
+// and SoftBackend::EdgemapStrips for what is the same for all rows of a draw.
+//
+// The bands of the row are gone through together. Where no edge passes through pixels each band
+// has one color, or none. If that is one color for all of the pixel it is a run of that color:
+// skipped if the color has no effect, written if it covers all there was and blended otherwise.
+// Other pixels, those with an edge through them and those
+// where the bands differ or leave part of the row, get the colors by how much of the pixel each
+// has, as one partly covered pixel, see _blend_coverage_pixel(). What an edge leaves of a pixel
+// after it is exact, as the edge is straight: the area under a line, clipped by the pixel.
+//
+// Colors are eight values each: blue, green, red and alpha as they are, for runs, and the same
+// multiplied by alpha, for partly covered pixels, all linear and with the tint of the device
+// if that is one color.
+//
+// A partly covered pixel has its colors added up by parts that are 4096 together at most, each
+// color multiplied by its alpha: so its blue, green and red are no more than its alpha, and
+// that no more than 4096, which is what _blend_coverage_pixel() is told with INRANGE.
+//
+// With PERPIXEL, colors can also be different for each pixel along the strip. A color that is
+// has a row of colors in pColorRows, indexed as the pixels of the strip are, where the others
+// have null. And if pDeviceRow is not null it has the tint of the device for each pixel, which
+// all colors are multiplied by. As every color of a pixel is multiplied by the same tint, the
+// pixel is: once, after its colors are added up. Without PERPIXEL neither is looked at.
+
+template<bool PERPIXEL, BlendMode BLEND, SoftFormat DSTFORMAT>
+void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_RESTRICT pStripStart, int nStrips,
+						   int nBands, SoftBackend::EdgemapBand* WAX_RESTRICT pBands, const SoftBackend::ColTrans& tint)
+{
+	const int colBeg = strips.colBeg, colEnd = strips.colEnd;
+	const int pixelPitch = strips.pixelPitch, stripPitch = strips.stripPitch;
+
+	const int16_t* const WAX_RESTRICT pColors = strips.pColors;
+	const uint8_t* const WAX_RESTRICT pColorFlags = strips.pColorFlags;
+	const Color* const* const WAX_RESTRICT pColorRows = strips.pColorRows;
+	const Color* const WAX_RESTRICT pDeviceRow = strips.pDeviceRow;
+
+	// What the format is like is asked of SoftFormatInfo where it is needed, in the lambdas
+	// below as well: a constexpr variable of this function is not a constant inside a lambda
+	// to MSVC, which says "expression did not evaluate to a constant" for it.
+
+	// Fixed blend color, for runs.
+
+	int16_t fixedB, fixedG, fixedR, fixedA;
+
+	if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+	{
+		fixedB = Color::packLinearTab[tint.fixedBlendColor.b];
+		fixedG = Color::packLinearTab[tint.fixedBlendColor.g];
+		fixedR = Color::packLinearTab[tint.fixedBlendColor.r];
+		fixedA = Color::packLinearTab[tint.fixedBlendColor.a];
+	}
+	else
+	{
+		fixedB = tint.fixedBlendColor.b;
+		fixedG = tint.fixedBlendColor.g;
+		fixedR = tint.fixedBlendColor.r;
+		fixedA = tint.fixedBlendColor.a;
+	}
+
+	// A pixel in a color of 12 bits a channel, written or blended.
+
+	auto plot = [&](uint8_t* WAX_RESTRICT pDst, int b, int g, int r, int a, bool bWrite)
+	{
+		int16_t inB, inG, inR, inA;
+
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+		{
+			inB = Color::packLinearTab[b];
+			inG = Color::packLinearTab[g];
+			inR = Color::packLinearTab[r];
+			inA = Color::packLinearTab[a];
+		}
+		else
+		{
+			inB = int16_t(b);
+			inG = int16_t(g);
+			inR = int16_t(r);
+			inA = int16_t(a);
+		}
+
+		if (bWrite)
+		{
+			if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+				_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
+			else
+				_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
+
+			return;
+		}
+
+		int16_t backB, backG, backR, backA;
+		int16_t outB, outG, outR, outA;
+
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+		{
+			_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+			_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+												  outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+			_write_pixel_fast8<DSTFORMAT>(pDst, outB, outG, outR, outA);
+		}
+		else
+		{
+			_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+			_blend_pixels<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+											outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+			_write_pixel<DSTFORMAT>(pDst, outB, outG, outR, outA);
+		}
+	};
+
+	// A run of n pixels in one color, the first of them pixel x of the strip.
+
+	auto run = [&](uint8_t* WAX_RESTRICT pDst, int x, int n, int color)
+	{
+		const uint8_t flags = pColorFlags[color];
+
+		if (flags & SoftBackend::c_edgemapTransparent)
+			return;
+
+		const int16_t* WAX_RESTRICT pColor = pColors + color * 8;
+
+		if constexpr (PERPIXEL)
+		{
+			const Color* WAX_RESTRICT pRow = pColorRows[color];
+			const Color* WAX_RESTRICT pDevice = pDeviceRow;
+
+			if (pRow || pDevice)
+			{
+				// What is the same for all of the run is settled here, not for each pixel:
+				// where the color comes from, and if it is written or blended.
+
+				struct BGRA { int b, g, r, a; };
+
+				const bool bWrite = (flags & SoftBackend::c_edgemapOpaque) != 0;
+
+				auto each = [&](auto&& colorOf)
+				{
+					if (bWrite)
+					{
+						for (int i = 0; i < n; i++, pDst += pixelPitch)
+						{
+							const BGRA c = colorOf(i);
+							plot(pDst, c.b, c.g, c.r, c.a, true);
+						}
+					}
+					else
+					{
+						for (int i = 0; i < n; i++, pDst += pixelPitch)
+						{
+							const BGRA c = colorOf(i);
+							plot(pDst, c.b, c.g, c.r, c.a, false);
+						}
+					}
+				};
+
+				if (pRow && !pDevice)
+				{
+					pRow += x;
+					each([&](int i) -> BGRA { const Color c = pRow[i]; return { c.b, c.g, c.r, c.a }; });
+				}
+				else if (pRow)
+				{
+					pRow += x;
+					pDevice += x;
+
+					each([&](int i) -> BGRA
+					{
+						const Color c = pRow[i], d = pDevice[i];
+						return { (c.b * d.b) >> 12, (c.g * d.g) >> 12, (c.r * d.r) >> 12, (c.a * d.a) >> 12 };
+					});
+				}
+				else
+				{
+					pDevice += x;
+
+					const int b = pColor[0], g = pColor[1], r = pColor[2], a = pColor[3];
+
+					each([&](int i) -> BGRA
+					{
+						const Color d = pDevice[i];
+						return { (b * d.b) >> 12, (g * d.g) >> 12, (r * d.r) >> 12, (a * d.a) >> 12 };
+					});
+				}
+
+				return;
+			}
+		}
+
+		int16_t inB, inG, inR, inA;
+
+		if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+		{
+			inB = Color::packLinearTab[pColor[0]];
+			inG = Color::packLinearTab[pColor[1]];
+			inR = Color::packLinearTab[pColor[2]];
+			inA = Color::packLinearTab[pColor[3]];
+		}
+		else
+		{
+			inB = pColor[0];
+			inG = pColor[1];
+			inR = pColor[2];
+			inA = pColor[3];
+		}
+
+		if (flags & SoftBackend::c_edgemapOpaque)
+		{
+			// The same pixel all through the run. In longer runs it is packed once and copied,
+			// unless the format leaves some bytes as they are, like the X of XRGB.
+
+			if constexpr (DSTFORMAT != SoftFormat::Undefined && !SoftFormatInfo::isIndexed(DSTFORMAT) && (SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 1 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4))
+			{
+				if (n >= 4)
+				{
+					using Pixel = std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4, uint32_t, std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2, uint16_t, uint8_t>>;
+
+					Pixel cleared = 0, filled = Pixel(~Pixel(0));
+
+					if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+					{
+						_write_pixel_fast8<DSTFORMAT>((uint8_t*)&cleared, inB, inG, inR, inA);
+						_write_pixel_fast8<DSTFORMAT>((uint8_t*)&filled, inB, inG, inR, inA);
+					}
+					else
+					{
+						_write_pixel<DSTFORMAT>((uint8_t*)&cleared, inB, inG, inR, inA);
+						_write_pixel<DSTFORMAT>((uint8_t*)&filled, inB, inG, inR, inA);
+					}
+
+					if (cleared == filled)
+					{
+						if (pixelPitch == SoftFormatInfo::bytesPerPixel(DSTFORMAT))
+						{
+							uint32_t word;
+							for (int i = 0; i < 4; i += SoftFormatInfo::bytesPerPixel(DSTFORMAT))
+								std::memcpy((uint8_t*)&word + i, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
+
+							int bytes = n * SoftFormatInfo::bytesPerPixel(DSTFORMAT);
+
+							for (; bytes >= 4; bytes -= 4, pDst += 4)
+								std::memcpy(pDst, &word, 4);
+
+							for (; bytes > 0; bytes -= SoftFormatInfo::bytesPerPixel(DSTFORMAT), pDst += SoftFormatInfo::bytesPerPixel(DSTFORMAT))
+								std::memcpy(pDst, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
+						}
+						else
+						{
+							for (int i = 0; i < n; i++, pDst += pixelPitch)
+								std::memcpy(pDst, &cleared, SoftFormatInfo::bytesPerPixel(DSTFORMAT));
+						}
+
+						return;
+					}
+				}
+			}
+
+			for (int i = 0; i < n; i++, pDst += pixelPitch)
+			{
+				if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+					_write_pixel_fast8<DSTFORMAT>(pDst, inB, inG, inR, inA);
+				else
+					_write_pixel<DSTFORMAT>(pDst, inB, inG, inR, inA);
+			}
+
+			return;
+		}
+
+		// The same color is blended all through the run, so a pixel that is as the one before
+		// it becomes what that one became: over a background of one color only the first
+		// pixel of the run is worked out.
+
+		auto blend = [&](uint8_t* WAX_RESTRICT p)
+		{
+			int16_t backB, backG, backR, backA;
+			int16_t outB, outG, outR, outA;
+
+			if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
+			{
+				_read_pixel_fast8<DSTFORMAT>(p, nullptr, nullptr, backB, backG, backR, backA);
+				_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+													  outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+				_write_pixel_fast8<DSTFORMAT>(p, outB, outG, outR, outA);
+			}
+			else
+			{
+				_read_pixel<DSTFORMAT>(p, nullptr, nullptr, backB, backG, backR, backA);
+				_blend_pixels<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
+												outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
+				_write_pixel<DSTFORMAT>(p, outB, outG, outR, outA);
+			}
+		};
+
+		if constexpr (DSTFORMAT != SoftFormat::Undefined && !SoftFormatInfo::isIndexed(DSTFORMAT) && (SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 1 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4))
+		{
+			using Pixel = std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4, uint32_t, std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2, uint16_t, uint8_t>>;
+
+			if (n > 0)
+			{
+				Pixel before, after;
+
+				std::memcpy(&before, pDst, sizeof(Pixel));
+				blend(pDst);
+				std::memcpy(&after, pDst, sizeof(Pixel));
+				pDst += pixelPitch;
+
+				for (int i = 1; i < n; i++, pDst += pixelPitch)
+				{
+					Pixel pixel;
+					std::memcpy(&pixel, pDst, sizeof(Pixel));
+
+					if (pixel == before)
+						std::memcpy(pDst, &after, sizeof(Pixel));
+					else
+					{
+						before = pixel;
+						blend(pDst);
+						std::memcpy(&after, pDst, sizeof(Pixel));
+					}
+				}
+			}
+
+			return;
+		}
+
+		for (int i = 0; i < n; i++, pDst += pixelPitch)
+			blend(pDst);
+	};
+
+	// What an edge leaves after it of the pixel from x0 to x1 (24.8), of 4096.
+
+	auto after = [](const SoftBackend::EdgemapEdge& edge, int x0, int x1) -> int
+	{
+		if (x1 <= edge.begin)
+			return 0;
+
+		if (x0 >= edge.end)
+			return 4096;
+
+		// All of the edge within the pixel, as most are in figures of many small parts: what is
+		// after its end and half of what it passes.
+
+		if (x0 <= edge.begin && x1 >= edge.end)
+			return (x1 - edge.end) * 16 + (edge.end - edge.begin) * 8;
+
+		const int lower = std::max(x0, edge.begin);
+		const int upper = std::min(x1, edge.end);
+
+		// All of the pixel after the end of the edge, and under the edge between lower and upper,
+		// where it rises evenly from none at its begin to all at its end. 65536 for a pixel.
+
+		int area = (x1 - upper) * 256;
+
+		if (upper > lower)
+		{
+			const int width = edge.end - edge.begin;
+
+			if (edge.inc != 0)
+			{
+				const int atLower = ((lower - edge.begin) * edge.inc) >> 8;
+				const int atUpper = ((upper - edge.begin) * edge.inc) >> 8;
+
+				area += (((atLower + atUpper) >> 1) * (upper - lower)) >> 8;
+			}
+			else
+				area += int(int64_t(lower + upper - edge.begin * 2) * (upper - lower) * 128 / width);
+		}
+
+		return (area + 8) >> 4;
+	};
+
+	// What a color has of pixel x, part of 4096, added to what the pixel has so far: its color
+	// multiplied by its alpha and by that part.
+
+	auto add = [&](int color, int part, int x, int& accB, int& accG, int& accR, int& accA)
+	{
+		if constexpr (PERPIXEL)
+		{
+			if (const Color* WAX_RESTRICT pRow = pColorRows[color])
+			{
+				const Color c = pRow[x];
+
+				accB += ((c.b * c.a) >> 12) * part;
+				accG += ((c.g * c.a) >> 12) * part;
+				accR += ((c.r * c.a) >> 12) * part;
+				accA += c.a * part;
+				return;
+			}
+		}
+
+		const int16_t* WAX_RESTRICT pMix = pColors + color * 8 + 4;
+
+		accB += pMix[0] * part;
+		accG += pMix[1] * part;
+		accR += pMix[2] * part;
+		accA += pMix[3] * part;
+	};
+
+	// Pixel x from what its colors added up to, with the tint of the device where it has one
+	// for each pixel.
+
+	auto mixed = [&](int x, int accB, int accG, int accR, int accA, int coverage) -> SoftBackend::CoveragePixel
+	{
+		int b = accB >> 12, g = accG >> 12, r = accR >> 12, a = accA >> 12;
+
+		if constexpr (PERPIXEL)
+		{
+			if (pDeviceRow)
+			{
+				const Color d = pDeviceRow[x];
+
+				b = (((b * d.b) >> 12) * d.a) >> 12;
+				g = (((g * d.g) >> 12) * d.a) >> 12;
+				r = (((r * d.r) >> 12) * d.a) >> 12;
+				a = (a * d.a) >> 12;
+			}
+		}
+
+		return { int16_t(b), int16_t(g), int16_t(r), int16_t(a), int16_t(std::min(coverage, 4096)), 0 };
+	};
+
+	for (int strip = 0; strip < nStrips; strip++)
+	{
+		uint8_t* WAX_RESTRICT pDst = pStripStart + colBeg * pixelPitch;
+		int x = colBeg;
+
+		// One band that is all of the row, as every row of an edgemap with Layout::Simple is
+		// and most rows of others: the same as below with nothing to add up over bands.
+
+		if (nBands == 1 && pBands[0].weight == 64)
+		{
+			const SoftBackend::EdgemapEdge* WAX_RESTRICT pEdge = pBands[0].pEdges;
+			const SoftBackend::EdgemapEdge* const pEnd = pBands[0].pEdgesEnd;
+
+			int color = 0;
+
+			while (x < colEnd)
+			{
+				while (pEdge < pEnd && pEdge->pixelEnd <= x)
+					color = (pEdge++)->color;
+
+				if (pEdge == pEnd || pEdge->pixelBegin > x)
+				{
+					const int runEnd = pEdge == pEnd ? colEnd : std::min(colEnd, pEdge->pixelBegin);
+					const int n = runEnd - x;
+
+					run(pDst, x, n, color);
+
+					pDst += n * pixelPitch;
+					x = runEnd;
+					continue;
+				}
+
+				const int x0 = x << 8;
+				const int x1 = x0 + 256;
+
+				int accB = 0, accG = 0, accR = 0, accA = 0, coverage = 0;
+
+				int left = 4096;
+				int at = color;
+
+				for (const SoftBackend::EdgemapEdge* p = pEdge; p < pEnd && p->pixelBegin <= x; p++)
+				{
+					const int next = std::min(after(*p, x0, x1), left);
+					const int part = left - next;
+
+					if (at != 0 && part > 0)
+					{
+						add(at, part, x, accB, accG, accR, accA);
+						coverage += part;
+					}
+
+					left = next;
+					at = p->color;
+				}
+
+				if (at != 0 && left > 0)
+				{
+					add(at, left, x, accB, accG, accR, accA);
+					coverage += left;
+				}
+
+				if (coverage > 0)
+					_blend_coverage_pixel<BLEND, DSTFORMAT, true>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
+
+				pDst += pixelPitch;
+				x++;
+			}
+
+			pStripStart += stripPitch;
+			continue;
+		}
+
+		for (int b = 0; b < nBands; b++)
+		{
+			pBands[b].pNext = pBands[b].pEdges;
+			pBands[b].color = 0;
+		}
+
+		while (x < colEnd)
+		{
+			// Edges passed, and if one passes through this pixel or where the next one does.
+
+			bool bEdge = false;
+			int runEnd = colEnd;
+
+			for (int b = 0; b < nBands; b++)
+			{
+				SoftBackend::EdgemapBand& band = pBands[b];
+
+				const SoftBackend::EdgemapEdge* pEdge = band.pNext;
+				const SoftBackend::EdgemapEdge* const pEnd = band.pEdgesEnd;
+
+				if (pEdge < pEnd && pEdge->pixelEnd <= x)
+				{
+					int color;
+
+					do
+						color = (pEdge++)->color;
+					while (pEdge < pEnd && pEdge->pixelEnd <= x);
+
+					band.pNext = pEdge;
+					band.color = color;
+				}
+
+				if (pEdge < pEnd)
+				{
+					if (pEdge->pixelBegin <= x)
+						bEdge = true;
+					else
+						runEnd = std::min(runEnd, pEdge->pixelBegin);
+				}
+			}
+
+			if (!bEdge)
+			{
+				const int n = runEnd - x;
+
+				// One color for all of the pixels, or the colors of the bands by their heights.
+
+				int color = pBands[0].color;
+				int height = pBands[0].weight;
+
+				for (int b = 1; b < nBands; b++)
+				{
+					if (pBands[b].color != color)
+						color = -1;
+
+					height += pBands[b].weight;
+				}
+
+				if (color >= 0 && height >= 64)
+					run(pDst, x, n, color);
+				else
+				{
+					// The same for all of the pixels, unless a color or the tint of the device
+					// is not: then each pixel is added up.
+
+					int coverage = 0;
+					bool bEach = false;
+
+					for (int b = 0; b < nBands; b++)
+					{
+						if (pBands[b].color == 0)
+							continue;
+
+						coverage += pBands[b].weight * 64;
+
+						if constexpr (PERPIXEL)
+							bEach = bEach || pColorRows[pBands[b].color] != nullptr;
+					}
+
+					if constexpr (PERPIXEL)
+						bEach = bEach || pDeviceRow != nullptr;
+
+					if (coverage > 0)
+					{
+						const int nDifferent = bEach ? n : 1;
+
+						uint8_t* WAX_RESTRICT p = pDst;
+
+						for (int i = 0; i < nDifferent; i++)
+						{
+							int accB = 0, accG = 0, accR = 0, accA = 0;
+
+							for (int b = 0; b < nBands; b++)
+							{
+								if (pBands[b].color != 0)
+									add(pBands[b].color, pBands[b].weight * 64, x + i, accB, accG, accR, accA);
+							}
+
+							const SoftBackend::CoveragePixel px = mixed(x + i, accB, accG, accR, accA, coverage);
+
+							for (int j = 0; j < (bEach ? 1 : n); j++, p += pixelPitch)
+								_blend_coverage_pixel<BLEND, DSTFORMAT, true>(p, px, tint);
+						}
+					}
+				}
+
+				pDst += n * pixelPitch;
+				x = runEnd;
+				continue;
+			}
+
+			// A pixel with edges through it: for each band, each color has what the edge it begins
+			// at leaves of the pixel, less what the next edge does.
+
+			const int x0 = x << 8;
+			const int x1 = x0 + 256;
+
+			int accB = 0, accG = 0, accR = 0, accA = 0, coverage = 0;
+
+			for (int b = 0; b < nBands; b++)
+			{
+				const SoftBackend::EdgemapBand& band = pBands[b];
+
+				int left = band.weight * 64;				// Of the pixel after the latest edge, in this band.
+				int color = band.color;
+
+				for (const SoftBackend::EdgemapEdge* pEdge = band.pNext; pEdge < band.pEdgesEnd && pEdge->pixelBegin <= x; pEdge++)
+				{
+					const int next = std::min((after(*pEdge, x0, x1) * band.weight + 32) >> 6, left);
+					const int part = left - next;
+
+					if (color != 0 && part > 0)
+					{
+						add(color, part, x, accB, accG, accR, accA);
+						coverage += part;
+					}
+
+					left = next;
+					color = pEdge->color;
+				}
+
+				if (color != 0 && left > 0)
+				{
+					add(color, left, x, accB, accG, accR, accA);
+					coverage += left;
+				}
+			}
+
+			if (coverage > 0)
+				_blend_coverage_pixel<BLEND, DSTFORMAT, true>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
+
+			pDst += pixelPitch;
+			x++;
+		}
+
+		pStripStart += stripPitch;
 	}
 }

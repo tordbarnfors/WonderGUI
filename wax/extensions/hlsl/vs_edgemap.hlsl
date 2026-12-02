@@ -16,9 +16,9 @@ struct VS_OUTPUT
 {
     float4 position : SV_POSITION;
     float4 color : COLOR;
-    float2 texUV : TEXCOORD0;                          // Column in x, distance down the column in y.
-    nointerpolation uint2 segColorsOfs : TEXCOORD1;    // Flat colors and tint table in the edgemap buffer.
-    nointerpolation float2 tileSize : TEXCOORD2;       // Size of a tiled edgemap in columns and pixels, zero when not tiled.
+    float2 texUV : TEXCOORD0;                          // Row in x, distance along the row in y.
+    nointerpolation uint2 segColorsOfs : TEXCOORD1;    // Not used, zero.
+    nointerpolation float2 tileSize : TEXCOORD2;       // Size of a tiled edgemap in rows and pixels, zero when not tiled.
 };
 
 
@@ -34,7 +34,7 @@ VS_OUTPUT main(VS_INPUT input)
 
     output.color = colors[input.colorOfs];
 
-    // First extras entry holds the column and the distance down it at the top
+    // First extras entry holds the row and the distance along it at the top
     // left corner of the edgemap, and where that corner is on the canvas, second
     // one the transform. As for blits, the offset from the corner is run through
     // the transform, which is how flipping and rotation are handled.
@@ -47,8 +47,8 @@ VS_OUTPUT main(VS_INPUT input)
     output.texUV = float2(srcDst.x + ofs.x * transform.x + ofs.y * transform.z,
                           srcDst.y + ofs.x * transform.y + ofs.y * transform.w);
 
-    // Third entry holds where the edgemap's flat segment colors and tint table
-    // are, and its tile size, the same for the whole edgemap.
+    // Third entry holds two values not in use and the tile size of the edgemap,
+    // the same for all of it.
 
     float4 colorsAndTile = extras[input.extrasOfs + 2];
 

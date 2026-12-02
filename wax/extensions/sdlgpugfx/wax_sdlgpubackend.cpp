@@ -250,7 +250,7 @@ namespace wax
 		return pObject && _isOfType(pObject->typeInfo(), SdlGpuSurface::TYPEINFO);
 	}
 
-	//____ _isNativeEdgemap() ____________________________________________________
+	//____ _isNativeEdgemap() __________________________________________________
 
 	bool SdlGpuBackend::_isNativeEdgemap( const Object * pObject ) const
 	{
@@ -785,7 +785,7 @@ namespace wax
 		_record(Op::BindSampler, (pSurface->isTiling() ? 2 : 0) + (bBilinear ? 1 : 0));
 	}
 
-	//____ _bindEdgemap() ________________________________________________________
+	//____ _bindEdgemap() ______________________________________________________
 
 	bool SdlGpuBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 	{
@@ -1286,7 +1286,7 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ edgemapFactory() ______________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
 	EdgemapFactory_p SdlGpuBackend::edgemapFactory()
 	{

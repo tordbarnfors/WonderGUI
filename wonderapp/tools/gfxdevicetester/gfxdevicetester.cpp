@@ -34,10 +34,6 @@
 #include "testsuites/tiletests.h"
 #include "testsuites/tintblittests.h"
 #include "testsuites/tinttests.h"
-#include "testsuites/edgemaptests.h"
-#include "testsuites/edgemapboxtests.h"
-#include "testsuites/edgemapringtests.h"
-#include "testsuites/edgemapwavetests.h"
 #include "testsuites/samplingtests.h"
 #include "testsuites/palettecapacitytests.h"
 #include "testsuites/blursourcetests.h"
@@ -51,6 +47,14 @@
 #include "testsuites/warptests.h"
 #include "testsuites/flattenlayerstests.h"
 #include "testsuites/linecaptests.h"
+#include "testsuites/edgemappolylinetests.h"
+#include "testsuites/edgemapfiguretests.h"
+#include "testsuites/edgemapshapetests.h"
+#include "testsuites/edgemaptests.h"
+#include "testsuites/edgemapwarptests.h"
+#include "testsuites/edgemapwavetests.h"
+#include "testsuites/edgemapringtests.h"
+#include "testsuites/edgemapboxtests.h"
 
 
 using namespace wg;
@@ -243,10 +247,6 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new TileTests(); });
 	add([]() { return new CanvasLayerTests(); });
 	add([]() { return new BlendFixedColorTests(); });
-	add([]() { return new EdgemapTests(); });
-	add([]() { return new EdgemapBoxTests(); });
-	add([]() { return new EdgemapRingTests(); });
-	add([]() { return new EdgemapWaveTests(); });
 	add([]() { return new ColorTests(); });
 	add([]() { return new SamplingTests(); });
 	add([]() { return new PaletteCapacityTests(); });
@@ -261,6 +261,14 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new WarpTests(); });
 	add([]() { return new FlattenLayersTests(); });
 	add([]() { return new LineCapTests(); });
+	add([]() { return new EdgemapPolylineTests(); });
+	add([]() { return new EdgemapFigureTests(); });
+	add([]() { return new EdgemapShapeTests(); });
+	add([]() { return new EdgemapTests(); });
+	add([]() { return new EdgemapWarpTests(); });
+	add([]() { return new EdgemapWaveTests(); });
+	add([]() { return new EdgemapRingTests(); });
+	add([]() { return new EdgemapBoxTests(); });
 }
 
 //____ add_testsuite() ________________________________________________________

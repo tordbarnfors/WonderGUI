@@ -24,7 +24,6 @@
 
 namespace wax
 {
-
 	const TypeInfo StreamEdgemapFactory::TYPEINFO = { "StreamEdgemapFactory", &EdgemapFactory::TYPEINFO };
 
 	//____ typeInfo() _________________________________________________________
@@ -34,23 +33,11 @@ namespace wax
 		return TYPEINFO;
 	}
 
-	//____ createEdgemap() __________________________________________________________
-
+	//____ createEdgemap() __________________________________________________
 
 	Edgemap_p StreamEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint )
 	{
 		return StreamEdgemap::create(m_pEncoder, blueprint);
-	}	
-
-	Edgemap_p StreamEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return StreamEdgemap::create(m_pEncoder, blueprint, origo, pSamples, edges, edgePitch, samplePitch);
 	}
-
-	Edgemap_p StreamEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return StreamEdgemap::create(m_pEncoder, blueprint, origo, pSamples, edges, edgePitch, samplePitch);
-	}
-
 
 } // namespace wax

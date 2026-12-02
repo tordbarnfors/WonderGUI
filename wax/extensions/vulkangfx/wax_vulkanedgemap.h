@@ -33,12 +33,12 @@ namespace wax
 	typedef StrongPtr<VulkanEdgemap> VulkanEdgemap_p;
 	typedef WeakPtr<VulkanEdgemap> VulkanEdgemap_wp;
 
-	//____ VulkanEdgemap ________________________________________________________
+	//____ VulkanEdgemap ____________________________________________________
 	/**
 	 * @brief Edgemap for VulkanBackend.
 	 *
-	 * Its content is laid out by GpuEdgemap, in a buffer the GPU reads where it is, mapped for
-	 * the CPU to write to.
+	 * Its content is laid out by GpuEdgemap, in a buffer the GPU reads where it is, mapped
+	 * for the CPU to write to.
 	 *
 	 * Needs the device set by VulkanBackend::setDevice().
 	 */
@@ -52,8 +52,6 @@ namespace wax
 		//.____ Creation __________________________________________
 
 		static VulkanEdgemap_p	create(const Blueprint& blueprint);
-		static VulkanEdgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-		static VulkanEdgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
 
 		//.____ Identification __________________________________________
 

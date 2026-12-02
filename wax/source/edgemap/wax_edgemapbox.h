@@ -34,22 +34,18 @@ namespace wax
 
 	//____ EdgemapBox _________________________________________________________
 	/**
-	 * @brief A box with rounded corners and an outline made into edgemaps.
+	 * @brief A box with rounded corners and an outline made into an edgemap.
 	 *
 	 * The box is described by a RoundedBoxSpec, exactly as for Device::drawRoundedBox(),
 	 * and looks the same when drawn, apart from small differences along the corners.
 	 *
-	 * The box is made of one edgemap running along canvas rows, or up to three if it has an
-	 * outline: one for the outline above the inside, one for the rest and one for the
-	 * outline below. Since edges are straight between rows, pixels where a corner is nearly
-	 * horizontal are less exact. In the row where a corner meets a horizontal edge, the corner
-	 * gets a slope that looks like it instead of following it, since a straight edge from the
-	 * end of the horizontal edge would make a point. Horizontal edges are moved to the nearest
-	 * pixel line.
+	 * The box is one edgemap, with or without an outline. Its corners are followed by edges
+	 * that are straight through a band of a row, within the tolerance of the Blueprint, see
+	 * EdgemapShape. Its straight edges are where the spec has them, also between pixels.
 	 *
-	 * Tints are not supported yet. Tints of the spec are ignored and the colors used as they
-	 * are. Colors left undefined are not drawn, but are drawn as transparent in
-	 * BlendMode::Replace, like any edgemap segment.
+	 * Tints of the spec are placed in its rect and multiplied with the colors, as when it is
+	 * drawn by the device, see EdgemapShape. Colors left undefined are not drawn, with or
+	 * without a Tint: where the box has none of the others the edgemap has no color.
 	 */
 
 	class EdgemapBox : public EdgemapShape
@@ -60,6 +56,7 @@ namespace wax
 		{
 			EdgemapFactory_p	factory;								// Default edgemap factory of Base if not set.
 			Finalizer_p			finalizer = nullptr;
+			spx					tolerance = 4;							// The most a corner may stray from an edge of the edgemap, 1/16 pixel.
 		};
 
 		//.____ Creation __________________________________________
@@ -89,60 +86,25 @@ namespace wax
 			double	centerX(int corner) const { return (corner == 0 || corner == 3) ? left + radius[corner] : right - radius[corner]; }
 			double	centerY(int corner) const { return (corner == 0 || corner == 1) ? top + radius[corner] : bottom - radius[corner]; }
 
-			bool	contains( double x, double y ) const;
-			bool	span( double y, double& left, double& right ) const;	// Where a row at y is inside, false if nowhere.
-		};
-
-		struct Band							// Rows of a piece and the edges they are between.
-		{
-			int		top, bottom;
-			double	topEdge, bottomEdge;
+			void	span( double y, double& left, double& right ) const;	// Where a row at y is inside, for rows from top to bottom.
 		};
 
 		bool		_setSpec( const RoundedBoxSpec& spec );
-		void		_regions( const RectI& piece, bool bRow, double pos, double begin, double end, std::vector<Region>& regions ) const;
-		uint32_t	_classify( double x, double y, bool bRow, int& color ) const;
-		void		_adjustSamples( const Layout& layout, int nEdges, spx * pSamples ) const override;
+		void		_regions( double y, std::vector<Region>& regions ) const override;
 		bool		_isSameSpec( const RoundedBoxSpec& spec ) const;
 		bool		_isSameGeometry( const RoundedBoxSpec& spec ) const;
-		void		_cacheCrossings( const std::vector<Layout>& layout );
-		void		_buildDirectly( const std::vector<Layout>& layout );
 
 		EdgemapFactory_p	m_pFactory;
+		spx					m_tolerance;
 		RoundedBoxSpec		m_spec;
 
 		Box					m_outer;
 		Box					m_inner;							// Inner edge of the outline.
 		bool				m_bOutline = false;					// Has an outline, otherwise m_inner isn't used.
-		double				m_centerX = 0, m_centerY = 0;
+		bool				m_bInside = false;					// Has something inside its outline.
+		double				m_areaLeft = 0;
 
-		Color				m_colors[2];						// Fill and outline.
-		bool				m_bFillDrawn = false;
-		bool				m_bOutlineDrawn = false;
-
-		std::vector<Band>	m_bands;
-
-		// Built directly, where the edges of the box cross each line is kept until its geometry
-		// changes, as edges in spx: outside left, outline left, fill right, outline right.
-
-		struct DirectPiece
-		{
-			std::vector<spx>	crossings;
-			uint32_t			present = 0;	// One bit per layer, if it has any width on any line.
-		};
-
-		struct EdgeSource
-		{
-			const spx*	pSamples;
-			int			stride;
-		};
-
-		std::vector<DirectPiece>	m_directPieces;
-		bool						m_bCrossingsCached = false;
-		std::vector<Build>			m_directBuilds;		// Written, then swapped with m_builds, so they all get reused.
-		std::vector<EdgeSource>		m_edgeSources;
-		std::vector<Layout>			m_layout;			// Of the pieces, as last laid out.
-		bool						m_bHasSpec = false;
+		bool				m_bHasSpec = false;
 	};
 
 }

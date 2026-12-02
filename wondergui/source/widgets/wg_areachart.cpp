@@ -234,7 +234,7 @@ namespace wg
 		{
 			p--;
 			if (p->m_bVisible && p->m_pWave)
-				p->m_pWave->draw(pDevice, canvas.pos() + p->m_waveOffset);
+				p->m_pWave->draw(pDevice, canvas.pos() + p->m_waveOffset, m_flip);
 		}
 
 		Util::popClipList(pDevice, popData);
@@ -383,11 +383,12 @@ namespace wg
 
 						graph.m_waveOffset = Util::roundToPixels(Util::flipRect(rect, m_flip, chartSize).pos()) * 64;
 
+						// The wave has no flip of its own: it is drawn with that of the chart.
+
 						graph.m_pWave = EdgemapWave::create(WGBP(EdgemapWave,
 							_.bottomOutlineThickness = graph.m_bottomOutlineThickness*m_scale,
 							_.color = graph.m_fillColor,
 							_.factory = m_pEdgemapFactory,
-							_.flip = m_flip,
 							_.origo = SampleOrigo::Top,
 							_.outlineColor = graph.m_outlineColor,
 							_.outlineTint = graph.m_pOutlineTint,
@@ -606,6 +607,9 @@ namespace wg
 					entry.m_pWave->generate();
 					Edgemap * pEdgemap = entry.m_pWave->edgemap();
 
+					if( !pEdgemap )
+						continue;
+
 					if( entry.m_sectionBounds.size() == nSections )
 					{
 						auto pBuffer = (SectionBounds*) Base::memStackAlloc(sizeof(SectionBounds) * nSections );
@@ -687,18 +691,24 @@ namespace wg
 
 	//____ _importSegmentBounds() ________________________________________________
 
+	/*
+		The edgemap of a wave has a row for each column of the wave, and its edges are the
+		lines of the wave: two of them, or four with outlines, see EdgemapWave. So the
+		sections of rows are sections of the wave along x, and the bounds are along its y.
+	*/
+
 	void AreaChart::_importSegmentBounds(Edgemap * pEdgemap, SectionBounds * pDest, int nSections, int sectionWidth, int mapOffset)
 	{
 		int boundsPitch = sizeof(SectionBounds) / sizeof(spx);
 
-		if( pEdgemap->segments() == 3 )
+		if( pEdgemap->rowEdges() == 2 )
 		{
 			pEdgemap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 0, mapOffset, boundsPitch );
 			pEdgemap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 1, 1, mapOffset, boundsPitch );
 		}
 		else
 		{
-			assert( pEdgemap->segments() == 5);
+			assert( pEdgemap->rowEdges() == 4);
 
 			pEdgemap->exportBounds(&pDest->topBeg, nSections, sectionWidth, 0, 1, mapOffset, boundsPitch );
 			pEdgemap->exportBounds(&pDest->bottomBeg, nSections, sectionWidth, 2, 3, mapOffset, boundsPitch );

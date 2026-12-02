@@ -24,7 +24,6 @@
 #include <dx12_wrapper.h>
 
 #include <wax_dx12surfacefactory.h>
-#include <wax_dx12edgemapfactory.h>
 #include <wax_dx12backend.h>
 
 #include <vector>

@@ -27,7 +27,6 @@
 
 #include <wax_gpuedgemap.h>
 
-
 namespace wax
 {
 
@@ -35,31 +34,28 @@ namespace wax
 	typedef StrongPtr<MetalEdgemap> MetalEdgemap_p;
 	typedef WeakPtr<MetalEdgemap> MetalEdgemap_wp;
 
-	//____ MetalEdgemap ________________________________________________________
+	//____ MetalEdgemap _____________________________________________________
 	/**
 	 * @brief Edgemap for MetalBackend.
 	 *
-	 * GpuEdgemap fills in the buffer the shaders read, this class only creates it, as a shared
-	 * buffer the CPU writes to directly.
+	 * GpuEdgemap fills in the buffer the shader reads, this class only creates it, as a
+	 * shared buffer the CPU writes to directly.
 	 */
 
 	class MetalEdgemap : public GpuEdgemap
 	{
 		friend class MetalBackend;
+
 	public:
 
 		//.____ Creation __________________________________________
 
 		static MetalEdgemap_p	create( const Blueprint& blueprint );
-		static MetalEdgemap_p	create( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-		static MetalEdgemap_p	create( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-
 
 		//.____ Identification __________________________________________
 
 		const TypeInfo&     typeInfo(void) const override;
 		const static TypeInfo   TYPEINFO;
-
 
 	protected:
 
@@ -69,11 +65,9 @@ namespace wax
 		float *	_allocBuffer( size_t bytes ) override;
 		void	_commitBuffer() override;
 
-		id<MTLBuffer>   m_buffer = nil;			// What the shaders read.
+		id<MTLBuffer>   m_buffer = nil;			// What the shader reads.
 		id<MTLBuffer>   m_newBuffer = nil;		// Made by _allocBuffer(), until _commitBuffer().
 	};
-
-
 
 } // namespace wax
 #endif // WAX_METALEDGEMAP_DOT_H

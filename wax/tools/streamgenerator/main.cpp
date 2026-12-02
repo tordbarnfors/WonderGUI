@@ -21,7 +21,6 @@
 #include <waxgfxstream.h>
 
 #include <wax_softsurface.h>
-#include <wax_softedgemap.h>
 #include <wax_softedgemapfactory.h>
 #include <wax_softsurfacefactory.h>
 #include <wax_softbackend.h>

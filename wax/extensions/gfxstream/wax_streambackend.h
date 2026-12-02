@@ -54,7 +54,6 @@ namespace wax
 			Compressor_p	commandCompressor;
 			StreamEncoder_p	encoder;					// Mandatory!
 			Finalizer_p		finalizer = nullptr;
-			int				maxEdges = 15;
 			Compressor_p	objectCompressor;
 			Compressor_p	rectCompressor;		// Both for render rects and update rects.
 			Compressor_p	transformCompressor;
@@ -62,7 +61,7 @@ namespace wax
 
 		//.____ Creation ____________________________________________________________
 
-		static StreamBackend_p	create( StreamEncoder * pEncoder, int maxEdges = 15 );
+		static StreamBackend_p	create( StreamEncoder * pEncoder );
 		static StreamBackend_p	create( const Blueprint& blueprint );
 
 		//.____ Identification ______________________________________________________
@@ -106,7 +105,6 @@ namespace wax
 		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
-		int		maxEdges() const override;
 
 		bool	canBeBlitSource(const TypeInfo& type) const override;
 		bool	canBeCanvas(const TypeInfo& type) const override;
@@ -116,7 +114,7 @@ namespace wax
 
 	protected:
 
-		StreamBackend(StreamEncoder * pEncoder, int maxEdges );
+		StreamBackend(StreamEncoder * pEncoder);
 		StreamBackend(const Blueprint& blueprint );
 		~StreamBackend();
 
@@ -126,7 +124,6 @@ namespace wax
 
 		std::vector<CanvasInfo>	m_definedCanvases;
 		StreamEncoder_p			m_pEncoder;
-		int						m_maxEdges;
 
 		SurfaceFactory_p		m_pSurfaceFactory;
 		EdgemapFactory_p		m_pEdgemapFactory;

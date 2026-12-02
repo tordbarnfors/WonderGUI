@@ -26,10 +26,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace wax
 {
 	const TypeInfo EdgemapShape::TYPEINFO = { "EdgemapShape", &Object::TYPEINFO };
+
+	static const double	c_inside = 1e-7;				// How far from an event the rows next to it are looked at. Pixels.
+	static const double	c_onLine = 1e-9;				// An event this close to a 64th of a row is on it. Pixels.
+	static const double	c_fromEvent = 0.828;			// What the middle of a band tells of an edge that leaves an event: (sqrt(1/2) - 1/2) / (1/4).
+	static const int	c_maxDepth = 7;					// Bands inside each other while a row is halved: 64 parts, halved six times.
+	static const int	c_nScratch = 4 + c_maxDepth * 2;
 
 	//____ typeInfo() ____________________________________________________________
 
@@ -40,27 +47,22 @@ namespace wax
 
 	//____ bounds() ______________________________________________________________
 	/**
-	 * @brief Rectangle covered by the pieces of the shape.
+	 * @brief Rectangle covered by the edgemap of the shape.
 	 */
 
 	RectSPX EdgemapShape::bounds() const
 	{
-		if( m_pieces.empty() )
+		if( !m_pEdgemap )
 			return RectSPX();
 
-		RectSPX bounds = _pieceRect(m_pieces[0]);
-
-		for( size_t i = 1 ; i < m_pieces.size() ; i++ )
-			bounds.growToContain(_pieceRect(m_pieces[i]));
-
-		return bounds;
+		return { m_offset, m_pEdgemap->pixelSize() * 64 };
 	}
 
 	//____ draw() ________________________________________________________________
 	/**
 	 * @brief Draw the shape.
 	 *
-	 * Calls generate(), then draws the edgemaps of all pieces, moved by offset, which is rounded
+	 * Calls generate(), then draws the edgemap, moved by offset, which is rounded
 	 * to whole pixels.
 	 */
 
@@ -68,46 +70,23 @@ namespace wax
 	{
 		generate();
 
-		offset = Util::roundToPixels(offset) * 64;
-
-		for( auto& piece : m_pieces )
-			pDevice->flipDrawEdgemap(piece.pos + offset, piece.pEdgemap, piece.flip);
+		if( m_pEdgemap )
+			pDevice->drawEdgemap(m_offset + Util::roundToPixels(offset) * 64, m_pEdgemap);
 	}
 
 	//____ generate() ____________________________________________________________
 	/**
-	 * @brief Make changes to the shape into edgemaps.
+	 * @brief Make changes to the shape into its edgemap.
 	 *
-	 * Does nothing if nothing has changed since the last generate(). If an edgemap can't be
-	 * created, that is reported as an error.
+	 * Does nothing if nothing has changed since the last generate(). If the edgemap can't be
+	 * made, that is reported as an error.
 	 */
 
 	void EdgemapShape::generate()
 	{
-		_applyBuilds();
-	}
-
-	//____ _applyBuilds() _________________________________________________________
-
-	bool EdgemapShape::_applyBuilds()
-	{
-		if (!m_bBuilt)
-			return true;
-
-		m_bBuilt = false;
-		bool bOk = _applyPieces(m_builds, m_pBuildFactory);		// m_builds is left with buffers to reuse.
-
-		if (!bOk)
-			Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "Failed to create edgemap.",
+		if (!_write())
+			Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "Failed to make the edgemap of the shape: no edgemap factory, or the shape is too complex for an edgemap.",
 				this, &typeInfo(), __func__, __FILE__, __LINE__);
-		return bOk;
-	}
-
-	//____ _pieceRect() __________________________________________________________
-
-	RectSPX EdgemapShape::_pieceRect( const Piece& piece )
-	{
-		return { piece.pos, Util::flipSize(piece.pEdgemap->pixelSize(), piece.flip) * 64 };
 	}
 
 	//____ _factoryOrDefault() ___________________________________________________
@@ -117,356 +96,544 @@ namespace wax
 		return pFactory ? EdgemapFactory_p(pFactory) : Base::defaultEdgemapFactory();
 	}
 
-	//____ _buildPieces() ________________________________________________________
+	//____ placedTint() __________________________________________________________
 	/*
-		Builds the pieces of the shape as laid out, from the regions along lines through them, for
-		generate() to make into edgemaps. Pieces where nothing is drawn are left out.
-
-		No edgemap is touched, and if the regions of a piece don't fit the segments of an edgemap
-		nothing is changed, not even pieces built before and not yet generated.
+		A Tint for a color of the edgemap, from one of the shape: with each stop multiplied
+		by the color, which is the Tint multiplied by it as stops are interpolated straight,
+		and with its geometry, which is relative to the rect it is placed in, moved from that
+		rect to the one of the edgemap. Null if it can't be made.
 	*/
 
-	EdgemapShape::BuildResult EdgemapShape::_buildPieces( const std::vector<Layout>& layout, const RegionFunc& regions, const Color * pColors, EdgemapFactory * pFactory )
+	static Tint_p placedTint( Tint * pTint, Color color, const RectSPX& from, const RectSPX& to )
 	{
-		std::vector<Build>	builds;
+		if (from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0)
+			return nullptr;
 
-		for (auto& piece : layout)
+		if (from == to && color == Color::White)
+			return pTint;
+
+		if (pTint->isMix())
 		{
-			if (piece.rect.w <= 0 || piece.rect.h <= 0)
-				continue;
+			// A weighted sum of Tints, so each of them is made on its own.
 
-			Build build;
-			if (!_buildPiece(piece, regions, pColors, build))
-				return BuildResult::TooManySegments;
+			Tint_p	components[Tint::c_maxMixComponents];
+			Tint *	pComponents[Tint::c_maxMixComponents];
+			float	weights[Tint::c_maxMixComponents];
 
-			if (!build.bEmpty)
-				builds.push_back(std::move(build));
+			const int nComponents = pTint->nbMixComponents();
+
+			for (int i = 0; i < nComponents; i++)
+			{
+				components[i] = placedTint(pTint->mixComponent(i), color, from, to);
+
+				if (!components[i])
+					return nullptr;
+
+				pComponents[i] = components[i];
+				weights[i] = pTint->mixWeight(i);
+			}
+
+			return Tint::createMix(nComponents, pComponents, weights);
 		}
 
-		m_builds = std::move(builds);
-		m_pBuildFactory = pFactory;
-		m_bBuilt = true;
-		return BuildResult::Ok;
+		// A position p relative to the rect of the edgemap is p * scale + offset relative to
+		// the rect of the shape.
+
+		const double scaleX = double(to.w) / from.w, offsetX = double(to.x - from.x) / from.w;
+		const double scaleY = double(to.h) / from.h, offsetY = double(to.y - from.y) / from.h;
+
+		Tint::Blueprint bp;
+
+		bp.shape = pTint->shape();
+		bp.spread = pTint->spread();
+		bp.radiusMode = pTint->radiusMode();
+
+		// Linear: the position along the gradient is (p - begin) * d / |d|^2 where d is from
+		// begin to end, which stays what it is if d / |d|^2 is scaled as p is.
+
+		const CoordF begin = pTint->begin(), end = pTint->end();
+
+		const double dx = end.x - begin.x, dy = end.y - begin.y;
+		const double length2 = dx * dx + dy * dy;
+
+		bp.begin = { float((begin.x - offsetX) / scaleX), float((begin.y - offsetY) / scaleY) };
+		bp.end = bp.begin;
+
+		if (length2 > 0)
+		{
+			const double vx = dx * scaleX / length2, vy = dy * scaleY / length2;
+			const double v2 = vx * vx + vy * vy;
+
+			bp.end = { float(bp.begin.x + vx / v2), float(bp.begin.y + vy / v2) };
+		}
+
+		// Radial: the center moves as any position, and the radius is a part of the sides of
+		// the rect, or of the shorter of them.
+
+		const CoordF center = pTint->center();
+		const SizeF radius = pTint->radius();
+
+		bp.center = { float((center.x - offsetX) / scaleX), float((center.y - offsetY) / scaleY) };
+
+		if (pTint->radiusMode() == TintRadius::Circle)
+		{
+			const float scale = float(double(std::min(from.w, from.h)) / std::min(to.w, to.h));
+			bp.radius = { radius.w * scale, radius.h * scale };
+		}
+		else
+			bp.radius = { float(radius.w / scaleX), float(radius.h / scaleY) };
+
+		bp.stops.assign(pTint->stops(), pTint->stops() + pTint->nbStops());
+
+		for (auto& stop : bp.stops)
+			stop.color = stop.color * color;
+
+		return Tint::create(bp);
 	}
 
-	//____ _buildPiece() _________________________________________________________
+	//____ _setShape() ___________________________________________________________
+
+	void EdgemapShape::_setShape( const RectI& area, const Color * pColors, Tint * const * pTints, int nColors, const RectSPX& tintRect,
+								  const double * pEvents, int nEvents, EdgemapFactory * pFactory, spx tolerance, bool bSameEdges )
+	{
+		m_area = area;
+		m_colors.assign(pColors, pColors + nColors);
+
+		m_tints.assign(nColors, nullptr);
+		m_tintRect = tintRect;
+
+		for (int i = 0; i < nColors && pTints; i++)
+			m_tints[i] = pTints[i];
+		m_pFactory = pFactory;
+		m_tolerance = std::max(tolerance, 1) / 64.0;
+
+		m_events.assign(pEvents, pEvents + nEvents);
+		std::sort(m_events.begin(), m_events.end());
+
+		m_bEdgesChanged = m_bEdgesChanged || !bSameEdges;
+		m_bChanged = true;
+	}
+
+	//____ _write() ______________________________________________________________
 	/*
-		Builds the segments and samples of a piece from the regions along its lines.
+		The edgemap is kept if it is as large as the area, has colors enough and nothing else
+		holds it (such as a draw that isn't rendered yet). If only colors have changed, only
+		they are set. Otherwise it is written anew, or a new one made and written.
 
-		The regions are lined up in the order they appear along all lines, regions missing from a
-		line getting no width there. Neighbouring regions with the same color become one segment.
-
-		Fails if the regions can't be lined up in one order or need more segments than an
-		edgemap has.
+		Colors left undefined are not in the edgemap: where the shape has one of them the
+		edgemap has no color.
 	*/
 
-	bool EdgemapShape::_buildPiece( const Layout& layout, const RegionFunc& regions, const Color * pColors, Build& out )
+	bool EdgemapShape::_write()
 	{
-		const RectI& rect = layout.rect;
-		bool bRows = layout.bRows;
+		if (!m_bChanged)
+			return true;
 
-		static const double c_inset = 1.0 / 4096;			// How far lines at the edges are moved into the piece.
+		m_bChanged = false;
 
-		int nLines = (bRows ? rect.h : rect.w) + 1;
-		int lineLength = bRows ? rect.w : rect.h;
-		double begin = bRows ? rect.x : rect.y;
-		int firstLine = bRows ? rect.y : rect.x;
+		// The colors of the edgemap, and which of them each color of the shape is.
 
-		// Regions along each line, empty ones dropped and neighbours with the same key joined.
+		std::vector<Color>		colors;
+		std::vector<Tint_p>		tints;
+		std::vector<uint8_t>	indexes(m_colors.size(), 0);
 
-		std::vector<std::vector<Region>> lines(nLines);
+		const RectSPX	edgemapRect = { m_area.x * 64, m_area.y * 64, m_area.w * 64, m_area.h * 64 };
+		bool			bTints = false;
 
-		for (int i = 0; i < nLines; i++)
+		for (size_t i = 0; i < m_colors.size(); i++)
 		{
-			double pos = firstLine + i;
-			if (i == 0)
-				pos += c_inset;
-			else if (i == nLines - 1)
-				pos -= c_inset;
+			if (m_colors[i].isUndefined())
+				continue;
 
-			auto& line = lines[i];
-			regions(rect, bRows, pos, begin, begin + lineLength, line);
+			colors.push_back(m_colors[i]);
+			tints.push_back(m_tints[i] ? placedTint(m_tints[i], m_colors[i], m_tintRect, edgemapRect) : nullptr);
+			indexes[i] = uint8_t(std::min(colors.size(), size_t(255)));
 
-			size_t n = 0;
-			double prevEnd = 0.0;
-			for (auto& region : line)
-			{
-				double end = std::min(region.end, double(lineLength));
-				if (end <= prevEnd)
-					continue;
-
-				if (n > 0 && line[n - 1].key == region.key)
-					line[n - 1].end = end;
-				else
-				{
-					line[n] = region;
-					line[n].end = end;
-					n++;
-				}
-				prevEnd = end;
-			}
-			line.resize(n);
+			if (tints.back())
+				bTints = true;
 		}
 
-		// Collect the regions and which ones follow which.
+		// A color is flat until it is given a Tint, and those without one stay flat.
 
-		struct Node
+		auto setColors = [&]()
 		{
-			uint32_t			key;
-			int					color;
-			double				position = 0.0;			// Sum of where it starts on the lines it is on.
-			int					count = 0;				// Lines it is on.
-			int					before = 0;				// Regions that must come before it, not yet placed.
-			std::vector<int>	after;					// Regions that must come after it.
+			m_pEdgemap->setColors(0, int(colors.size()), colors.data());
+
+			if (bTints)
+				m_pEdgemap->setTints(0, int(tints.size()), tints.data());
 		};
 
-		std::vector<Node> nodes;
-
-		auto nodeOf = [&nodes](const Region& region)
+		if (colors.empty() || m_area.w <= 0 || m_area.h <= 0)
 		{
-			for (int k = 0; k < (int)nodes.size(); k++)
-				if (nodes[k].key == region.key)
-					return k;
-
-			nodes.push_back({ region.key, region.color });
-			return int(nodes.size()) - 1;
-		};
-
-		for (auto& line : lines)
-		{
-			int prev = -1;
-			double start = 0.0;
-			for (auto& region : line)
-			{
-				int k = nodeOf(region);
-				nodes[k].position += start / std::max(lineLength, 1);
-				nodes[k].count++;
-
-				if (prev >= 0 && std::find(nodes[prev].after.begin(), nodes[prev].after.end(), k) == nodes[prev].after.end())
-				{
-					nodes[prev].after.push_back(k);
-					nodes[k].before++;
-				}
-
-				prev = k;
-				start = region.end;
-			}
+			m_pEdgemap = nullptr;
+			m_offset = { 0, 0 };
+			m_bEdgesChanged = true;
+			return true;
 		}
 
-		// Order them. Of the regions free to go next, the one furthest back on average goes first.
-
-		std::vector<int> order;
-		std::vector<bool> placed(nodes.size(), false);
-
-		while (order.size() < nodes.size())
+		if (int(colors.size()) > Edgemap::maxColors() || m_area.w > Edgemap::maxWidth())
 		{
-			int best = -1;
-			bool bFree = false;
+			m_pEdgemap = nullptr;
+			m_offset = { 0, 0 };
+			m_bEdgesChanged = true;
+			return false;
+		}
 
-			for (int k = 0; k < (int)nodes.size(); k++)
+		const bool bHeld = m_pEdgemap && m_pEdgemap->refcount() > 1;
+
+		if (m_pEdgemap && !bHeld && !m_bEdgesChanged)
+		{
+			setColors();
+			return true;
+		}
+
+		if (!m_pEdgemap || bHeld || m_pEdgemap->pixelSize() != m_area.size() || m_pEdgemap->nbColors() < int(colors.size()))
+		{
+			m_pEdgemap = m_pFactory ? m_pFactory->createEdgemap(WAXBP(Edgemap, _.colors = int(colors.size()), _.size = m_area.size())) : nullptr;
+
+			if (!m_pEdgemap)
 			{
-				if (placed[k])
-					continue;
-
-				bool bKFree = nodes[k].before == 0;
-				double pos = nodes[k].position / nodes[k].count;
-
-				if (best < 0 || (bKFree && !bFree) || (bKFree == bFree && pos < nodes[best].position / nodes[best].count))
-				{
-					best = k;
-					bFree = bKFree;
-				}
-			}
-
-			if (!bFree)
+				m_bEdgesChanged = true;
 				return false;
-
-			placed[best] = true;
-			order.push_back(best);
-			for (int k : nodes[best].after)
-				nodes[k].before--;
+			}
 		}
 
-		// Group neighbouring regions with the same color into segments.
+		setColors();
 
-		auto colorOf = [pColors](int color) { return color >= 0 ? pColors[color] : Color::Transparent; };
+		m_bAnythingWritten = false;
 
-		std::vector<int> groupOf(nodes.size());				// Segment of each region.
-		std::vector<Color> colors;
-		bool bEmpty = true;
+		m_pEdgemap->beginContent();
+		_writeRows(indexes.data());
 
-		for (int k : order)
+		const bool bOk = m_pEdgemap->endContent();
+
+		if (!bOk || !m_bAnythingWritten)
 		{
-			Color color = colorOf(nodes[k].color);
-			if (colors.empty() || color != colors.back())
-				colors.push_back(color);
-
-			groupOf[k] = int(colors.size()) - 1;
-
-			if (nodes[k].color >= 0)
-				bEmpty = false;
+			m_pEdgemap = nullptr;
+			m_offset = { 0, 0 };
+			m_bEdgesChanged = true;
+			return bOk;
 		}
 
-		// End of each segment on each line.
+		m_offset = { m_area.x * 64, m_area.y * 64 };
+		m_bEdgesChanged = false;
+		return true;
+	}
 
-		int nGroups = (int)colors.size();
-		std::vector<double> ends(nLines * nGroups);
+	//____ _regionsAt() __________________________________________________________
+	// The regions of the subclass, with the last of them ending at the right side of the area.
 
-		for (int i = 0; i < nLines; i++)
+	void EdgemapShape::_regionsAt( double y, Regions& regions ) const
+	{
+		_regions(y, regions);
+
+		if (regions.empty())
+			regions.push_back({ -1, 0, double(m_area.w) });
+		else
+			regions.back().end = double(m_area.w);
+	}
+
+	//____ _scratch() ____________________________________________________________
+
+	EdgemapShape::Regions& EdgemapShape::_scratch( int index )
+	{
+		if (int(m_scratchRegions.size()) <= index)
+			m_scratchRegions.resize(index + 1);
+
+		return m_scratchRegions[index];
+	}
+
+	//____ _writeRows() __________________________________________________________
+	/*
+		Row by row from the top. The regions on the line between two rows are worked out once,
+		for the row above it and the one below.
+
+		Where a row has events it is written in parts. An event on a 64th of the row ends one
+		part and begins the next, each with the regions a little on its side of the event. An
+		event between two 64ths has that 64th written as the regions in the middle of it are,
+		with edges straight down, since a row can't be divided finer.
+	*/
+
+	void EdgemapShape::_writeRows( const uint8_t * pIndexes )
+	{
+		m_pIndexes = pIndexes;
+
+		m_scratchRegions.reserve(c_nScratch);		// So that they stay where they are.
+		_scratch(c_nScratch - 1);
+
+		Regions * pTop = &_scratch(0);				// The lines above and below the row.
+		Regions * pBottom = &_scratch(1);
+		Regions& partTop = _scratch(2);				// The ends of a part of it.
+		Regions& partBottom = _scratch(3);
+
+		bool	bTopKnown = false;					// pTop has the regions of the line above the row.
+		size_t	firstEvent = 0;
+
+		for (int row = 0; row < m_area.h; row++)
 		{
-			double* pEnds = &ends[i * nGroups];
-			double pos = 0.0;
+			const double y = m_area.y + row;
 
-			for (int k : order)
+			auto yOf = [y](int part) { return y + part / 64.0; };
+
+			// The 64ths of the row that are broken by events.
+
+			while (firstEvent < m_events.size() && m_events[firstEvent] < y - c_onLine)
+				firstEvent++;
+
+			m_breaks.clear();
+
+			for (size_t i = firstEvent; i < m_events.size() && m_events[i] <= y + 1 + c_onLine; i++)
 			{
-				for (auto& region : lines[i])
+				const double part = (m_events[i] - y) * 64;
+
+				int begin = int(std::lround(part)), end = begin;
+
+				if (std::abs(part - begin) > c_onLine * 64)
 				{
-					if (region.key == nodes[k].key)
+					begin = int(std::floor(part));
+					end = begin + 1;
+				}
+
+				if (!m_breaks.empty() && begin <= m_breaks.back().end)
+					m_breaks.back().end = std::max(m_breaks.back().end, end);
+				else
+					m_breaks.push_back({ begin, end });
+			}
+
+			// The parts between them.
+
+			m_rowBands.clear();
+			m_rowEdges.clear();
+
+			int		at = 0;
+			bool	bAfterBreak = false;
+			bool	bBottomKnown = false;
+
+			for (size_t i = 0; i <= m_breaks.size(); i++)
+			{
+				const bool	bRest = i == m_breaks.size();			// What is left of the row after its breaks.
+				const int	begin = bRest ? 64 : m_breaks[i].begin;
+				const int	end = bRest ? 64 : m_breaks[i].end;
+
+				if (begin > at)
+				{
+					const Regions * pPartTop = pTop;
+
+					if (bAfterBreak)
 					{
-						pos = std::max(pos, region.end);
+						_regionsAt(yOf(at) + c_inside, partTop);
+						pPartTop = &partTop;
+					}
+					else if (!bTopKnown)
+						_regionsAt(y, *pTop);
+
+					const Regions * pPartBottom = pBottom;
+
+					if (bRest)
+					{
+						_regionsAt(y + 1, *pBottom);
+						bBottomKnown = true;
+					}
+					else
+					{
+						_regionsAt(yOf(begin) - c_inside, partBottom);
+						pPartBottom = &partBottom;
+					}
+
+					_writeBand(y, at, begin, *pPartTop, *pPartBottom, 0, bAfterBreak, !bRest);
+				}
+
+				if (end > begin)
+				{
+					_regionsAt((yOf(begin) + yOf(end)) / 2, partTop);
+					_addBand(end - begin, partTop, partTop);
+				}
+
+				if (!bRest)
+				{
+					at = end;
+					bAfterBreak = true;
+				}
+			}
+
+			_endRow();
+
+			std::swap(pTop, pBottom);
+			bTopKnown = bBottomKnown;
+		}
+
+		m_pIndexes = nullptr;
+	}
+
+	//____ _writeBand() __________________________________________________________
+	/*
+		Part of a row without events, from begin to end 64ths down it, with the regions at
+		its top and at its bottom.
+
+		The regions in the middle of it tell if edges straight through it will do: each edge
+		is to be within the tolerance of where the shape has it there, measured across the
+		edge. If not, it is halved.
+
+		The middle is where a curve is farthest from a straight edge, but for two cases. An
+		edge that turns in the band is farthest from it where it turns, up to twice as far
+		as in the middle, so it is held to half the tolerance, and one that turns more than
+		once has the band halved, as the middle tells nothing of it. And an edge that leaves
+		an event as a circle leaves its top is farthest from it a quarter into the band, a
+		fifth farther than in the middle, which bands next to an event are held to.
+	*/
+
+	void EdgemapShape::_writeBand( double rowY, int begin, int end, const Regions& top, const Regions& bottom, int depth, bool bEventAbove, bool bEventBelow )
+	{
+		if (top.size() != bottom.size())
+		{
+			// Not to happen: regions have begun or ended without an event.
+
+			_addBand(end - begin, top, top);
+			return;
+		}
+
+		if (end - begin > 1 && depth < c_maxDepth)
+		{
+			auto yOf = [&](int part) { return rowY + part / 64.0; };
+			auto colorOf = [&](const Region& region) { return region.color < 0 || region.color >= int(m_colors.size()) ? 0 : int(m_pIndexes[region.color]); };
+
+			Regions& middle = _scratch(4 + depth * 2);
+
+			_regionsAt((yOf(begin) + yOf(end)) / 2, middle);
+
+			bool bDivide = middle.size() != top.size();
+
+			if (!bDivide)
+			{
+				const double height = (end - begin) / 64.0;
+				const double limit = m_tolerance * m_tolerance * (bEventAbove || bEventBelow ? c_fromEvent * c_fromEvent : 1.0);
+
+				for (size_t i = 0; i + 1 < top.size(); i++)
+				{
+					const double across = bottom[i].end - top[i].end;
+					const double off = middle[i].end - (top[i].end + bottom[i].end) / 2;
+
+					// How far the middle is from the edge, measured across the edge.
+
+					const int	 turns = std::abs(top[i].turns - bottom[i].turns);
+					const double allowed = turns == 0 ? limit : limit / 4;
+
+					if ((turns > 1 || off * off * height * height > allowed * (height * height + across * across)) && colorOf(top[i]) != colorOf(top[i + 1]))
+					{
+						bDivide = true;
 						break;
 					}
 				}
-
-				pEnds[groupOf[k]] = pos;
 			}
-		}
 
-		if (nGroups > Edgemap::maxSegments)
-			return false;
-
-		// Edges in spx. A single segment gets a second one with no width, edgemaps need edges.
-
-		if (nGroups == 1)
-			colors.push_back(colors.back());
-
-		int nEdges = (int)colors.size() - 1;
-
-		out.rect = rect;
-		out.bRows = bRows;
-		out.bEmpty = bEmpty;
-		out.colors = std::move(colors);
-		out.samples.resize(nLines * nEdges);
-
-		for (int i = 0; i < nLines; i++)
-		{
-			spx prev = 0;
-			for (int e = 0; e < nEdges; e++)
+			if (bDivide)
 			{
-				spx edge = nGroups == 1 ? lineLength * 64 : spx(std::lround(ends[i * nGroups + e] * 64));
-				edge = std::clamp(edge, prev, lineLength * 64);
-				out.samples[i * nEdges + e] = edge;
-				prev = edge;
+				const int half = (begin + end) / 2;
+
+				// The middle is also where it is halved, unless it is an odd number of 64ths.
+
+				const Regions * pLine = &middle;
+
+				if ((begin + end) & 1)
+				{
+					Regions& line = _scratch(5 + depth * 2);
+					_regionsAt(yOf(half), line);
+					pLine = &line;
+				}
+
+				_writeBand(rowY, begin, half, top, *pLine, depth + 1, bEventAbove, false);
+				_writeBand(rowY, half, end, *pLine, bottom, depth + 1, false, bEventBelow);
+				return;
 			}
 		}
 
-		if (nGroups > 1)
-			_adjustSamples(layout, nEdges, out.samples.data());
-
-		return true;
+		_addBand(end - begin, top, bottom);
 	}
 
-	//____ _applyPieces() ________________________________________________________
-	/*
-		Makes builds the pieces of the shape. The edgemap of a piece already in the same place
-		is kept if it has segments enough and nothing else holds it (such as a draw that isn't
-		rendered yet), and only colors and samples that differ are updated in it. Otherwise a new
-		edgemap is created.
+	//____ _addBand() ____________________________________________________________
+	// A band of the row with its edges, kept until the row ends. An edge is where a region
+	// begins that has another color than the one before it, counting what is left of the
+	// first as without color. Regions that have no width in the band are left out.
 
-		Returns false if an edgemap couldn't be created.
-	*/
-
-	bool EdgemapShape::_applyPieces( std::vector<Build>& builds, EdgemapFactory * pFactory )
+	void EdgemapShape::_addBand( int height, const Regions& top, const Regions& bottom )
 	{
-		m_pieces.resize(builds.size());
-		m_stored.resize(builds.size());
+		const double width = m_area.w * 64;
 
-		for (size_t i = 0; i < builds.size(); i++)
+		auto position = [&](double pixels) { return spx(std::min(std::max(pixels * 64 + 0.5, 0.0), width)); };		// Rounded, as it isn't negative.
+		auto colorOf = [&](const Region& region) { return region.color < 0 || region.color >= int(m_colors.size()) ? 0 : int(m_pIndexes[region.color]); };
+
+		const int firstEdge = int(m_rowEdges.size());
+
+		int color = 0;
+		spx topAt = 0, bottomAt = 0;				// Where the region begins.
+		double topBefore = 0, bottomBefore = 0;		// The same as the shape has it.
+
+		for (size_t i = 0; i < top.size(); i++)
 		{
-			Build& build = builds[i];
-			Piece& piece = m_pieces[i];
-			Stored& stored = m_stored[i];
+			// Most regions without width end exactly where the one before them does.
 
-			int nSegments = (int)build.colors.size();
-			int nEdges = nSegments - 1;
-			int nSamples = (build.bRows ? build.rect.h : build.rect.w) + 1;
+			if (top[i].end == topBefore && bottom[i].end == bottomBefore)
+				continue;
 
-			bool bSamePlace = piece.pEdgemap && stored.rect == build.rect && stored.bRows == build.bRows;
-			bool bHeld = piece.pEdgemap && piece.pEdgemap->refcount() > 1;
+			topBefore = top[i].end;
+			bottomBefore = bottom[i].end;
 
-			if (bSamePlace && stored.capacity >= nSegments && !bHeld)
+			// Edges are kept in order, which rounding to spx may not.
+
+			const spx topEnd = std::max(position(top[i].end), topAt);
+			const spx bottomEnd = std::max(position(bottom[i].end), bottomAt);
+
+			if (topEnd == topAt && bottomEnd == bottomAt)
+				continue;
+
+			const int regionColor = colorOf(top[i]);
+
+			if (regionColor != color)
 			{
-				Edgemap* pEdgemap = piece.pEdgemap;
-
-				if (stored.colors != build.colors)
-					pEdgemap->setColors(0, nSegments, build.colors.data());
-
-				if (pEdgemap->renderSegments() != nSegments)
-					pEdgemap->setRenderSegments(nSegments);
-
-				// Samples that differ, edge by edge.
-
-				int nOldEdges = (int)stored.colors.size() - 1;
-
-				for (int e = 0; e < nEdges; e++)
-				{
-					int first = -1, last = -1;
-
-					for (int s = 0; s < nSamples; s++)
-					{
-						if (e >= nOldEdges || stored.samples[s * nOldEdges + e] != build.samples[s * nEdges + e])
-						{
-							if (first < 0)
-								first = s;
-							last = s;
-						}
-					}
-
-					if (first >= 0)
-						pEdgemap->importSamples(SampleOrigo::Top, &build.samples[first * nEdges + e], e, e + 1, first, last + 1, 1, nEdges);
-				}
-			}
-			else
-			{
-				// Room for a couple more segments if it outgrew its edgemap, so it doesn't need to be recreated again.
-				// One replaced since it was held keeps its room.
-
-				int capacity = nSegments;
-				if (bSamePlace)
-					capacity = stored.capacity >= nSegments ? stored.capacity : std::min(nSegments + 2, int(Edgemap::maxSegments));
-
-				std::vector<Color> colors = build.colors;
-				colors.resize(capacity, build.colors.back());
-
-				SizeI size = build.bRows ? SizeI(build.rect.h, build.rect.w) : SizeI(build.rect.w, build.rect.h);
-
-				auto pEdgemap = pFactory->createEdgemap(WAXBP(Edgemap, _.colors = colors.data(), _.segments = capacity, _.size = size));
-				if (!pEdgemap)
-				{
-					m_pieces.resize(i);
-					m_stored.resize(i);
-					return false;
-				}
-
-				if (capacity > nSegments)
-					pEdgemap->setRenderSegments(nSegments);
-
-				pEdgemap->importSamples(SampleOrigo::Top, build.samples.data(), 0, nEdges, 0, nSamples, 1, nEdges);
-
-				piece.pEdgemap = pEdgemap;
-				stored.capacity = capacity;
+				m_rowEdges.push_back({ topAt, bottomAt, regionColor });
+				color = regionColor;
 			}
 
-			stored.rect = build.rect;
-			stored.bRows = build.bRows;
-			std::swap(stored.colors, build.colors);
-			std::swap(stored.samples, build.samples);
-
-			piece.pos = build.rect.pos() * 64;
-			piece.flip = build.bRows ? GfxFlip::Rot90FlipX : GfxFlip::None;		// Transposed: edgemap columns along canvas rows.
+			topAt = topEnd;
+			bottomAt = bottomEnd;
 		}
 
-		return true;
+		// Bands with nothing in them are one.
+
+		if (firstEdge == int(m_rowEdges.size()) && !m_rowBands.empty() && m_rowBands.back().nEdges == 0)
+			m_rowBands.back().height += height;
+		else
+			m_rowBands.push_back({ height, firstEdge, int(m_rowEdges.size()) - firstEdge });
+	}
+
+	//____ _endRow() _____________________________________________________________
+	// Writes the bands of the row. Bands with nothing in them are written where a band with
+	// something follows, as bands are stacked from the top of their row.
+
+	void EdgemapShape::_endRow()
+	{
+		int nBands = int(m_rowBands.size());
+
+		while (nBands > 0 && m_rowBands[nBands - 1].nEdges == 0)
+			nBands--;
+
+		m_pEdgemap->beginRow();
+
+		for (int b = 0; b < nBands; b++)
+		{
+			const Band& band = m_rowBands[b];
+
+			m_pEdgemap->addBand(band.height);
+
+			for (int e = 0; e < band.nEdges; e++)
+			{
+				const BandEdge& edge = m_rowEdges[band.firstEdge + e];
+				m_pEdgemap->addEdge(edge.top, edge.bottom, edge.color);
+			}
+		}
+
+		if (nBands > 0)
+			m_bAnythingWritten = true;
 	}
 
 } // namespace wax

@@ -218,7 +218,7 @@ namespace wax
 		return m_pBackend->surfaceFactory();
 	}
 
-	//____ edgemapFactory() ______________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
 	EdgemapFactory_p StreamTrimBackend::edgemapFactory()
 	{
@@ -236,16 +236,6 @@ namespace wax
 			return nullptr;
 
 		return m_pBackend->warpmapFactory();
-	}
-
-	//____ maxEdges() ____________________________________________________________
-
-	int StreamTrimBackend::maxEdges() const
-	{
-		if( !m_pBackend)
-			return 0;
-
-		return m_pBackend->maxEdges();
 	}
 
 	//____ canBeBlitSource() ___________________________________________

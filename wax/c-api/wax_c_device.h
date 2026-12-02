@@ -228,6 +228,7 @@ extern "C" {
 	WAX_EXPORT void			wax_warpBlit(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_coordSPX sourceOffset);
 	WAX_EXPORT void			wax_warpBlitRect(wax_obj device, wax_coordSPX dest, wax_obj warpmap, const wax_rectSPX* source, wax_coordSPX sourceOffset);
 	WAX_EXPORT void			wax_warpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset);
+	WAX_EXPORT void			wax_flipWarpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX sourceOffset);
 
 	// Special draw/blit methods
 

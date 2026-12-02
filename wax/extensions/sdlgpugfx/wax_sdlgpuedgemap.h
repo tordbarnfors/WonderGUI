@@ -25,7 +25,6 @@
 
 #include <wax_gpuedgemap.h>
 #include <wax_sdlgpucontext.h>
-
 #include <vector>
 
 namespace wax
@@ -35,15 +34,14 @@ namespace wax
 	typedef StrongPtr<SdlGpuEdgemap> SdlGpuEdgemap_p;
 	typedef WeakPtr<SdlGpuEdgemap> SdlGpuEdgemap_wp;
 
-	//____ SdlGpuEdgemap ________________________________________________________
+	//____ SdlGpuEdgemap ____________________________________________________
 	/**
 	 * @brief Edgemap for SdlGpuBackend.
 	 *
-	 * Its content is laid out by GpuEdgemap in memory, as for GlEdgemap, since SDL_GPU has no
-	 * buffers the CPU can write to where the GPU reads them. It is uploaded whole to a storage
-	 * buffer when a session that draws it ends, if it has changed, which is when the content
-	 * should be read, see the Wax design. The upload cycles the buffer, so sessions still in
-	 * flight keep reading what they had.
+	 * Its content is laid out by GpuEdgemap in memory, since
+	 * SDL_GPU has no buffers the CPU can write to where the GPU reads them. It is uploaded
+	 * whole to a storage buffer when a session that draws it ends, if it has changed. The
+	 * upload cycles the buffer, so sessions still in flight keep reading what they had.
 	 *
 	 * Needs the device set by SdlGpuBackend::setDevice().
 	 */
@@ -57,8 +55,6 @@ namespace wax
 		//.____ Creation __________________________________________
 
 		static SdlGpuEdgemap_p	create(const Blueprint& blueprint);
-		static SdlGpuEdgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-		static SdlGpuEdgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
 
 		//.____ Identification __________________________________________
 
@@ -73,8 +69,10 @@ namespace wax
 		float *		_allocBuffer( size_t bytes ) override;
 		void		_commitBuffer() override;
 
-		void		_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd) override;
-		void		_colorsUpdated(int beginSegment, int endSegment) override;
+		void		_contentUpdated() override;
+		void		_samplesUpdated(int sampleBegin, int sampleEnd) override;
+		void		_edgeColorsUpdated() override;
+		void		_colorsUpdated(int begin, int end) override;
 
 		// For SdlGpuBackend: has the content uploaded, if changed, and the buffer the shaders read.
 

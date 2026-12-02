@@ -19,12 +19,11 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-
 #include <wax_gpuedgemap.h>
 #include <wax_tinttools.h>
 
+#include <algorithm>
 #include <cstring>
-#include <utility>
 
 namespace wax
 {
@@ -37,7 +36,6 @@ namespace wax
 
 	GpuEdgemap::GpuEdgemap(const Blueprint& bp) : Edgemap(bp)
 	{
-		m_samplesSize = bp.size.w * (bp.segments - 1) * 2;			// Edge strips and raw samples.
 	}
 
 	//____ destructor ____________________________________________________________
@@ -58,189 +56,267 @@ namespace wax
 	bool GpuEdgemap::_createContent()
 	{
 		m_pGpuData = nullptr;
-		m_bHasTintSlots = false;
-
-		if( !_replaceBuffer(m_nbTints > 0) )
-			return false;
-
-		_samplesUpdated(0, m_nbSegments - 1, 0, m_size.w + 1);
-		_writeColors(0, m_nbSegments);
-		return true;
+		return _rebuild();
 	}
 
-	//____ _samplesUpdated() _______________________________________________________
+	//____ _contentUpdated() _____________________________________________________
 
-	void GpuEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
+	void GpuEdgemap::_contentUpdated()
 	{
-		if( !m_pGpuData )
+		if (m_pGpuData)
+			_rebuild();
+	}
+
+	//____ _samplesUpdated() _____________________________________________________
+	// The strips of the rows above and below each sample imported. A row of an edgemap with
+	// Layout::Simple is band y, with its strips where all bands have them.
+
+	void GpuEdgemap::_samplesUpdated(int sampleBegin, int sampleEnd)
+	{
+		if (!m_pGpuData || sampleBegin >= sampleEnd)
 			return;
 
-		// The columns on either side of the first and last sample change too.
+		const int nEdges = m_simpleEdges;
 
-		int columnBegin = sampleBegin == 0 ? 0 : sampleBegin - 1;
-		int columnEnd = sampleEnd > m_size.w ? m_size.w : sampleEnd;
-
-		int nPixelColumns = columnEnd - columnBegin;
-
-		int edgeStripPitch = m_nbSegments - 1;
-
-		const spx * pEdges = m_pSamples + edgeStripPitch * columnBegin;
-		int outColumnSkip = ((m_nbSegments - 1) - (edgeEnd - edgeBegin)) * 4;
-
-		// Raw samples for warps, the left and right side of each column in pixels.
-
-		float * pRaw = m_pGpuData + (_rawSamplesOfs() + columnBegin * edgeStripPitch + edgeBegin) * 4;
-
-		for (int i = 0; i < nPixelColumns; i++)
+		auto rows = [&](int begin, int end)
 		{
-			for (int j = edgeBegin; j < edgeEnd; j++)
+			for (int y = std::max(begin, 0); y < std::min(end, m_size.h); y++)
 			{
-				*pRaw++ = pEdges[i * edgeStripPitch + j] / 64.f;
-				*pRaw++ = pEdges[(i + 1) * edgeStripPitch + j] / 64.f;
-				*pRaw++ = 0.f;
-				*pRaw++ = 0.f;
+				const spx* pTop = m_positions.data() + size_t(y) * nEdges;
+				_writeStrips(m_pGpuData + (size_t(m_stripsOfs) + size_t(y) * nEdges) * 4, pTop, pTop + nEdges, nEdges);
 			}
+		};
 
-			pRaw += outColumnSkip;
-		}
+		rows(sampleBegin - 1, sampleEnd);
 
-		// Edge strips
+		// When tiling, the first sample is the bottom of the last row too.
 
-		float * pOut = m_pGpuData + columnBegin * edgeStripPitch * 4 + edgeBegin * 4;
+		if (m_bTiling && sampleBegin == 0)
+			rows(m_size.h - 1, m_size.h);
+	}
 
-		for (int i = 0; i < nPixelColumns; i++)
-		{
-			for (int j = edgeBegin; j < edgeEnd; j++)
-			{
-				int edgeIn = pEdges[j];
-				int edgeOut = pEdges[edgeStripPitch + j];
+	//____ _edgeColorsUpdated() __________________________________________________
 
-				if (edgeIn > edgeOut)
-					std::swap(edgeIn, edgeOut);
-
-				float increment = edgeOut == edgeIn ? 100.f : 64.f / (edgeOut - edgeIn);
-				float beginAdder;
-				float endAdder;
-
-				if ((edgeOut & 0xFFFFFFC0) == (edgeIn & 0xFFFFFFC0))
-				{
-					float firstPixelCoverage = ((64 - (edgeOut & 0x3F)) + (edgeOut - edgeIn) / 2) / 64.f;
-
-					beginAdder = increment * (edgeIn & 0x3F) / 64.f + firstPixelCoverage;
-					endAdder = beginAdder;
-				}
-				else
-				{
-					int height = 64 - (edgeIn & 0x3F);
-					int width = (int)(increment * height);
-					float firstPixelCoverage = (height * width) / (2 * 4096.f);
-					float lastPixelCoverage = 1.f - (edgeOut & 0x3F) * increment * (edgeOut & 0x3F) / (2 * 4096.f);
-
-					beginAdder = increment * (edgeIn & 0x3F) / 64.f + firstPixelCoverage;
-					endAdder = lastPixelCoverage - (1.f - (edgeOut & 0x3F) * increment / 64.f);
-				}
-
-				*pOut++ = edgeIn / 64.f;				// Where the segment begins, in pixels.
-				*pOut++ = increment;
-				*pOut++ = beginAdder;
-				*pOut++ = endAdder;
-			}
-
-			pEdges += edgeStripPitch;
-			pOut += outColumnSkip;
-		}
+	void GpuEdgemap::_edgeColorsUpdated()
+	{
+		if (m_pGpuData)
+			_writeColorIndexes();
 	}
 
 	//____ _colorsUpdated() ______________________________________________________
+	// Colors that have a Tint have a slot for its block. If those are not the colors that had
+	// one when the buffer was made, a new one is.
 
-	void GpuEdgemap::_colorsUpdated(int beginSegment, int endSegment)
+	void GpuEdgemap::_colorsUpdated(int begin, int end)
 	{
-		if( !m_pGpuData )
+		if (!m_pGpuData)
 			return;
 
-		// First tint on an edgemap that had none, it needs a bigger buffer, filled in anew. Happens
-		// once per edgemap at most.
+		int slot = 0;
+		bool bSame = (m_tintSlots.size() == m_tints.size());
 
-		if( m_nbTints > 0 && !m_bHasTintSlots )
-		{
-			if( !_replaceBuffer(true) )
-				return;
+		for (size_t i = 0; i < m_tints.size() && bSame; i++)
+			bSame = (m_tintSlots[i] == (m_tints[i] ? slot++ : -1));
 
-			_samplesUpdated(0, m_nbSegments - 1, 0, m_size.w + 1);
-
-			beginSegment = 0;
-			endSegment = m_nbSegments;
-		}
-
-		_writeColors(beginSegment, endSegment);
+		if (!bSame)
+			_rebuild();
+		else
+			_writeColors(begin, end);
 	}
 
-	//____ _replaceBuffer() ________________________________________________________
+	//____ _rebuild() ____________________________________________________________
 	//
-	// Gets a new buffer, with or without room for tint blocks, for the caller to fill in with
-	// _samplesUpdated() and _writeColors(). Nothing is carried over from the buffer it replaces:
-	// a buffer is only ever written to, as it may be in memory that is very slow to read, like the
-	// write-combined memory of an upload heap in D3D12.
+	// Gets a new buffer for the content as it is and fills all of it in. Nothing is carried
+	// over from the buffer it replaces: a buffer is only ever written to, as it may be in
+	// memory that is very slow to read, like the write-combined memory of an upload heap in
+	// D3D12.
 
-	bool GpuEdgemap::_replaceBuffer(bool bWithTintSlots)
+	bool GpuEdgemap::_rebuild()
 	{
-		int entries = m_samplesSize + m_nbSegments * 2;
+		const int nColors = int(m_colors.size());
+		const int nBands = int(m_bands.size());
 
-		if( bWithTintSlots )
-			entries += m_nbSegments * c_tintSlotSize;
+		size_t nStrips = 0;
 
-		size_t bytes = size_t(entries) * 4 * sizeof(float);
+		for (const BandData& band : m_bands)
+			nStrips += band.nEdges();
+
+		m_tintSlots.assign(nColors, -1);
+
+		int nSlots = 0;
+
+		for (int i = 0; i < nColors; i++)
+		{
+			if (m_tints[i])
+				m_tintSlots[i] = int16_t(nSlots++);
+		}
+
+		m_bandsOfs = 1 + m_size.h;
+		m_stripsOfs = m_bandsOfs + nBands;
+		m_positionsDelta = int(nStrips);
+		m_colorIndexOfs = m_stripsOfs + int(nStrips) * 2;
+		m_flatColorsOfs = m_colorIndexOfs + int((m_edgeColors.size() + 3) / 4);
+		m_tintTableOfs = m_flatColorsOfs + nColors + 1;
+		m_tintSlotsOfs = m_tintTableOfs + nColors + 1;
+
+		const size_t entries = size_t(m_tintSlotsOfs) + size_t(nSlots) * c_tintSlotSize;
+		const size_t bytes = entries * 4 * sizeof(float);
 
 		float * pNew = _allocBuffer(bytes);
-		if( !pNew )
+
+		if (!pNew)
 			return false;
 
-		// A new buffer comes with whatever was in that memory. Columns nothing has written to
-		// yet would otherwise be noise.
-
-		memset( pNew, 0, bytes );
+		memset(pNew, 0, bytes);
 
 		_commitBuffer();
-
 		m_pGpuData = pNew;
-		m_bHasTintSlots = bWithTintSlots;
+
+		// Header
+
+		pNew[0] = float(m_colorIndexOfs);
+		pNew[1] = float(m_flatColorsOfs);
+		pNew[2] = float(m_tintTableOfs);
+		pNew[3] = float(m_positionsDelta);
+
+		// Rows: an empty one has no bands, wherever it says they are.
+
+		float * pRow = pNew + 4;
+
+		for (int y = 0; y < m_size.h; y++)
+		{
+			*pRow++ = float(m_bandsOfs + int(m_rows[y] >> 8));
+			*pRow++ = float(m_rows[y] & 0xFF);
+			*pRow++ = 0.f;
+			*pRow++ = 0.f;
+		}
+
+		// Bands and their strips.
+
+		float * pBand = pNew + size_t(m_bandsOfs) * 4;
+		size_t strip = m_stripsOfs;
+
+		for (const BandData& band : m_bands)
+		{
+			const int nEdges = band.nEdges();
+
+			*pBand++ = float(strip);
+			*pBand++ = float(nEdges);
+			*pBand++ = band.height() / float(c_fullHeight);
+			*pBand++ = float(band.colors());
+
+			const spx* pTop = m_positions.data() + band.top;
+
+			_writeStrips(pNew + strip * 4, pTop, pTop + nEdges, nEdges);
+			strip += nEdges;
+		}
+
+		_writeColorIndexes();
+		_writeColors(0, nColors);
 		return true;
 	}
 
-	//____ _writeColors() __________________________________________________________
-	//
-	// Flat colors, tint table entries and tint blocks of the given segments. A segment with a
-	// tint gets its block written to its own slot.
+	//____ _writeStrips() ________________________________________________________
+	// The strip of each edge of a band, from where the edges are at its top and at its bottom.
 
-	void GpuEdgemap::_writeColors(int beginSegment, int endSegment)
+	void GpuEdgemap::_writeStrips(float* pOut, const spx* pTop, const spx* pBottom, int nEdges)
 	{
-		RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
+		// The positions as they are, for warps, as far after the strips as there are strips.
 
-		for (int seg = beginSegment; seg < endSegment; seg++)
+		float * pPositions = pOut + size_t(m_positionsDelta) * 4;
+
+		for (int i = 0; i < nEdges; i++)
 		{
-			float * pFlat = m_pGpuData + (_flatColorsOfs() + seg) * 4;
-			float * pTable = m_pGpuData + (_tintTableOfs() + seg) * 4;
+			*pPositions++ = pTop[i] / 64.f;
+			*pPositions++ = pBottom[i] / 64.f;
+			*pPositions++ = 0.f;
+			*pPositions++ = 0.f;
+		}
 
-			m_pFlatColors[seg].toLinearFloat(pFlat);		// Colors are sRGB, but we blend in linear.
+		for (int i = 0; i < nEdges; i++)
+		{
+			int edgeIn = pTop[i];
+			int edgeOut = pBottom[i];
+
+			if (edgeIn > edgeOut)
+				std::swap(edgeIn, edgeOut);
+
+			float increment = edgeOut == edgeIn ? 100.f : 64.f / (edgeOut - edgeIn);
+			float beginAdder;
+			float endAdder;
+
+			if ((edgeOut & 0xFFFFFFC0) == (edgeIn & 0xFFFFFFC0))
+			{
+				float firstPixelCoverage = ((64 - (edgeOut & 0x3F)) + (edgeOut - edgeIn) / 2) / 64.f;
+
+				beginAdder = increment * (edgeIn & 0x3F) / 64.f + firstPixelCoverage;
+				endAdder = beginAdder;
+			}
+			else
+			{
+				int height = 64 - (edgeIn & 0x3F);
+				int width = (int)(increment * height);
+				float firstPixelCoverage = (height * width) / (2 * 4096.f);
+				float lastPixelCoverage = 1.f - (edgeOut & 0x3F) * increment * (edgeOut & 0x3F) / (2 * 4096.f);
+
+				beginAdder = increment * (edgeIn & 0x3F) / 64.f + firstPixelCoverage;
+				endAdder = lastPixelCoverage - (1.f - (edgeOut & 0x3F) * increment / 64.f);
+			}
+
+			*pOut++ = edgeIn / 64.f;				// Where the edge begins, in pixels.
+			*pOut++ = increment;
+			*pOut++ = beginAdder;
+			*pOut++ = endAdder;
+		}
+	}
+
+	//____ _writeColorIndexes() __________________________________________________
+	// The color right of each edge, as Edgemap has them and at the same places, four to an
+	// entry. One there is no color for is none.
+
+	void GpuEdgemap::_writeColorIndexes()
+	{
+		const int nColors = int(m_colors.size());
+
+		float * pOut = m_pGpuData + size_t(m_colorIndexOfs) * 4;
+
+		for (uint8_t color : m_edgeColors)
+			*pOut++ = float(color <= nColors ? color : 0);
+	}
+
+	//____ _writeColors() ________________________________________________________
+	// Flat colors, tint table entries and tint blocks of the given colors, which are one
+	// further on in the buffer than in the edgemap, where none is first.
+
+	void GpuEdgemap::_writeColors(int begin, int end)
+	{
+		const RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
+
+		for (int i = begin; i < end; i++)
+		{
+			float * pFlat = m_pGpuData + size_t(m_flatColorsOfs + 1 + i) * 4;
+			float * pTable = m_pGpuData + size_t(m_tintTableOfs + 1 + i) * 4;
+
+			m_colors[i].toLinearFloat(pFlat);		// Colors are sRGB, but we blend in linear.
 
 			int blockOfs = -1;
 
-			if( m_pTints[seg] && m_bHasTintSlots )
+			if (m_tints[i] && m_tintSlots[i] >= 0)
 			{
 				uint16_t	words[TintTools::c_maxEncodedTintWords];
 				Color		colors[TintTools::c_maxEncodedTintColors];
-				int			nColors;
+				int			nTintColors;
 
-				TintTools::encodeTint(m_pTints[seg], rect, words, colors, nColors);
+				TintTools::encodeTint(m_tints[i], rect, words, colors, nTintColors);
 
 				const Color* pColors = colors;
 				TintTools::DecodedTint decoded;
 				TintTools::decodeTint(words, pColors, decoded);
 
-				if( decoded.nLayers > 0 )
+				if (decoded.nLayers > 0)
 				{
-					blockOfs = _tintSlotOfs(seg);
-					TintTools::writeGpuTintBlock(decoded, m_pGpuData + blockOfs * 4);
+					blockOfs = m_tintSlotsOfs + m_tintSlots[i] * c_tintSlotSize;
+					TintTools::writeGpuTintBlock(decoded, m_pGpuData + size_t(blockOfs) * 4);
 				}
 			}
 
@@ -249,6 +325,10 @@ namespace wax
 			pTable[2] = 0.f;
 			pTable[3] = 0.f;
 		}
+
+		// None is flat too.
+
+		m_pGpuData[size_t(m_tintTableOfs) * 4] = -1.f;
 	}
 
 } // namespace wax

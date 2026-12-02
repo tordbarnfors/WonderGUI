@@ -58,9 +58,9 @@ namespace wg
 			BlendMode	blendMode = BlendMode::Blend;
 			Size		defaultSize;
 
-			// If set, the pie is drawn as edgemaps made by it, kept by the skin and only changed
+			// If set, the pie is drawn as an edgemap made by it, kept by the skin and only changed
 			// where needed. Faster where shapes are slow to draw, such as with SoftwareBackend.
-			// A skin using edgemaps remakes its edgemap each time the render parameters change
+			// A skin using an edgemap remakes it each time the render parameters change
 			// and should therefore only be used by a single widget or multiple identical
 			// widgets that renders exactly the same. Failing to do so can result in massive performance
 			// loss.

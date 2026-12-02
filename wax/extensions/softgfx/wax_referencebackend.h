@@ -26,7 +26,6 @@
 #include <wax_backend.h>
 #include <wax_tinttools.h>
 #include <wax_softsurface.h>
-#include <wax_softedgemap.h>
 #include <wax_softwarpmap.h>
 
 #include <vector>
@@ -71,7 +70,7 @@ namespace wax
 	 * - Tints are evaluated at the center of every pixel, without lookup tables.
 	 *
 	 * - Shapes (rounded boxes and rings) are made of segments drawn together. A pixel gets the
-	 *   average of what each segment gives the part of the pixel it covers, as for edgemaps,
+	 *   average of what each segment gives the part of the pixel it covers,
 	 *   with coverage worked out from the exact geometry of the shape.
 	 *
 	 * Geometry follows the Backend contract that all backends implement, which in a few places
@@ -125,7 +124,6 @@ namespace wax
 		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
-		int		maxEdges() const override;
 
 		bool	canBeBlitSource(const TypeInfo& type) const override;
 		bool	canBeCanvas(const TypeInfo& type) const override;
@@ -156,16 +154,6 @@ namespace wax
 			Tile			// The surface is repeated.
 		};
 
-		// An edge of an edgemap, through one column of pixels, from its position at the left side
-		// of the column (y0) to its position at the right side (y1), in pixels.
-
-		struct EdgeLine
-		{
-			double	y0, y1;
-
-			double	at(double x) const { return y0 + (y1 - y0) * x; }		// x is 0.0 -> 1.0 over the column.
-		};
-
 		void	_resetStates();
 
 		// Commands
@@ -176,13 +164,10 @@ namespace wax
 		void	_drawLine(CoordSPX begin, CoordSPX end, spx thickness, const LinearColor& color, int nClipRects, const RectSPX* pClipRects);
 		void	_drawCappedLine(CoordSPX begin, CoordSPX end, spx thickness, LineCaps caps, const LinearColor& color, int nClipRects, const RectSPX* pClipRects);
 		void	_blit(Command cmd, CoordI source, CoordSPX dest, const Transform& transform, bool bCustomTransform, const RectSPX& rect);
-		void	_drawEdgemap(SoftEdgemap* pEdgemap, bool bTile, GfxFlip flip, CoordSPX origo, const RectSPX& rect);
 
-		void	_drawEdgemapPixel(SoftEdgemap* pEdgemap, int column, int row, CoordI canvasPixel);
-		void	_decodeSegmentTints(SoftEdgemap* pEdgemap);
-
-		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, const RectSPX& rect);
-		int		_edgemapSegmentAt(SoftEdgemap* pEdgemap, double x, double y) const;
+		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Edgemap* pEdgemap = nullptr);
+		void	_decodeEdgemapTints(const Edgemap* pEdgemap);
+		static int	_edgemapColorAt(const Edgemap* pEdgemap, double x, double y);
 
 		// Pixels of the canvas
 
@@ -210,7 +195,6 @@ namespace wax
 		// Tints
 
 		LinearColor			_deviceTint(int x, int y) const;
-		LinearColor			_segmentColor(SoftEdgemap* pEdgemap, int segment, int column, int row) const;
 		static LinearColor	_tintColorAt(const TintTools::DecodedTint& tint, double x, double y);
 
 		// Conversions
@@ -224,11 +208,6 @@ namespace wax
 
 		static RectI	_pixelRect(const RectSPX& rect);
 
-		// Edgemap coverage
-
-		static void		_segmentCoverage(const EdgeLine* pEdges, int nEdges, int row, double* pCoverage);
-		static double	_areaBelow(const EdgeLine* pEdges, int nEdges, int row);
-
 		// Shapes (Command::DrawShape), see "Shapes" in wax_referencebackend.cpp.
 
 		struct ShapeEdge;
@@ -239,6 +218,8 @@ namespace wax
 
 		void			_drawShape(ShapeKind kind, const uint16_t* pPayload, int nRects);
 		void			_drawShapePixel(const Shape& shape, int x, int y);
+		void			_mixPixel(int x, int y, const std::vector<LinearColor>& sources, const std::vector<double>& sourceAreas);
+		void			_drawEdgemap(const Edgemap* pEdgemap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects);
 		static void		_shapeCoverage(const Shape& shape, int x, int y, std::vector<double>& coverage);
 
 		//
@@ -274,7 +255,7 @@ namespace wax
 		double				m_blurRadius = 0;				// In pixels.
 		double				m_blurWeights[3][9];			// Red, green and blue weights for the 3x3 samples.
 
-		std::vector<TintTools::DecodedTint>	m_segmentTints;	// Tints of the segments of the edgemap being drawn.
+		std::vector<TintTools::DecodedTint>	m_segmentTints;	// Tints of the colors of the edgemap being drawn.
 	};
 
 } // namespace wax

@@ -60,8 +60,6 @@ namespace wax
 		//.____ Creation __________________________________________
 
 		static GlEdgemap_p	create( const Blueprint& blueprint );
-		static GlEdgemap_p	create( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-		static GlEdgemap_p	create( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
 
 		//.____ Identification __________________________________________
 
@@ -75,8 +73,10 @@ namespace wax
 		float *	_allocBuffer( size_t bytes ) override;
 		void	_commitBuffer() override;
 
-		void	_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd) override;
-		void	_colorsUpdated(int beginSegment, int endSegment) override;
+		void	_contentUpdated() override;
+		void	_samplesUpdated(int sampleBegin, int sampleEnd) override;
+		void	_edgeColorsUpdated() override;
+		void	_colorsUpdated(int begin, int end) override;
 
 		void	_upload();				// Uploads our content to the buffer if it has changed.
 

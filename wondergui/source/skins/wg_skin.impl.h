@@ -30,17 +30,17 @@
 namespace wg
 {
 
-	//____ drawRingWithEdgemaps() _______________________________________________
+	//____ drawRingWithEdgemap() ______________________________________________
 	/*
 	* Draws a ring through an EdgemapRing kept in pRing, created with pFactory the first
 	* time and updated after that, which only remakes what changed. The ring is placed
 	* relative to the whole pixel its rect starts in, so moving it by whole pixels only
 	* moves where it is drawn. Colors drawing nothing in BlendMode::Blend are left
-	* undefined, so they make no segments. Falls back on drawRing() if the ring doesn't
-	* fit in edgemaps.
+	* undefined, so there is nothing of them in the edgemap. Falls back on drawRing() if
+	* the ring can't be made an edgemap of.
 	*/
 
-	inline void drawRingWithEdgemaps(GfxDevice* pDevice, const RingSpec& spec, EdgemapFactory* pFactory, EdgemapRing_p& pRing)
+	inline void drawRingWithEdgemap(GfxDevice* pDevice, const RingSpec& spec, EdgemapFactory* pFactory, EdgemapRing_p& pRing)
 	{
 		CoordSPX offset = { spec.rect.x & ~63, spec.rect.y & ~63 };
 

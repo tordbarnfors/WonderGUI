@@ -26,7 +26,6 @@ namespace wax
 
 	const TypeInfo EdgemapFactory::TYPEINFO = { "EdgemapFactory", &Object::TYPEINFO };
 
-
 	//____ typeInfo() _________________________________________________________
 
 	const TypeInfo& EdgemapFactory::typeInfo(void) const

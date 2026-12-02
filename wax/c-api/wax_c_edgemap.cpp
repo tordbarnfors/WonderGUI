@@ -20,9 +20,11 @@
 
 =========================================================================*/
 #include <wax_c_edgemap.h>
+#include <wax_c_internal.h>
 #include <wax_edgemap.h>
+#include <wax_tint.h>
 
-#include <type_traits>
+#include <vector>
 
 
 using namespace wax;
@@ -44,93 +46,200 @@ int wax_edgemapIsTiling(wax_obj edgemap)
 	return getPtr(edgemap)->isTiling();
 }
 
-
-int wax_setRenderSegments(wax_obj edgemap, int nSegments)
+int wax_edgemapNbColors(wax_obj edgemap)
 {
-	return getPtr(edgemap)->setRenderSegments(nSegments);
+	return getPtr(edgemap)->nbColors();
 }
 
-int wax_getRenderSegments(wax_obj edgemap)
+const wax_color* wax_edgemapColors(wax_obj edgemap)
 {
-	return getPtr(edgemap)->renderSegments();
+	return (const wax_color*) getPtr(edgemap)->colors();
 }
 
-int wax_setEdgemapColors(wax_obj edgemap, int begin, int end, const wax_color * pColors)
+int wax_setEdgemapColors(wax_obj edgemap, int begin, int end, const wax_color* pColors)
 {
-	return getPtr(edgemap)->setColors(begin, end, reinterpret_cast<const Color *>(pColors) );
+	return getPtr(edgemap)->setColors(begin, end, reinterpret_cast<const Color*>(pColors));
 }
 
-int wax_setEdgemapTints(wax_obj edgemap, int begin, int end, const wax_obj * pTints )
+int wax_setEdgemapTints(wax_obj edgemap, int begin, int end, const wax_obj* pTints)
 {
-	if( end - begin > Edgemap::maxSegments || end < begin )
+	if (end < begin || end - begin > Edgemap::maxColors())
 		return 0;
 
-	Tint_p	pointers[Edgemap::maxSegments];
+	std::vector<Tint_p> pointers(end - begin);
 
-	for( int i = 0 ; i < end - begin ; i++ )
+	for (int i = 0; i < end - begin; i++)
 		pointers[i] = static_cast<Tint*>(reinterpret_cast<Object*>(pTints[i]));
 
-	return getPtr(edgemap)->setColors(begin, end, pointers);
+	return getPtr(edgemap)->setTints(begin, end, pointers.data());
 }
 
-const wax_color * wax_edgemapFlatColors(wax_obj edgemap)
-{
-	return (const wax_color *) getPtr(edgemap)->flatColors();
-}
-
-wax_obj wax_edgemapTint(wax_obj edgemap, int segment)
+wax_obj wax_edgemapTint(wax_obj edgemap, int color)
 {
 	auto pEdgemap = getPtr(edgemap);
-	if( segment < 0 || segment >= pEdgemap->segments() )
+	if (color < 0 || color >= pEdgemap->nbColors())
 		return nullptr;
 
-	return static_cast<Object*>(pEdgemap->tints()[segment].rawPtr());
+	return static_cast<Object*>(pEdgemap->tints()[color].rawPtr());
 }
 
-int wax_edgemapSegments(wax_obj edgemap)
+wax_edgemapLayout wax_edgemapGetLayout(wax_obj edgemap)
 {
-	return getPtr(edgemap)->segments();
+	return (wax_edgemapLayout) getPtr(edgemap)->layout();
 }
 
-int wax_edgemapSamples(wax_obj edgemap)
+void wax_beginEdgemapContent(wax_obj edgemap)
 {
-	return getPtr(edgemap)->samples();
+	getPtr(edgemap)->beginContent();
 }
 
-int wax_importSpxSamples(wax_obj edgemap, wax_sampleOrigo origo, const wax_spx* pSource,
-	int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd,
-	int edgePitch, int samplePitch)
+void wax_beginEdgemapRow(wax_obj edgemap)
 {
-	return getPtr(edgemap)->importSamples((SampleOrigo)origo, (const spx*)pSource, 
-		edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	getPtr(edgemap)->beginRow();
 }
 
-int	wax_importFloatSamples(wax_obj edgemap, wax_sampleOrigo origo, const float* pSource,
-	int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd,
-	int edgePitch, int samplePitch)
+void wax_addEdgemapBand(wax_obj edgemap, int height)
 {
-	return getPtr(edgemap)->importSamples((SampleOrigo)origo, pSource,
-		edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	getPtr(edgemap)->addBand(height);
 }
 
-int	wax_exportSpxSamples(wax_obj edgemap, wax_sampleOrigo origo, wax_spx* pDestination,
-	int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd,
-	int edgePitch, int samplePitch)
+void wax_addEdgemapEdge(wax_obj edgemap, wax_spx xTop, wax_spx xBottom, int color)
 {
-	return getPtr(edgemap)->exportSamples((SampleOrigo)origo, (spx*)pDestination,
-		edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	getPtr(edgemap)->addEdge(xTop, xBottom, color);
 }
 
-int wax_exportFloatSamples(wax_obj edgemap, wax_sampleOrigo origo, float* pDestination,
-	int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd,
-	int edgePitch, int samplePitch)
+int wax_endEdgemapContent(wax_obj edgemap)
 {
-	return getPtr(edgemap)->exportSamples((SampleOrigo)origo, pDestination,
-		edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+	return getPtr(edgemap)->endContent();
 }
 
-void wax_exportBounds( wax_obj edgemap, wax_spx * pMinMaxOutput, int nSections, int sectionWidth,
-	int topEdge, int bottomEdge, int mapOffset, int minMaxPitch )
+int wax_edgemapRowEdges(wax_obj edgemap)
 {
-	return getPtr(edgemap)->exportBounds(pMinMaxOutput, nSections, sectionWidth, topEdge, bottomEdge, mapOffset, minMaxPitch );
+	return getPtr(edgemap)->rowEdges();
+}
+
+int wax_edgemapNbSamples(wax_obj edgemap)
+{
+	return getPtr(edgemap)->nbSamples();
+}
+
+int wax_importEdgemapSpxSamples(wax_obj edgemap, const wax_spx* pSource, int edgeBegin, int edgeEnd,
+	int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
+{
+	return getPtr(edgemap)->importSamples((const spx*) pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+}
+
+int wax_importEdgemapFloatSamples(wax_obj edgemap, const float* pSource, int edgeBegin, int edgeEnd,
+	int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
+{
+	return getPtr(edgemap)->importSamples(pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch);
+}
+
+const wax_spx* wax_edgemapSamples(wax_obj edgemap, int sample)
+{
+	auto pEdgemap = getPtr(edgemap);
+	if (sample < 0 || sample >= pEdgemap->nbSamples())
+		return nullptr;
+
+	return (const wax_spx*) pEdgemap->samples(sample);
+}
+
+void wax_exportEdgemapBounds(wax_obj edgemap, wax_spx* pMinMaxOutput, int nSections, int sectionWidth,
+	int firstEdge, int lastEdge, int mapOffset, int minMaxPitch)
+{
+	getPtr(edgemap)->exportBounds((spx*) pMinMaxOutput, nSections, sectionWidth, firstEdge, lastEdge, mapOffset, minMaxPitch);
+}
+
+int wax_setEdgemapEdgeColor(wax_obj edgemap, int edge, int color)
+{
+	return getPtr(edgemap)->setEdgeColor(edge, color);
+}
+
+int wax_setRenderEdges(wax_obj edgemap, int nEdges)
+{
+	return getPtr(edgemap)->setRenderEdges(nEdges);
+}
+
+int wax_getRenderEdges(wax_obj edgemap)
+{
+	return getPtr(edgemap)->renderEdges();
+}
+
+int wax_edgemapRowBands(wax_obj edgemap, int y)
+{
+	auto pEdgemap = getPtr(edgemap);
+	if (y < 0 || y >= pEdgemap->pixelSize().h)
+		return 0;
+
+	return pEdgemap->rowBands(y);
+}
+
+wax_edgemapBand wax_edgemapGetBand(wax_obj edgemap, int y, int index)
+{
+	auto pEdgemap = getPtr(edgemap);
+	if (y < 0 || y >= pEdgemap->pixelSize().h || index < 0 || index >= pEdgemap->rowBands(y))
+		return { 0, 0, nullptr, nullptr, nullptr };
+
+	const Edgemap::Band band = pEdgemap->band(y, index);
+	return { band.height, band.nEdges, (const wax_spx*) band.pTop, (const wax_spx*) band.pBottom, band.pColors };
+}
+
+int wax_edgemapSameRows(wax_obj edgemap, int y)
+{
+	auto pEdgemap = getPtr(edgemap);
+	if (y < 0 || y >= pEdgemap->pixelSize().h)
+		return 0;
+
+	return pEdgemap->sameRows(y);
+}
+
+wax_edgemapContent wax_edgemapGetContent(wax_obj edgemap)
+{
+	const Edgemap::Content content = getPtr(edgemap)->content();
+
+	return { content.pRows, content.nRows, content.pBands, content.nBands, (const wax_spx*) content.pPositions, content.nPositions, content.pEdgeColors, content.nEdgeColors };
+}
+
+int wax_importEdgemapContent(wax_obj edgemap, const wax_edgemapContent* pContent)
+{
+	if (!pContent)
+		return 0;
+
+	Edgemap::Content content;
+
+	content.pRows = pContent->pRows;
+	content.nRows = pContent->nRows;
+	content.pBands = pContent->pBands;
+	content.nBands = pContent->nBands;
+	content.pPositions = (const spx*) pContent->pPositions;
+	content.nPositions = pContent->nPositions;
+	content.pEdgeColors = pContent->pEdgeColors;
+	content.nEdgeColors = pContent->nEdgeColors;
+
+	return getPtr(edgemap)->importContent(content);
+}
+
+int wax_edgemapContentBytes(wax_obj edgemap)
+{
+	return getPtr(edgemap)->contentBytes();
+}
+
+int wax_edgemapNbBands(wax_obj edgemap)
+{
+	return getPtr(edgemap)->nbBands();
+}
+
+int wax_edgemapNbEdges(wax_obj edgemap)
+{
+	return getPtr(edgemap)->nbEdges();
+}
+
+int wax_edgemapMaxBands(wax_obj edgemap)
+{
+	return getPtr(edgemap)->maxBands();
+}
+
+int wax_edgemapMaxEdges(wax_obj edgemap)
+{
+	return getPtr(edgemap)->maxEdges();
 }

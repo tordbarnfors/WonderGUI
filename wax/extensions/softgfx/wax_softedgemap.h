@@ -19,58 +19,55 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#ifndef WAX_SOFTEDGEMAP_DOT_H
-#define WAX_SOFTEDGEMAP_DOT_H
+#ifndef	WAX_SOFTEDGEMAP_DOT_H
+#define	WAX_SOFTEDGEMAP_DOT_H
 #pragma once
 
 #include <wax_edgemap.h>
 #include <wax_softtint.h>
 
+#include <vector>
+
 namespace wax
 {
 
 	class SoftEdgemap;
-	typedef StrongPtr<SoftEdgemap> SoftEdgemap_p;
-	typedef WeakPtr<SoftEdgemap> SoftEdgemap_wp;
+	typedef	StrongPtr<SoftEdgemap>	SoftEdgemap_p;
+	typedef	WeakPtr<SoftEdgemap>	SoftEdgemap_wp;
+
+	//____ SoftEdgemap ______________________________________________________
+	/**
+	 * @brief The edgemap of SoftBackend, LinearBackend and ReferenceBackend.
+	 *
+	 * Its content is that of Edgemap, in main memory. It keeps the Tints of its colors
+	 * prepared for the backends, from when they are set.
+	 */
 
 	class SoftEdgemap : public Edgemap
-{
-	friend class SoftBackend;
-	friend class LinearBackend;
-	friend class ReferenceBackend;
+	{
+		friend class SoftBackend;
+		friend class LinearBackend;
 
-public:
-	
-	//.____ Creation __________________________________________
-	
-	static SoftEdgemap_p	create( const Blueprint& blueprint );
-	static SoftEdgemap_p	create( const Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-	static SoftEdgemap_p	create( const Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-	
-	
-	//.____ Identification __________________________________________
-	
-	const TypeInfo&     typeInfo(void) const override;
-	const static TypeInfo   TYPEINFO;
-	
-	
-protected:
-	
-	SoftEdgemap(const Blueprint& bp);
-	~SoftEdgemap();
-	
-	void	_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd) override;
-	void	_colorsUpdated(int beginSegment, int endSegment) override;
+	public:
 
-	SoftTint					m_segmentTints[maxSegments];	// Prepared tints (or flat colors) for segments.
+		//.____ Creation __________________________________________________________
 
-	
-		
-	std::bitset<maxSegments>	m_opaqueSegments;
-	std::bitset<maxSegments>	m_transparentSegments;
-};
+		static SoftEdgemap_p	create(const Blueprint& blueprint);
 
+		//.____ Identification __________________________________________
 
+		const TypeInfo& typeInfo(void) const override;
+		const static TypeInfo	TYPEINFO;
 
-} // namespace wax
-#endif // WAX_SOFTEDGEMAP_DOT_H
+	protected:
+
+		SoftEdgemap(const Blueprint& bp);
+		virtual ~SoftEdgemap() {}
+
+		void	_colorsUpdated(int begin, int end) override;
+
+		std::vector<SoftTint>	m_softTints;			// For each color that has a Tint, placed over the edgemap. Empty until one has.
+	};
+}
+
+#endif //WAX_SOFTEDGEMAP_DOT_H

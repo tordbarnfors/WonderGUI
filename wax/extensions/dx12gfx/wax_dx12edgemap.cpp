@@ -49,38 +49,6 @@ namespace wax
 		return DX12Edgemap_p(new DX12Edgemap(blueprint));
 	}
 
-	DX12Edgemap_p DX12Edgemap::create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint))
-			return nullptr;
-
-		if (edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = DX12Edgemap_p(new DX12Edgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
-	DX12Edgemap_p DX12Edgemap::create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint))
-			return nullptr;
-
-		if (edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = DX12Edgemap_p(new DX12Edgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
 	//____ constructor ___________________________________________________________
 
 	DX12Edgemap::DX12Edgemap(const Blueprint& bp) : GpuEdgemap(bp)
@@ -127,7 +95,6 @@ namespace wax
 			DX12BufferPool::free(p->m_newBuffer);
 			DX12BufferPool::free(p->m_buffer);
 			p->m_pGpuData = nullptr;
-			p->m_bHasTintSlots = false;
 		}
 	}
 
@@ -182,7 +149,7 @@ namespace wax
 
 	//____ _allocBuffer() ________________________________________________________
 	//
-	//TODO: There is one buffer and two frames in flight, so updating samples can
+	//TODO: There is one buffer and two frames in flight, so importing samples can
 	// change what the GPU is still reading for the previous frame.
 	//
 	// Nothing can be created on a lost device, or without one. The edgemap is then
@@ -201,9 +168,8 @@ namespace wax
 
 	//____ _commitBuffer() _______________________________________________________
 	//
-	// Replacing a buffer we had happens once per edgemap at most, when it gets its
-	// first tint. The GPU may still be reading the old one, which the pool waits
-	// for before it hands out its memory again.
+	// The GPU may still be reading the buffer we had, which the pool waits for before
+	// it hands out its memory again.
 
 	void DX12Edgemap::_commitBuffer()
 	{

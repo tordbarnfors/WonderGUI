@@ -125,7 +125,15 @@ const uint16_t* Backend::decodeWarp(Command cmd, const uint16_t* p, WarpParams& 
 	params.nRects = *p++;
 
 	params.warpmap = readObjectIndex(p);
-	params.edgemap = (cmd == Command::WarpDrawEdgemap) ? readObjectIndex(p) : 0;
+	params.edgemap = 0;
+	params.flip = GfxFlip::None;
+
+	if (cmd == Command::WarpDrawEdgemap)
+	{
+		params.edgemap = readObjectIndex(p);
+		params.flip = GfxFlip(*p++);
+		p++;										// padding
+	}
 
 	spx values[4];
 

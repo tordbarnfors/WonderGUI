@@ -43,7 +43,7 @@ extern "C" {
 
 
 
-	WAX_EXPORT wax_obj	wax_createStreamBackend(wax_obj streamEncoder, int maxEdges );
+	WAX_EXPORT wax_obj	wax_createStreamBackend(wax_obj streamEncoder);
 	WAX_EXPORT int		wax_defineStreamBackendCanvasWithSurface( wax_obj streamBackend, wax_canvasRef ref, wax_obj surface );
 	WAX_EXPORT int		wax_defineStreamBackendCanvas( wax_obj streamBackend, wax_canvasRef ref, wax_sizeI pixelSize, wax_pixelFormat pixelFormat, int scale,
 													  wax_colorSpace colorSpace, wax_byteOrder byteOrder );
@@ -74,11 +74,9 @@ extern "C" {
 
 
 	WAX_EXPORT wax_obj	wax_createStreamEdgemap( wax_obj streamEncoder, const wax_edgemapBP* blueprint );
-	WAX_EXPORT wax_obj	wax_createStreamEdgemapFromFloats( wax_obj streamEncoder, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch);
-	WAX_EXPORT wax_obj	wax_createStreamEdgemapFromSpx( wax_obj streamEncoder, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx * pSamples, int edges, int edgePitch, int samplePitch);
 
-	WAX_EXPORT wax_obj	wax_createStreamEdgemapFactory(wax_obj streamEncoder);
 	WAX_EXPORT wax_obj	wax_createStreamWarpmapFactory(wax_obj streamEncoder);
+	WAX_EXPORT wax_obj	wax_createStreamEdgemapFactory(wax_obj streamEncoder);
 
 
 #ifdef __cplusplus

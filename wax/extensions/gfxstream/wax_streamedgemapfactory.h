@@ -23,20 +23,16 @@
 #define	WAX_STREAMEDGEMAPFACTORY_DOT_H
 #pragma once
 
-
 #include <wax_edgemapfactory.h>
 #include <wax_streamencoder.h>
 
 namespace wax
 {
-
-
 	class StreamEdgemapFactory;
 	typedef	StrongPtr<StreamEdgemapFactory>	StreamEdgemapFactory_p;
-	typedef	WeakPtr<StreamEdgemapFactory>	StreamEdgemapFactory_wp;
+	typedef	WeakPtr<StreamEdgemapFactory>		StreamEdgemapFactory_wp;
 
-
-	//____ StreamEdgemapFactory _______________________________________________________
+	//____ StreamEdgemapFactory _________________________________________________
 
 	class StreamEdgemapFactory : public EdgemapFactory
 	{
@@ -46,7 +42,6 @@ namespace wax
 
 		static StreamEdgemapFactory_p	create( StreamEncoder * pEncoder ) { return StreamEdgemapFactory_p(new StreamEdgemapFactory(pEncoder)); }
 
-
 		//.____ Identification _________________________________________________
 
 		const TypeInfo&		typeInfo(void) const override;
@@ -54,25 +49,14 @@ namespace wax
 
 		//.____ Misc _______________________________________________________
 
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint) override;	
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
+		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint ) override;
 
 	protected:
-		StreamEdgemapFactory(StreamEncoder * pEncoder) : m_pEncoder(pEncoder) {}
+		StreamEdgemapFactory( StreamEncoder * pEncoder ) : m_pEncoder(pEncoder) {}
 		virtual ~StreamEdgemapFactory() {}
-		
+
 		StreamEncoder_p	m_pEncoder;
 	};
 
-
-	//==============================================================================
-
 } // namespace wax
 #endif // WAX_STREAMEDGEMAPFACTORY_DOT_H
-
-
-
-
-
-

@@ -1631,7 +1631,7 @@ Widget_p MyApp::_buildEdgemapDisplayWithIndexTag( Edgemap * pEdgemap, int index 
 	pBase->setAxis(Axis::Y);
 	pBase->setId(index);
 
-	int bytes = sizeof(spx) * (pEdgemap->pixelSize().w+1) * (pEdgemap->segments()+1);
+	int bytes = pEdgemap->contentBytes();
 
 	char	label[256];
 	snprintf( label, 256, "%d: Edgemap %dx%d, ~%d kb", index, pEdgemap->pixelSize().w, pEdgemap->pixelSize().h, bytes/1024 );

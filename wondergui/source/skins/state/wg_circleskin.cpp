@@ -293,7 +293,7 @@ namespace wg
 		auto draw = [&](int index)
 		{
 			if (m_pEdgemapFactory)
-				drawRingWithEdgemaps(pDevice, ring, m_pEdgemapFactory, m_pEdgemapRings[index]);
+				drawRingWithEdgemap(pDevice, ring, m_pEdgemapFactory, m_pEdgemapRings[index]);
 			else
 				pDevice->drawRing(ring);
 		};

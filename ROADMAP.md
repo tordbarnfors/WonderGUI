@@ -101,6 +101,39 @@ For SdlGpuBackend, still to do, see "SdlGpuBackend" under Decided:
 - **`RGB_565` textures for sRGB pixels,** which Tord would rather have where the driver has them.
   No API has an sRGB 565 format, so it takes decoding in the shaders and pipelines for it.
 
+### Edgemaps
+
+**A note on names.** On 2026-12-02 the edgemaps that were, made of columns of segments, were
+taken out, and rastermaps were given their name: `Rastermap` is `Edgemap`, `RastermapWave` is
+`EdgemapWave`, `drawRastermap()` is `drawEdgemap()` and so on, see "Edgemaps taken out, and
+rastermaps given their name" under Decided. What was written in this file before that date
+has the names of its time and is left so: there a rastermap is what the code now calls an
+edgemap, and an edgemap, `Edgemap`, `EdgemapWave`, `EdgemapRing` or `EdgemapBox` is one of
+those that were taken out. The sections named "Rastermaps" under Decided are those.
+KNOWN_ISSUES.md has the names of today. The state with both is the tag
+`rastermaps-checkpoint-3`.
+
+Left to do, in the names of today:
+
+1. **Curves** flattened into polygons and polylines by shared code, for EdgemapFigure and
+   EdgemapPolyline to take, and an outline around a wire, which is a second outline inside
+   the first.
+2. **Faster for figures of many shapes,** see "Edgemaps: figures of many shapes are slow" in
+   KNOWN_ISSUES.md: looking for crossings when a figure is generated, and rows of many short
+   runs in many colors when it is drawn. On GPU a search for the first edge at a pixel, as a
+   shader of its own, see "Rastermaps: the generators ported" under Decided.
+3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
+   nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
+4. **DX12Backend built and run again** after the names changed, with its shaders made
+   again on Windows, see KNOWN_ISSUES.md. MetalBackend was 2026-12-02: all tests as on
+   VulkanBackend.
+5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
+   took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
+   is left but the tag.
+6. **EdgemapRing and EdgemapBox:** an update that writes only what has changed, and rings of
+   many slices made faster, see "EdgemapRing and EdgemapBox: what is not as it is to be yet"
+   in KNOWN_ISSUES.md. And writing into an edgemap, which is 40% of making a box.
+
 ### Warpmaps
 
 - **Warpmaps as triangle meshes,** replacing the grid of nodes so that the number of triangles
@@ -579,6 +612,1143 @@ canvas layer that is cleared right after.
   handful of 64-bit divisions per line remain, one set for the direction and slope and one per
   Vertical or Horizontal cap and per round cap, and lines allocate nothing once buffers have grown.
   Output is the same as before, down to the rounding.
+
+### Rastermaps (2026-11-27)
+
+Wires between nodes in transparent colors were asked for, which lines drawn one after another
+can't do: they blend twice where they overlap. A first answer, `drawPolyline()` as a shape each
+backend draws from the points, is on the branch `polylines` and was left there: it took three
+implementations of the same figure (rows of edges in SoftBackend, a pixel shader, exact areas in
+ReferenceBackend) that differed where polylines cross or turn back on themselves.
+
+- **Decided with Tord: figures are rasterized once, by shared code, into a rastermap,** a
+  resource like an edgemap that backends only fill from. `drawPolyline()` is dropped. Use is
+  retained: a widget keeps a RastermapPolyline and generates it again when the wire changes.
+- **Decided with Tord: a row is its edges between colors, as many as it needs,** not shapes with
+  a left and a right edge each. An edge has x at the top and at the bottom of the row and the
+  color to its right, one of them being none. Nothing in a rastermap overlaps, so every pixel
+  is blended once, also where a polyline crosses itself.
+- **Decided with Tord: rows are divided into bands** where something begins, ends or turns
+  inside a row, each band with a height and edges of its own, any number of them. Samples at
+  the boundaries between rows alone, as edgemaps have between columns, can't hold a horizontal
+  edge inside a row: a wire 0.3 pixels into a row would become a wedge from nothing to its full
+  width. A band has no place in its row, only a height, as what an edge covers of a pixel
+  doesn't depend on where in the row it is. Bands are added up, not blended one after another.
+- **Colors are a table of the rastermap,** so a color can change without the rows, and a draw
+  takes none. One color so far.
+- **An edge is 6 bytes** (until 2026-11-30, see "Rastermaps: lists" below)**:** two positions
+  of 20 bits in spx, so a rastermap is at most 16383 pixels wide, and a color of 8 bits. A row is its number of bands, then for each band its
+  height, its number of edges and its edges, with an offset of 4 bytes to each row: 22 bytes
+  for a row a wire passes through.
+- **Rows that are the same as the row before them are kept once,** with the same offset, which
+  the writer of a rastermap sees to. So `Rastermap::sameRows()` tells how many rows can be drawn
+  together without comparing them, and a wire along x and y across 460 x 460 pixels is 2 KB
+  where one going straight across is 10 KB.
+- **RastermapPolyline makes the outline of the polyline and what is inside it by winding
+  number,** the code written for SoftShapes on `polylines`, now in Wax itself: caps, sides, the
+  arc of each round join and the point where sides meet on the inside of a turn, as chains going
+  steadily down or up, with splits where chains begin, end and cross. A row gets a band for each
+  part between two splits, and more where a chain has a vertex further than the tolerance from
+  the straight edge, 1/16 pixel unless set. Against points taken 24 x 24 to a pixel, polylines
+  are within 5 of 255 levels with no tolerance and within 14 with the default one, which makes
+  rastermaps of curves about half the size.
+- **SoftBackend and LinearBackend drew straight from the rows at first,** in
+  `SoftShapes::rasterizeRastermap()`, which is gone since the kernels (see below). What was
+  learned from it: a first version gave each band to the row rasterizer of
+  shapes as a sub-row, which drew the right pixels but took 20 of the 33 us of a wire in its
+  bookkeeping, for every row. Three things changed that:
+  - Rows the rastermap keeps as one are done once and given to the kernels together. A wire
+    along x and y went from 33 to 10 us, one a pixel thick on whole pixels from 23 to 3.7 us.
+  - Rows are gone through directly: the edges of all bands of a row together from the left,
+    with what is right of an edge in a pixel worked out in 32-bit math from positions of 20
+    bits, a division for an edge and row at most and none below 16 pixels of width. On its own
+    this was no faster than the row rasterizer on a desktop CPU. It is there for CPUs without
+    64-bit registers, where the row rasterizer of shapes was the slow part of lines with caps,
+    see "Line caps on CPUs without FPU". Not timed on one.
+  - One color that is the same on all pixels, as that of a polyline, skips adding up by color.
+    That is what made rows cheaper: a wire straight across went from 41 to 34 us and a curve
+    of 120 segments from 107 to 72 us.
+  Pixels are within 2 levels of ReferenceBackend, as they were through the row rasterizer.
+- **Decided with Tord: a kernel for rastermaps like the one for the segment strips of
+  edgemaps, and drawing turned.** `_draw_rastermap_strip()` draws a row of a rastermap, and the
+  rows after it that are the same, in one call: pixels any number of bytes apart, so along rows
+  or columns of the canvas and from either end. `Device::flipDrawRastermap()` takes the twelve
+  of GfxFlip, with the transforms blits have, and a rastermap drawn flipped is what it is drawn
+  as it is and then blitted flipped. The kernel goes through the bands of the row together.
+  Pixels all in one color are a run: skipped, written or blended as the segment strips do.
+  Others, with an edge through them or with bands that differ, get the colors by how much of
+  the pixel each has and are blended as one partly covered pixel, by the rules the coverage
+  kernels have, now in `_blend_coverage_pixel()` for both. What an edge leaves of a pixel is the
+  area under a straight line, in 32 bits for edges up to 16 pixels wide. There is one for each
+  blend mode and pixel format in the kernel sets, next to the coverage kernel.
+  It took the place of going through rows for runs in SoftShapes where the tint of the
+  device is one color, which was kept at first for where it isn't and for kernel sets without
+  it. For
+  more than one color it is what rastermaps lacked: the wave of EdgemapCompareTests went from
+  106 to 56 us, the landscape from 0.68 to 0.52 ms, the icons from 1.0 to 0.76. In one color
+  the donut went from 64 to 47 us and the wires stayed at 0.25 ms.
+- **The kernel as first written was slower than the rows through SoftShapes for figures of
+  many small parts** (the mosaic 7.0 ms where it took 5.4), for three reasons found by
+  profiling both with callgrind, none of them the bands being gone through for every pixel,
+  which both do:
+  - An edge that is all within one pixel, 92% of those evaluated in the mosaic, went the
+    general way with three multiplications. It is what is after its end and half of what it
+    passes, as SoftShapes had it.
+  - The pixels an edge begins and ends in were worked out each time it was looked at. They are
+    in RastermapEdge now, set once for the row, and the bands point at their next edge.
+  - Setting up a row divided for each edge, behind a branch on the edge having a width, which
+    was wrong for three in ten. Now a table of 2^24 / n for widths below four pixels, without
+    a branch.
+  With these the mosaic takes 4.9 ms and most other tests got 10-20% faster as well, those
+  that mostly blend 2-3%. Tried and left out, for no gain: adding up what each color has of a
+  pixel before multiplying.
+- **Decided with Tord (2026-11-28): the kernels are the only way SoftBackend and
+  LinearBackend draw rastermaps.** `SoftShapes::rasterizeRastermap()` and what it needed are
+  removed, and SoftShapes is as it is on v4. Two things went with it: a tint on the device
+  that varies is now one color for a rastermap drawn as it is too, as it was when turned
+  (until 2026-11-30, when the kernels got tints, see "Rastermaps: tints"), and a kernel set without a rastermap strip kernel for the blend mode and
+  format draws nothing and reports a RenderFailure, as for other missing kernels.
+- **Timed on SoftBackend** (Core i5-12500T, release, nothing else running): a wire across 460
+  pixels takes 15-21 us to generate and 4-34 us to draw, the least along x and y and the most
+  straight across. Drawing it from its points took 26 us on `polylines`. gfxdevicetester's
+  RastermapTests, kept rastermaps of what PolylineTests drew from points there: wires 0.24
+  against 0.46 ms, curves 0.45 against 0.99, short segments 0.62 against 2.8, tight turns 0.42
+  against 4.1.
+- **Decided with Tord: rastermaps are for more than wires.** RastermapFigure makes one of any
+  number of shapes: polygons, ellipses, rings, polylines and shapes of several outlines, such as
+  one with holes, each with a color and on top of those before it. A point has the color of the
+  topmost shape there and nothing of those under it, also if that color is transparent, as the
+  rows of a rastermap have one color in each place. Shapes of the same color become one, shapes
+  wholly under others leave nothing, and shapes meeting along an edge leave no gap, as a pixel
+  on the edge is shared between them by area. What is inside a shape goes by winding number, or
+  by odd and even if asked for.
+- **One writer of rows for all generators,** RastermapOutline: outlines of shapes as chains,
+  splits where they begin, end and cross, and for each part of a row the chains from the left,
+  counting for each shape the outlines passed. A chain where the topmost shape that is inside
+  changes color is an edge. RastermapPolyline is the outline of a polyline, made by
+  PolylineOutliner, as its one shape.
+- **Timed on SoftBackend,** gfxdevicetester on a canvas of 512 x 512 (Core i5-12500T, release,
+  nothing else running). Large shapes in one color, RastermapShapeTests: a donut 480 pixels
+  across draws in 64 us, where drawRing() takes 109, a box in 29, as fill() does, a triangle in
+  39, a disc in 51. In a transparent color the donut takes 308, which is the kernels blending.
+  Generating takes 48 us for the donut and 25 for the triangle. Images of many shapes,
+  RastermapFigureTests: a landscape of 93 shapes draws in 0.68 ms and takes 1.6 ms to generate,
+  36 icons of 116 shapes draw in 1.0 ms, and 300 triangles over each other in 5.5 ms, after 41
+  ms to generate.
+- **Sizes of the same rastermaps:** the box 2 KB, as all its rows are one, the triangle 10 KB,
+  the disc 11 KB and the donut 14 KB, which is 4 bytes for each row and 6 for each edge. Images
+  take what their edges take: the landscape 102 KB for 15700 edges, the chart 232 KB, the icons
+  221 KB and the 300 triangles 2.1 MB for 336000 edges, more than the 1.8 MB its pixels would
+  be at 32 bits. A row is only kept once if all of it is the same as the row before, so the line
+  across the chart leaves the 40 edges of its bars and grid in every row it passes.
+- **A join is the wedge between the segments, not a disc,** as in SVG and PDF. With whole discs
+  a join less than half the thickness from an end with a flat cap would stick out beyond it.
+
+### Rastermaps: lists (2026-11-30)
+
+Step 1 towards rastermaps in place of edgemaps (see Planned), decided with Tord:
+
+- **A band points at three lists** with an entry for each of its edges: positions at its top,
+  positions at its bottom, 32 bits each, and the color right of each edge, 8 bits (an index
+  into the colors of the rastermap, not a color). Lists are
+  plain arrays, so bands share them: the bottom of a band is the top of the next where its
+  edges go on, also where two of them cross in between, as the positions are the same and only
+  the colors change. Where an edge begins or ends the count changes and nothing is shared.
+- **The writer is as it was,** `addEdge()` with a top and a bottom, so generators and tests are
+  unchanged. When a band ends its lists are looked for only where edges that go on would
+  have them: its top in the bottom of the band before (at first also in its top, and its
+  bottom in three places, until bands became 8 bytes, see below), colors in those of the
+  band before. Nothing is searched for. A row that is the same as the one before
+  is still kept once, compared by what its bands have.
+- **A simple rastermap** (`Blueprint::edges`) is the samples and nothing else (at first, it
+  has rows and bands as any rastermap since "one structure" below): for each of its
+  rows + 1 samples the positions of its edges, and one list of colors. No bands and no table
+  of rows are kept, `Rastermap::band()` makes them up. `setSamples()` writes any of the
+  samples, kept in order and within the rastermap, `setEdgeColor()` the color right of an edge.
+  This is what an edgemap has, in the same 4 bytes a sample. A complex rastermap takes neither.
+- **Backends read both kinds the same way,** `rowBands()` and `band()`, so the kernels and
+  ReferenceBackend have no knowledge of the kinds.
+- **What it cost in size,** gfxdevicetester's figures, checkpoint against lists:
+
+  | | bands | edges | before | lists | |
+  |---|---|---|---|---|---|
+  | Wave, simple | 480 | 1920 | 16.3 KB | 7.7 KB | -53% |
+  | Wave, complex | 480 | 1920 | 16.3 KB | 17.8 KB | +9% |
+  | Box | 481 | 962 | 2.0 KB | 2.5 KB | +24% |
+  | Triangle | 458 | 916 | 10.1 KB | 13.3 KB | +32% |
+  | Disc | 500 | 1000 | 10.9 KB | 14.4 KB | +32% |
+  | Donut | 517 | 1548 | 14.2 KB | 16.9 KB | +19% |
+  | Wires, 18 of them | 4464 | 8928 | 48.5 KB | 63.5 KB | +31% |
+  | Landscape | 1222 | 15687 | 102 KB | 100 KB | -2% |
+  | Icons | 1140 | 35630 | 221 KB | 198 KB | -10% |
+  | Chart | 1304 | 39735 | 232 KB | 203 KB | -12% |
+  | Mosaic | 9088 | 335847 | 2.06 MB | 1.83 MB | -11% |
+
+  A band is 16 bytes and a row 5, where they were 4 and 6, and an edge is 4 bytes where its
+  positions and color are shared (one new position), 5 where the colors are not and 9 where
+  nothing is, where it was 6. So figures with two edges in a row grew by a third and figures
+  of many edges shrank by a tenth: less than hoped for those, as 6 bytes was already tight.
+  Measured on the mosaic: 1.2 positions are kept for each edge, 1.61 of its 1.83 MB, as
+  nothing is shared where the number of edges changes. Colors are shared far more than
+  positions: 67 KB there, 1780 different lists for 9088 bands, and 2 bytes for a triangle.
+  Only the simple kind is clearly smaller.
+- **What it cost in time,** SoftBackend, same session: drawing is within 3% either way for all
+  47 tests. Writing is slower, by about 20 ns a band for collecting and comparing its lists: a
+  donut generated and drawn 106 us where it took 93, a triangle 64 for 55, the wave written
+  row by row and drawn 227 for 220. The wave as a simple rastermap with all samples set anew
+  takes 211, the edgemap 198.
+- **Bands are 8 bytes, where they were 16 when the lists came. Decided with Tord, his
+  proposal:**
+  - The bottom list of a band always comes right after its top list, so it needs no offset of
+    its own. The top of a band can still be the bottom of the band before, as that bottom is
+    the last list written and the new bottom lands after it. What is lost is upright edges
+    having one list for top and bottom: at most 4% more positions in the test figures (Tight
+    turns), 0.1% for the mosaic. Rows of one band after each other are then laid out as the
+    samples of a simple rastermap are.
+  - The other word of a band has where its colors are (18 bits), its number of edges (8) and
+    its height - 1 (6). So a band has at most 255 edges and the lists of colors 262144
+    entries together: hard limits, `maxBandEdges()` and `maxColorEntries()`. The most edges in
+    a band of the test figures is 66 (Zigzags), 55 in the mosaic, which has 66728 entries of
+    color, which is why the offset is not 16 bits. Other figures have a few thousand at most.
+  - Content beyond a limit is refused as a whole: `endContent()` reports ResourceExhausted,
+    leaves the rastermap empty and returns false. A band cannot be split sideways, so there
+    is no way around 255 edges in a row: a chart of 130 bars or a line of small text as one
+    figure would not fit. Simple rastermaps have no bands and neither limit.
+  - Looked at and left: the band naming a numbered list of colors that has its own length,
+    which has no limits and costs 8 bytes for each list and a lookup for each band.
+  - Sizes, checkpoint / bands of 16 bytes / bands of 8: triangle 10.1 / 13.3 / 9.6 KB, disc
+    10.9 / 14.4 / 10.4, donut 14.2 / 16.9 / 12.8, the 18 wires 48.5 / 63.5 / 50.0, landscape
+    102 / 100 / 91, icons 221 / 198 / 191, chart 232 / 203 / 198, mosaic 2.06 / 1.83 / 1.75
+    MB, the wave written row by row 16.3 / 17.8 / 13.9. Everything is at or under the
+    checkpoint now except the wires, 3% over, and the box, 2.5 KB for 2.0, which is its 5
+    bytes a row (4 since rows became one word, see below).
+  - Drawing is within 1% of bands of 16 bytes, and writing a little faster with less to
+    compare: a donut generated and drawn 100 us (106 with 16 bytes, 93 at the checkpoint), a
+    triangle 59 (64, 55).
+- **A row is one word of 32 bits, decided with Tord, his proposal:** how many bands it has in
+  the low 8 bits and which its first one is in the other 24, where it was 4 bytes and 1 in
+  two arrays. Rows that are the same have the same word and an empty row is 0, so
+  `sameRows()` compares words. It saves a byte a row (the box 2.0 KB for 2.5, the triangle
+  9.2 for 9.6) and makes no difference in time on SoftBackend: all 47 tests within 2.3%
+  either way, 0.0% on average. Its point is the GPU, where everything but the lists of
+  colors is then words of 32 bits that can be in one buffer, and a row is one fetch. A
+  third hard limit comes with it, 16.7 million bands kept, `maxKeptBands()`, which is 134 MB
+  of bands.
+- **One structure for all rastermaps, and `Rastermap::Layout` for what one guarantees about
+  it. Decided with Tord, his proposal,** so that tools, a saved format, the stream and GPU
+  backends have one format to deal with, and perhaps one way to draw through a Warpmap. A
+  simple rastermap has its word for each row and its bands as a complex one has, made when
+  it is created and never changed, 12 bytes a row more than its samples: the wave is 13.5 KB
+  where it was 7.7. That is taken for charts and scopes, as long as their samples can be set
+  in part.
+  - `Layout::Complex` guarantees nothing. `Layout::Simple` guarantees that row y has one
+    band, which is band y and a whole row, that its top list is at y * edges, so the
+    positions are a grid of (rows + 1) x edges and the bottom of a row is the top of the
+    next, and that all bands have the one list of colors at 0. An enum and not a flag, as
+    there may be other special cases. `Blueprint::layout`, with `Blueprint::edges` for Simple.
+  - What draws or reads a rastermap may use a guarantee and need not. SoftBackend,
+    LinearBackend and ReferenceBackend don't: they read rows and bands, and `Rastermap` has
+    no branch on the layout in what they call.
+  - The same edges written row by row with Layout::Complex end up laid out the same, to the
+    byte, which a unit test holds to. So Simple is a Complex rastermap with a promise, and
+    the right to set samples.
+  - It has the limit of bands: 255 edges in a row, where it had 65535.
+  - No difference in time: all 47 tests within 3% of before on SoftBackend, the wave as a
+    simple rastermap 192 us upright and 56 along rows, as before.
+- **Not done:** rows of a simple rastermap that are the same are not drawn together, as each
+  has a band of its own. `Rastermap::maxWidth()` is still 16383, which the lists no longer
+  need.
+
+### Rastermaps: samples (2026-11-30)
+
+Step 2 towards rastermaps in place of edgemaps (see Planned).
+
+- **`Rastermap::importSamples()` takes a range of edges and a range of samples, with pitches
+  for the source, as spx or as float,** as `Edgemap::importSamples()` does and with the same
+  meaning of every parameter, so what imports into an edgemap today imports into a rastermap
+  by leaving out the origo. `exportBounds()` is that of Edgemap, with rows for its columns.
+  `setSamples()`, which took all edges of a range of samples, is gone.
+- **No sample origo. Decided with Tord:** it was there to make charts easier to generate, and
+  with edgemaps becoming a more generic class it belongs further up, with what calls them,
+  where it is needed. Samples are spx from the left side of the rastermap, floats fractions
+  of its width. Nothing in Wax or WonderGUI imports from anything but the top of an edgemap.
+- **Samples may be outside the rastermap,** as those of an edgemap may be above and below it:
+  an edge that leaves between two samples keeps its slope to where it leaves. Kept in place
+  they were clamped to the rastermap at first, which bent such an edge in its last pixel, up
+  to 12 levels off in gfxdevicetester's "Edgemap global flat tint". They are kept within
+  `maxSamplePosition()`, a million pixels, which is what the kernels have room for in 24.8.
+- **Edges are kept in order when imported, not when drawn.** The lists of positions are in
+  order from the left for all rastermaps, which those that read them count on. An edgemap
+  keeps what it is given and has every backend push an edge that is above the one before it
+  down to it, for each pixel. A rastermap does it once:
+  - Among edges imported together, an edge left of the one before it is moved to it. That
+    is the rule of edgemaps, and all edges in one call gives the pixels of the edgemap.
+  - Edges not imported give way to those that are: one before them that is further right is
+    moved left to the first of them, one after them that is further left is moved right to
+    the last. So edges that are in order when all are in end up as given whatever order
+    and portions they come in, which unit tests hold to for four orders of five edges.
+    "Edges before win" instead, as edgemaps have it, would get that wrong: an edge imported
+    before the one before it, when both move left, would stop at where that one was.
+  - **Where this differs from edgemaps:** edges that cross, imported in more than one call.
+    The edgemap has the earlier edge win, the rastermap the one imported last, and an edge
+    that has given way doesn't come back when the other moves away, as its sample is gone.
+    **Decided with Tord: it stays.** Edges are not allowed to cross, and what is done with
+    those that do is error handling, not a feature. The one exception is EdgemapWave, where
+    the top and the bottom of a wave may change places: that is for EdgemapWave to sort out
+    when it makes the edges, before they are imported. It imports the edges of its top line
+    and of its bottom line in two calls today, which would have the lines the other way
+    around where they cross. Looked at and left: keeping the samples as given beside the
+    positions (4 bytes a sample more), and having everything that reads a rastermap push
+    edges, as backends do for edgemaps.
+- **Drawn as edgemaps.** A unit test imports the same samples into a SoftEdgemap and a
+  rastermap in the same portions and has SoftBackend draw both within 2 levels of each other
+  and of ReferenceBackend's edgemap: all twelve flips, new samples for some edges and
+  columns, edges that cross, edges that leave, and a first segment with a color.
+  gfxdevicetester has RastermapEdgemapTests, the tests of EdgemapTests with flat colors that
+  don't tile, drawn by rastermaps: the pictures are the same on ReferenceBackend and a level
+  apart at most on SoftBackend. In time: 663 us for 666 (SPX topdown), 381 for 367 (rot90),
+  14.5 for 13.6 (flat tint), and the wave with all samples new 211 for 199.
+- **The flip of a rastermap for a flip of the edgemap it stands in for,** rows for columns:
+  None is Rot90FlipX, FlipX is Rot90, FlipY is Rot270, Rot90 is FlipX, Rot90FlipX is None,
+  Rot90FlipY is Rot180, Rot180 is Rot90FlipY, Rot180FlipX is Rot270, Rot180FlipY is Rot90,
+  Rot270 is FlipY, Rot270FlipX is Rot180 and Rot270FlipY is None. Found by drawing both.
+- **The first segment of an edgemap,** above its first edge, is what a rastermap has left of
+  its first edge, where it has no color. An edgemap with a color there is a rastermap with
+  an edge more, at its left side.
+
+### Rastermaps: tints (2026-11-30)
+
+Step 3 towards rastermaps in place of edgemaps (see Planned), as proposed to Tord and agreed.
+
+- **A color of a rastermap is a flat color or a Tint,** `setTints()`, whichever was set last.
+  The Tint is over the rectangle of the rastermap as it is before any flip, as that of a
+  segment is over its edgemap, so it follows the rastermap when turned. The tint of the
+  device is on top, over the canvas, and is no longer made one color.
+- **For a figure of many shapes the rectangle is that of the figure,** not of a shape. A
+  gradient over one shape is for what builds the figure to express, later, in RastermapFigure.
+  Not in the format.
+- **ReferenceBackend has the definition:** the Tint of the color at the center of the pixel of
+  the rastermap, times the tint of the device at the center of the pixel of the canvas.
+- **SoftBackend and LinearBackend sort each color into a kind for the draw,** by how it comes
+  out along the strips, and do no more for it than that needs:
+  - Fixed, the same for all strips: as before. A rastermap with nothing but those, which is
+    most, goes a short way through the setup and is as fast as before tints.
+  - PerStrip, the same along a strip and not from one to the next: what it is for each row
+    drawn is made in one go, and its eight values set for each strip that has it. The same
+    kernel as for Fixed.
+  - Row, different along a strip and the same for all: a row of colors, made once.
+  - RowPerStrip, different both ways: a row of colors made for each strip, and only for the
+    pixels the color has in it, from the first edge it is after to the end of the edge after
+    the last. Making all of the row was 2.2 ms for "gradients XY" where it is 1.05 now.
+  - The tint of the device, where it varies: a row of its own if it varies along the strips
+    or a color has a row, multiplied in once for each pixel after its colors are added up,
+    as all of them get the same. Otherwise part of each color, which are PerStrip then.
+  Only colors that are in the row being drawn are made for it, as there can be 255.
+- **A second kernel, for colors for each pixel,** `_draw_rastermap_strip<true, ...>`, used when
+  a color has a row or the tint of the device has. What is the same for a run (where the
+  color is from, written or blended) is settled before its pixels are gone through: with it
+  asked for each pixel "grad Y rot90" took 696 us where it now takes 548.
+- **What is the same for all rows of a draw goes to the kernels in a struct,**
+  `SoftBackend::RastermapStrips`, and what differs as arguments. The two pointers more for
+  rows of colors cost every call about 3 ns as arguments, 6% of drawing a small polyline.
+- **Timed against the edgemaps of EdgemapTests,** the same tests drawn by rastermaps in
+  RastermapEdgemapTests, SoftBackend, edgemap / rastermap in us: gradients X 761 / 802, Y
+  742 / 775, XY 948 / 1050, X rot90 395 / 433, Y rot90 535 / 548, XY rot90 748 / 786, global
+  tint 14.6 / 16.4, global flat tint 13.5 / 14.4. So 2 to 11% slower, 12% on the smallest.
+  Flat rastermaps are within 3% of before tints. The pictures are the same on
+  ReferenceBackend and within 2 levels on SoftBackend, all 14 tests that don't tile.
+- **Tints were prepared for each draw at first,** `SoftTint::set()` with its table of colors,
+  about 5% of the time of a draw with eight of them, until rastermaps got objects of the
+  backends, see "Rastermaps: factories".
+- **For what draws an edgemap today:** the Tint of a segment is turned over with the
+  rastermap, x and y of where its gradient begins and ends changing places.
+
+### Rastermaps: tiling (2026-11-30)
+
+- **`Device::tileRastermap()` and `flipTileRastermap()` fill a rectangle with a rastermap,**
+  repeated along x and y, one copy at `dest.pos() - shift`, as `tileEdgemap()` does.
+  `Command::TileRastermap`, laid out as DrawRastermap.
+- **Any rastermap can be repeated,** where an edgemap has to be made as tiling. What
+  `Blueprint::tiling` does is for Layout::Simple only: a sample for each row and no more, with
+  the edges going from the last sample back to the first through the last row, so copies
+  fit together. The first sample is kept once more after the last, as Edgemap keeps its
+  first column, so the bottom of the last row is where the bottom of any row is and nothing
+  that reads the lists knows of tiling.
+- **SoftBackend and LinearBackend draw each copy that reaches into a clip rectangle as a
+  rastermap of its own,** `_tileRastermap()`. ReferenceBackend has each pixel in the copy it
+  falls in.
+- **Against the tiling tests of EdgemapTests,** by rastermap in RastermapEdgemapTests, edgemap
+  / rastermap in us: tile 804 / 666, tile rot90 shifted 436 / 574, tile gradients XY 1063 /
+  1186, tile global tint 2105 / 1342. The slower ones have strips of 40 pixels, a call of the
+  kernel for each copy of each row: a strip could go through all copies in one call.
+- **The pictures of those four differ from the edgemaps' in about 200 pixels, by up to 27
+  levels, also on ReferenceBackend:** the second and third edge of the tests cross, for a few
+  columns of each copy (20 + 8 sin 2a against 32 + 5 cos 3a), which is the error handling
+  that was decided to differ, see "Rastermaps: samples". A unit test with edges that don't
+  cross has a tiling rastermap within 2 levels of the tiling edgemap. SoftBackend is within
+  1 level of ReferenceBackend for the rastermaps, 7 for the edgemaps.
+
+### Rastermaps: factories (2026-11-30)
+
+- **Rastermaps are made by a factory of the backend that draws them,** as surfaces and
+  edgemaps are: `RastermapFactory`, `Backend::rastermapFactory()` and
+  `Device::rastermapFactory()`. `Rastermap::create()` is gone. Not asked of Tord: it is how
+  every other resource is made, and what a backend needs to keep data of its own with a
+  rastermap, which the GPU backends will.
+- **SoftRastermap,** made by SoftRastermapFactory, is that of SoftBackend, LinearBackend and
+  ReferenceBackend. It keeps a SoftTint for each color that has a Tint, prepared when colors
+  are set (`Rastermap::_colorsUpdated()`), where they were prepared for each draw. With that
+  the gradient tests of RastermapEdgemapTests are 3% faster to 6% slower than the edgemaps
+  of EdgemapTests (they were 2 to 11% slower). SoftBackend reports an error for a rastermap
+  that is not a SoftRastermap. ReferenceBackend draws any, as it only reads what Rastermap
+  has.
+- **`Backend::rastermapFactory()` is null unless a backend has one,** so the backends that
+  don't draw rastermaps yet are as they were. `Base::defaultRastermapFactory()` is what
+  RastermapPolyline and RastermapFigure make their rastermap with, unless given one in their
+  blueprint, as EdgemapWave has it. WonderApp sets it where it sets up a software backend.
+- **The color of the device is no longer part of a prepared tint,** as that is kept. Colors
+  made from a Tint are multiplied by it when it is not white.
+
+### Rastermaps: render edges (2026-12-01)
+
+- **`Rastermap::setRenderEdges()`, decided with Tord, in place of
+  `Edgemap::setRenderSegments()`:** a rastermap, most often a simple one, is made with room
+  for many edges and has as many of them drawn as are needed at the time, without being made
+  anew and without the others being gone through, which matters most on GPU. Used as
+  min(edges of the band, render edges), for any layout.
+- **It is applied where bands are read,** `Rastermap::band()`, whose nEdges is what is to be
+  drawn while its bottom list is where it was, after all edges of the top list. So the lists
+  and the bands are untouched and all edges can be imported whatever is drawn. The color
+  right of the last edge drawn goes on to the right side, as the last render segment of an
+  edgemap goes on to its bottom: n render edges are n + 1 render segments, which a unit test
+  draws both of.
+
+### Rastermaps: GPU backends, Vulkan first (2026-12-01)
+
+Decided with Tord, see Planned: Vulkan first, a strip for each edge worked out beforehand, all
+edges of a row gone through.
+
+- **GpuRastermap is what all GPU backends build theirs on,** as GpuEdgemap: it fills one buffer
+  of float4 entries from what Rastermap has in main memory, and a subclass only makes the
+  buffer. A header, a row entry for each row, a band entry for each band kept, a strip for
+  each edge of each band (where it begins, the coverage it gains a pixel, what its first and
+  last pixel add: the four values GpuEdgemap has for an edge of a column, by the same
+  arithmetic), the color indexes four to an entry at the places Rastermap has them, flat
+  colors, the tint table and a slot of tint block for each color that has a Tint.
+- **`Rastermap` tells its subclass what has changed:** `_contentUpdated()`,
+  `_samplesUpdated()`, `_edgeColorsUpdated()` and `_colorsUpdated()`. Content written anew
+  and another set of colors with Tints make a new buffer. Samples imported have the strips
+  of the rows on both sides of them written into the buffer there is.
+- **One pixel shader for all layouts,** `ps_rastermap.hlsl`, with the vertex shader of
+  edgemaps: what a column is to an edgemap a row is to a rastermap. For the row of the
+  pixel it goes through the bands, and through the edges of each up to the render edges,
+  adding up the colors by what each has of the pixel and how much they cover together,
+  which goes to `writeOutput()` as shapes have it. So a part with no color leaves the canvas
+  as it is in every blend mode. Tiling wraps the position, as for edgemaps.
+- **The shared backend draws it as it draws an edgemap,** `GpuBackend::_drawRastermap()` and
+  `PipelineKind::Rastermap`, with its buffer bound where that of an edgemap goes. A backend
+  without rastermaps yet has `_isNativeRastermap()` false and reports the rastermap as not
+  its own. A rastermap draw counts as an edgemap draw in SessionInfo, as it needs the same.
+- **VulkanRastermap and VulkanRastermapFactory,** with `create()` as all classes of
+  rastermap have. The shaders are compiled by `vulkangfx/compile_shaders.py`.
+- **An edge that ends just where a pixel does** was the one thing wrong at first: a few
+  pixels in a picture up to 135 levels off, where the pixel before the end got what the one
+  after should. The position of the pixel comes interpolated and not quite whole, and the
+  test for the last pixel of an edge is a sum that is 1 there. The shader now takes the
+  position as the whole number it is and gives the test a margin. GPU edgemaps have the
+  same in `ps_segments.hlsl` and are left as they are: their wave in EdgemapCompareTests has
+  7 such pixels, the rastermaps none. Figures with corners on whole pixels met it often.
+- **gfxdevicetester on Vulkan, Intel UHD 770:** all 65 tests of the rastermap suites are
+  within 14 levels of ReferenceBackend (BlendModes; the others within 7), none with stray
+  pixels. The twins of EdgemapTests have the differences the edgemaps have.
+- **Timed there, edgemap / rastermap in us:** SPX topdown 452 / 397, gradients X, Y and XY
+  1955 / 615 (the edgemap shader works out the Tint of every segment for every pixel, the
+  rastermap one those the pixel has), tile 220 / 257, tile gradients XY 962 / 576, global
+  flat tint 4.7 / 5.5, the wave of EdgemapCompareTests 168 / 145 upright and 160 / 138 along
+  rows.
+- **Figures of many edges are slow on the GPU,** as every pixel goes through all edges of its
+  row: landscape 2.3 ms (0.5 on SoftBackend), icons 4.4 (0.76), chart 5.1 (0.59), mosaic 37
+  (4.9). And a rastermap is drawn as its whole rectangle: 18 wires across the canvas take
+  1.3 ms (0.25), most of it pixels with nothing in them. The lists being in order allows a
+  search for the edges at a pixel, which is the thing to do if such figures are to be drawn
+  on GPU.
+- **SdlGpuBackend has them too,** SdlGpuRastermap and its factory, as SdlGpuEdgemap: the
+  content in memory, uploaded whole when a session that draws it ends if it has changed. Its
+  shaders come out of `sdlgpugfx/compile_shaders.py` for Vulkan, Metal and D3D12, of which
+  only Vulkan is run here: all tests as on VulkanBackend. So rastermaps can be tried on
+  Metal and D3D12 through SDL_GPU, untested there, before MetalBackend and DX12Backend have
+  them.
+- **GlBackend has them,** GlRastermap and its factory, as GlEdgemap: a buffer texture uploaded
+  when a draw that reads it is rendered. All tests as on VulkanBackend, on the same GPU.
+- **DX12Backend has them, built and run by Tord on Windows** (Intel Arc, 2026-12-01):
+  DX12Rastermap and its factory, made from DX12Edgemap line for line (a buffer of
+  DX12BufferPool that is let go of and made anew when the device is replaced). Its shaders
+  are made by FXC, on Windows only: `dx12gfx/compile_shaders.py` has to be run there when
+  the HLSL has changed, and until it had been, every rastermap test differed, drawn in
+  0.05 us. With them all 89 tests of the suites named in step 6 of the plan are as on
+  VulkanBackend here, the rastermap ones to the level. FXC took the shaders as they were
+  written for DXC. Time, edgemap and rastermap with the same samples:
+
+      |                         | Edgemap  | Rastermap |
+      |-------------------------|----------|-----------|
+      | SPX topdown             | 16.8 us  | 13.0 us   |
+      | Gradients (10 tests)    |   68 us  |   22 us   |
+      | Global tint             | 0.46 us  | 0.43 us   |
+      | Tile                    | 8.96 us  | 9.75 us   |
+      | Tile rot90 shifted      | 9.05 us  | 10.1 us   |
+      | Tile gradients XY       | 34.5 us  | 21.8 us   |
+      | Tile global tint        | 14.6 us  | 15.2 us   |
+      | RoundedBox              | 9.81 us  | 7.24 us   |
+      | BoxBetweenPixels        | 8.22 us  | 6.21 us   |
+      | Pill                    | 1.64 us  | 1.27 us   |
+      | Warped, wave in a ring  | 7.94 us  | 16.5 us   |
+      | Warped, in perspective  | 4.46 us  | 9.77 us   |
+
+  Faster but for tiling without gradients (4-11% more) and Warpmaps (2.1-2.2 times, where
+  it is 1.4 times on the UHD 770). Neither is looked into. The rings take 10.6, 9.1, 12.4
+  and 7.4 us, with nothing to compare with as EdgemapRingTests wasn't run, the chart 112 us
+  and the mosaic of 300 triangles 0.82 ms, a donut 7.7 us where `drawRing()` takes 8.5.
+  This is with the shaders as they were before the color indexes were read where needed,
+  see "Rastermaps: the generators ported".
+- **MetalBackend has them written and not compiled,** as it doesn't build here:
+  MetalRastermap and its factory, made from MetalEdgemap line for line (a shared buffer),
+  and the backend binding it where an edgemap goes. The Metal shaders are made here, by
+  `metalgfx/compile_shaders.py`, the shaders that were there coming out as they were. To
+  be built and run by Tord.
+- Being drawn through a Warpmap: see the next section.
+
+### Rastermaps: through a Warpmap (2026-12-01)
+
+- **Bands are stacked from the top of their row in the order they are written. Decided with
+  Tord.** Drawn as it is, what a row has of a color in a pixel is what its bands have, added
+  up, wherever they are. Through a Warpmap a pixel may be less or more than a row, and a
+  point has to be in a band. What the heights of the bands leave is at the bottom of the row.
+  The alternative, a place for each band, does not fit in a band of 8 bytes.
+- **RastermapOutline writes a band without edges where there is nothing above a band, or
+  between two,** so that the bands of a figure are where the figure has them. 8 bytes for
+  each, in the rows where a shape begins with nothing above it. Not after the last band.
+  What is written by hand, as in tests, has to do the same to be right through a Warpmap.
+- **`Device::warpDrawRastermap()` and `flipWarpDrawRastermap()`,** `Command::WarpDrawRastermap`,
+  as `warpDrawEdgemap()` with a flip: what the Warpmap has positions in is the rastermap as
+  flipped. An edgemap has no flip there, and a rastermap that stands in for one needs it, as
+  its rows are the columns of the edgemap.
+- **ReferenceBackend has the definition,** in `_warp()` beside that of edgemaps: the color at
+  each of the points a pixel is sampled at, `_rastermapColorAt()`, by row, band and edges at
+  that height. Then as a rastermap drawn as it is: the colors of the pixel by how much of it
+  each has, blended once, where there is no color nothing covered, and Tints at the center
+  of the pixel, in the rastermap.
+- **A unit test has a simple rastermap through a ring and a card in perspective within 1 level
+  of the edgemap with its samples through the same Warpmaps,** with and without a Tint, on
+  ReferenceBackend. And a figure that begins inside a row, has a notch and a part below a
+  gap, magnified four times through a Warpmap, within 8 levels of the same figure made four
+  times as large: spx are four times as large in the magnified one.
+- **The GPU backends have one shader for it, `ps_warp_rastermap.hlsl`,** on VulkanBackend,
+  SdlGpuBackend and GlBackend here, on DX12Backend at Tord's (2.1-2.2 times the edgemap on
+  an Intel Arc, see "Rastermaps: GPU backends"), and written but not compiled for
+  MetalBackend. For each
+  pixel it goes through the rows the pixel reaches, at most the row of its center and the one
+  above and below, and in each their bands and edges, read from the positions GpuRastermap
+  now keeps beside its strips (8 bytes more an edge). What the pixel has of a band is the
+  difference of two half planes, as for the sides of the source. What it has right of an edge
+  within that is worked out on four lines across the strip of the pixel that is at the
+  height of the band, each line by how much of it that is inside the pixel is right of the
+  edge. Measured beforehand in a model of a pixel turned every way against 16x16 samples:
+  taking the edge as going on through all of the pixel is up to 47% of a pixel wrong for a
+  band that is a small part of a row, a rectangle for the strip up to 15%, the four lines 4%.
+- **The left and right side of the rastermap are edges with nothing outside them,** not a
+  coverage multiplied in as the first and last row are: an edge that is on a side would be
+  smoothed twice else, which was 51 levels in a figure in perspective. Where the Warpmap has
+  a period along the rows, the copies to the left and right are gone through as well, when
+  the pixel reaches them.
+- **Layout::Simple has a shortcut in the same shader:** only the row of the center, with its
+  edges taken as going on through all of the pixel, which is how an edgemap is drawn through
+  a Warpmap. Its edges go on from row to row, so what is lost is where an edge turns between
+  two rows, as for edgemaps. Without it a wave took 2.8-3 times as long as the edgemap,
+  with it 1.5 times (Intel UHD 770, VulkanBackend, 480x480): in a ring 0.31 ms against 0.21,
+  in perspective 0.20 against 0.13. What is left is in what is read for each edge: its
+  positions and its color index, where the edgemap has one read for an edge.
+- **Two things were taken out of each edge that is not in the pixel:** a test before the four
+  lines, and the copies only where the pixel reaches them. A tinted figure in a ring with a
+  period went from 4.2 ms to 1.6 by that.
+- **And the edges of a band are left at the first one that nothing of the strip is right
+  of,** as in the shader that draws a rastermap as it is: 9-16% off all of
+  RastermapWarpTests, the waves to 0.28 and 0.18 ms, which is 1.4 times the edgemap, the
+  tinted figure in a ring to 1.35 ms. The same pixels.
+- **gfxdevicetester's RastermapWarpTests** has a wave in a ring and in perspective by edgemap
+  and by rastermap, and figures in perspective, magnified and tinted in a ring. All within
+  specks of ReferenceBackend on the three backends: the wave by rastermap max 41 and 76
+  levels in 2 and 12 pixels where the edgemap has 47 and 80 in 3 and 13, the figures max
+  17-31 in 4-25 pixels.
+- **SoftBackend and LinearBackend draw it with what they draw edgemaps through a Warpmap
+  with,** in `wax_softbackend_warp.cpp`: spans along each row of pixels that are outside,
+  all in one color or mixed. Where a rastermap has no color is as outside, so nothing is
+  gone through there. A span or a triangle is in one color if the box of its positions in
+  the rastermap is, right of where an edge is at most and left of where the next is at
+  least in every band the box reaches, `_warpRastermapSolid()`. Rows that are the same as
+  one looked at are passed over.
+- **What a pixel of a mixed span has of each color is areas, without sampling,**
+  `_warpRastermapCoverage()`. The rastermap is taken as straight over the pixel, as for
+  edgemaps. A band is then a strip of the pixel between two lines, and what is right of an
+  edge in it what a third line leaves of the strip: a polygon of at most seven corners, cut
+  out in integers, whose area is exact. Where the band has all of the pixel that is the
+  half plane edgemaps use. Most edges are not in the pixel, which one comparison tells. The
+  rows, the sides, the copies and the shortcut for Layout::Simple are as in the shader.
+- **On SoftBackend it is closer to ReferenceBackend than the shader is:** the figures in
+  perspective, magnified and tinted in a ring are within 13, 13 and 6 levels in every
+  pixel, where the shader with its four lines has 17-31 in 4-25 pixels. The wave by
+  rastermap comes out as by edgemap: max 46 and 80 levels in 2 and 14 pixels both ways.
+- **A wave through a Warpmap takes 5-10% longer by rastermap than by edgemap on
+  SoftBackend** (Core i5-12500T, 480x480): in a ring 1.32 ms against 1.20, in perspective
+  1.23 against 1.18. It was 1.5 times at first, 1.68 against 1.17. Callgrind had the two
+  causes, in instructions for a frame: finding whether a span is in one color took 10.5
+  million against 5.9 for the edgemap, with each edge shifted and compared twice, and what
+  the pixels of mixed spans have took 6.5 million against 3.2, as half of them were not
+  found to be in one color by the test on the box of the pixel in two rows. The edges are
+  now compared in spx as they are, and Layout::Simple has the test edgemaps have, on the
+  row of the center with the slope of each edge.
+- **What edgemaps and blits through a Warpmap take is as before:** WarpTests on SoftBackend
+  between 1.4% less and 2.4% more for each test, which is what two runs differ by. The
+  colors of a draw went from arrays of 16 in the backend to one array as long as the draw
+  needs, as a rastermap has up to 255.
+- **The unit test has SoftBackend draw the rastermap and the edgemap through the same
+  Warpmaps within 1 level of each other,** the magnified figure within 8 of the large one,
+  and LinearBackend the same pixels as SoftBackend for all of it.
+
+### Rastermaps: C API (2026-12-01)
+
+- **`wax_c_rastermap.h` and `wax_c_rastermapfactory.h` have what the classes have, call for
+  call:** colors and Tints, the bands written row by row, samples imported and bounds
+  exported, render edges, and bands read back as `wax_rastermapBand`. `wax_c_device.h` has
+  the six draws, `wax_rastermapFactory()` and its like for backend and base. The blueprint
+  is `wax_rastermapBP`, the layout `wax_rastermapLayout`.
+- **A unit test makes, writes and draws a complex and a simple rastermap through the C API
+  and through the C++ one,** as they are, flipped, tiled and through Warpmaps, and gets the
+  same content and the same pixels.
+- **The content of a rastermap as a whole is the lists as they are kept. Decided with
+  Tord,** over the calls that wrote them, packed: it is small and direct, and one format for
+  a stream, a plugin and a file. `Rastermap::content()` gives the rows, the bands (two words
+  each) and the lists of positions and colors, and `importContent()` takes them into a
+  rastermap of the same size with Layout::Complex. What comes in is checked before any of
+  it is taken: every row has its bands among the bands, every band its lists inside the
+  lists, no more bands or entries of color than a rastermap keeps. Positions are kept
+  within the rastermap, as when written. The order of edges is not checked, as it is not
+  when written. Content that does not hold is refused with an error and leaves the
+  rastermap empty. So the layout of the lists is a format now, which what reads it depends
+  on. `wax_rastermapGetContent()` and `wax_importRastermapContent()` in the C API.
+
+### Rastermaps: plugins (2026-12-01)
+
+- **PluginRastermap is the host's rastermap, kept on both sides,** as PluginEdgemap and
+  PluginWarpmap are: the host's for drawing, the plugin's for what is read back, such as the
+  bounds an AreaChart asks its wave for. What is set or written in the plugin is passed
+  on: colors and Tints as they are set, samples as they are imported (the samples as the
+  plugin has them afterwards, in order), the color right of an edge, how many edges are
+  drawn, and the content of a complex one as a whole each time it has been written.
+- **`PluginGfxDevice::rastermapFactory()` wraps the factory of the host's device,** made
+  when first asked for, as its Warpmap factory is. A plugin sets it as its default
+  rastermap factory if it uses AreaChart or anything else that takes the default.
+- **The plugin interface has `wg_rastermap_calls` and `wg_rastermapfactory_calls`,** and
+  seven calls more at the end of `wg_gfxdevice_calls`. A plugin built with them needs a host
+  that has them, as with every addition before.
+- **A unit test runs it in one process, through the interface a plugin gets:** a figure, a
+  wave with a Tint and samples and colors changed after it was made, a ring updated, a
+  tiling rastermap with a color and its render edges set, drawn as they are, flipped,
+  tiled and through a Warpmap by a PluginGfxDevice around the host's device. The same
+  pixels as when made with the host's factory and drawn by the host. pluginworkbench is
+  built with it, not run: it needs a window.
+
+### Rastermaps: streams (2026-12-01)
+
+- **StreamRastermap sends what is set and written,** as StreamEdgemap does, and keeps the
+  content itself for what reads it. `StreamBackend::rastermapFactory()` makes them, and the
+  object table of a session has their ids. The draws are commands like any other and need
+  nothing of the stream.
+- **Eight chunks, 36 to 43,** and the stream says it is version 3.6:
+  - `CreateRastermap`: what the blueprint has. The receiving end makes its rastermap from
+    that, so nothing more is sent until something is set.
+  - `SetRastermapColors`, at most 128 colors a chunk as a rastermap has up to 255, and
+    `SetRastermapTint` for each color that has a Tint.
+  - `RastermapUpdate` says what the `RastermapData` chunks after it hold, with four
+    numbers. Content: how many rows, bands, positions and entries of color, and the data is
+    those lists as they are kept, one after another. Samples: the first and the one after
+    the last, and the data is all edges of them as they are after the import.
+  - `SetRastermapEdgeColors`, `SetRastermapRenderEdges` and `DeleteRastermap`.
+- **StreamPlayer makes its rastermaps with the factory of its backend,** as it does
+  Warpmaps, so its `create()` is as it was. What a stream says is not trusted: an update is
+  only taken if its data is as many bytes as its numbers say, samples only where there are
+  samples, colors only as many as the chunk holds, and content is checked by the rastermap
+  as it takes it. What does not hold is reported and dropped, and the player goes on.
+- **Not compressed.** Edgemap samples are not either. The lists are small for what they
+  hold, but they are sent whole each time the content is written: see KNOWN_ISSUES.md.
+- **StreamLogger prints the chunks,** and the C API has `wax_createStreamRastermapFactory()`.
+- **Unit tests:** a scene of figures written once and anew, a wave with samples, Tints and
+  colors changed, a ring, 200 colors, a tiling rastermap with edge colors and render edges,
+  and two draws through a Warpmap comes out the same through a stream as drawn directly,
+  twice through the same stream. And 15 chunks that do not hold, written by hand, are each
+  reported once and change nothing, content that points outside itself leaves its
+  rastermap empty, and content written by hand that holds is drawn.
+
+### Rastermaps: the generators ported (2026-12-01)
+
+What is built on edgemaps gets a twin built on rastermaps, one at a time, with the edgemap one
+left as it is until all are done and edgemaps go. Decided with Tord: the sample origo moves up
+into the wave and the charts, a flip is for what draws to give, and the wave puts its lines in
+order itself.
+
+- **RastermapWave is EdgemapWave on a rastermap with Layout::Simple.** Same blueprint but for
+  the factory and `flip`, which is gone: `draw()` takes a flip instead, and the wave keeps
+  none. The wave is turned in its rastermap, a row for each column, so `rastermap()` is drawn
+  with `RastermapWave::rastermapFlip(flip)`, which `draw()` does. `Blueprint::origo` is as
+  before, converted by the wave. Its Tints are placed in the rectangle of the wave as
+  before: the rastermap gets copies with x and y changed places.
+- **The lines change places where they cross, and outlines are kept in order, before the
+  samples are imported,** all edges in one import. EdgemapWave did the same but in two
+  imports, which a rastermap would have let the edges give way to each other between.
+- **By ReferenceBackend the two draw the same to the level** in all 62 cases of the unit test:
+  with and without outlines, crossing lines, flat lines, each of the 12 flips with and without
+  a Tint, six kinds of Tint on fill and outline, the four origos with spx and float samples,
+  and samples set in portions. By SoftBackend within 1 level, but for a Tint along the wave,
+  where they are 3 (fill) and 5 (outline) apart: each is within 2 and 3 of ReferenceBackend,
+  on different sides. SoftBackend is never further from ReferenceBackend with the rastermap
+  than with the edgemap.
+- **gfxdevicetester's RastermapWaveTests has both side by side.** On VulkanBackend,
+  SdlGpuBackend and GlBackend the rastermap one is within 7 levels of ReferenceBackend where
+  the edgemap one has a pixel 29 off. Time for a 512x512 wave (Core i5-12500T, Intel UHD
+  770), edgemap and rastermap:
+
+      |                    | SoftBackend      | VulkanBackend    |
+      |--------------------|------------------|------------------|
+      | Drawn              | 0.278  0.293 ms  | 0.275  0.228 ms  |
+      | All samples set    | 0.318  0.331 ms  | 0.283  0.241 ms  |
+      | Tinted and turned  | 0.441  0.411 ms  | 0.457  0.315 ms  |
+
+- **AreaChart and AreaScrollChart draw with RastermapWave.** The chart gives its flip to
+  each draw, where it gave it to each wave it made. `Blueprint::edgemapFactory` is
+  `Blueprint::rastermapFactory` for now, which the change of names makes `edgemapFactory`
+  again. What the chart asks its wave for to know what to redraw, the bounds of its lines
+  in sections, comes from the rastermap as it came from the edgemap. A unit test has an
+  AreaChart of two entries, one with a Tint, come out as EdgemapWaves drawn where the chart
+  has them, for each of the 12 flips. AreaScrollChart is changed the same way and builds,
+  but nothing here draws one.
+- **WgChart, WgChart2 and WgScrollChart of legacygui draw with RastermapWave** as well. They
+  used no flip, so only the class and the factory changed. Built, not run: nothing here
+  draws them but legacyworkbench, which needs a window.
+- **A default rastermap factory is needed where a default edgemap factory was:** WonderApp,
+  the workbench, legacyworkbench and the test plugin of pluginworkbench set one.
+- **RastermapRing and RastermapBox are EdgemapRing and EdgemapBox with what they make
+  changed,** on RastermapShape in place of EdgemapShape. How a ring or a box is worked out
+  is as it was, to the line: pieces, rectangles with the same regions on all their lines,
+  and samples of their edges for each line between rows. What is new is the last step: all
+  pieces are written into one rastermap with Layout::Complex, a row having the edges of the
+  pieces on it one after another from the left. So the shape is one rastermap and one draw
+  where it was up to six edgemaps, and it has room for 64 slices in a quarter of a ring where
+  an edgemap had segments for a dozen.
+- **Where nothing is drawn the rastermap has no color,** so with BlendMode::Replace the
+  corners around a ring and its hole are left alone, where the edgemaps wrote transparent
+  over them. A unit test has that.
+- **An edge is cut off at the sides of its piece,** which an edgemap did by being as large
+  as the piece. EdgemapRing relies on it: where a circle reaches its top inside a row it
+  places samples up to 256 pixels outside the piece, for the slope it gives the edge. A
+  row is divided into bands where an edge crosses a side, at the nearest 64th, and in each
+  band the end of the edge that is not at a side is placed so that the edge has what it is
+  to have on its left. Without that last part an edge coming in during the last 64th of a
+  row was a sliver through all of the row: 88 and 192 levels wrong in single pixels at the
+  top of a circle and beside a line between slices, which is how it was found.
+- **They draw what the edgemap ones draw within 1 level,** by ReferenceBackend and by
+  SoftBackend, in 14 rings and 8 boxes: those the edgemap ones are tested with against
+  `drawRing()` and `drawRoundedBox()`, circles that begin inside a row and on a pixel line,
+  outlines and hub between pixels, small ones, boxes without outline and without fill.
+  Against `drawRing()` a ring of 40 slices has the same pixels off by the same amounts
+  either way, and 80 and 160 slices, which an EdgemapRing can't have, twice and four times
+  as many.
+- **Time, gfxdevicetester's RastermapRingTests and RastermapBoxTests** beside the edgemap
+  ones (512x512, Core i5-12500T and Intel UHD 770), edgemap and rastermap:
+
+      |                  | SoftBackend      | VulkanBackend    |
+      |------------------|------------------|------------------|
+      | OutlinedDonut    |  95   108 us     | 279   271 us     |
+      | PieChart         |  96    97 us     | 177   243 us     |
+      | DonutChart       | 121   130 us     | 305   332 us     |
+      | Gauge            | 154   141 us     | 146   186 us     |
+      | RoundedBox       |  30    30 us     | 243   174 us     |
+      | BoxBetweenPixels |  32    32 us     | 204   149 us     |
+      | Pill             | 6.4   7.2 us     |  31    24 us     |
+
+  On SoftBackend the two are level. On GPU boxes are faster, and rings level to 1.4 times
+  as slow: a row of the ring has the edges of both its halves, where a quarter in an
+  edgemap of its own had its own few. The numbers are with the shader leaving a band at the
+  first edge that has all of the pixel left of it, see the next point: before that the
+  rings took 382, 341, 521 and 259 us, 1.4-1.9 times the edgemap ones. And they are
+  from before the index of a color was read only where needed, further down, which has
+  the rings at 0.8-1.2 times.
+  On the three GPU backends that run here both are within 12 levels of ReferenceBackend in
+  every pixel, where the edgemap ones have specks of 56 and 76.
+- **The rastermap shader leaves a band at the first edge that has all of the pixel left of
+  it,** as the edges after it have nothing of the pixel: one more condition in its loop.
+  On VulkanBackend (Intel UHD 770) that took nothing from any of 61 rastermap tests (the
+  most is +1.0%) and 28-36% off the rings, 13% off boxes and waves, 43% off the chart
+  (5.0 to 2.9 ms) and the mosaic of 300 triangles (36.8 to 21.2 ms).
+- **A search for the first edge that is not left of the pixel was tried in the same shader
+  and taken out again.** Bands of more than 8 edges searched the positions GpuRastermap
+  keeps for warps, in at most 8 steps. With it the chart took 1.3 ms and the mosaic 7.6,
+  but everything of few edges 30-60% more than before: a triangle 193 us for 122, a wave
+  322 for 226. Mesa says why (`INTEL_DEBUG=fs`): with the search in it the shader no longer
+  compiles for 16 pixels at a time ("SIMD16 FS compile failed: Failure to register
+  allocate") and runs 8 at a time, whether a band is searched or not. So a search is for a
+  shader of its own, chosen for rastermaps of many edges in a band. Not done.
+- **The index of a color is read where that color has part of the pixel,** in both
+  rastermap shaders (2026-12-01). They read the index for every edge they passed, to have
+  it for the next one, which is a read of the buffer for each edge left of the pixel and
+  none of them used. Now it is read behind `part > 0`, and once after the loop for what is
+  right of the last edge passed. VulkanBackend (Intel UHD 770), before and after: rings
+  270, 242, 332 and 186 us to 229, 209, 273 and 160, which is 0.8-1.2 times the edgemap
+  ones, boxes 175, 149 and 23.2 to 160, 138 and 21.8, a wave 196 to 179, the chart 2.9 to
+  2.3 ms, the mosaic 21.0 to 15.9 ms, and the edgemap tests drawn by rastermap 2-17% less.
+  Through a Warpmap it is within what can be measured for waves (283 to 281, 180 to 174)
+  and 3-5% for figures (446 to 424, 560 to 543, 1340 to 1282). All tests as before on
+  VulkanBackend, SdlGpuBackend and GlBackend. Not run on DX12Backend, whose bytecode has
+  to be made again on Windows for it.
+- **Tried with it and left out: a simple rastermap through a Warpmap working out where its
+  band is,** in place of reading the row and the band, as all its rows have one band of
+  the same number of edges. No gain: the waves the same, figures 1-5% more.
+- **CircleSkin and PieMeterSkin draw with RastermapRing** when given a factory, which is
+  `Blueprint::rastermapFactory` for now, left where `edgemapFactory` was as it gets that
+  name back. A unit test has both come out as close to what they draw without a factory as
+  a ring made into a rastermap is to `drawRing()`.
+- **To do when the names change:** `rastermapFactory` of AreaChart and AreaScrollChart was
+  moved to its place among the members of the blueprint, and goes back.
+- **EdgemapDisplay needs no twin:** it draws an edgemap it is given and asks it for its size,
+  which is the same with the class that takes over the name.
+- **Left:** the names: edgemaps taken out, and rastermaps given their name.
+
+### Rastermaps in place of edgemaps: the plan that was followed (2026-11-30 to 2026-12-02)
+
+Rastermaps are to take the place of edgemaps and their name, once they do all edgemaps do. The
+state before this work is the tag `rastermaps-checkpoint-1`, to go back to if it is a dead end.
+Decided:
+
+- **The Edgemap API may change,** what is wanted is that the same things can be done. New
+  edgemaps go along rows, and turning them is for the widget that draws them.
+- **Simple and complex, decided when the rastermap is created** and by nothing else: simple
+  is what edgemaps are today, with edge data that can be changed, complex is the generic
+  case. They are one structure, and simple is a guarantee about its layout, one value of an
+  enum that may get more (`Rastermap::Layout`, see "Rastermaps: lists" under Decided). GPU
+  backends may have a shader for each if that makes more than a little difference.
+- **Positions are 32 bits.**
+
+In this order:
+
+1. **Done:** positions at the top and at the bottom of bands as separate lists, shared between
+   bands and rows, see "Rastermaps: lists" under Decided.
+2. **Done:** changing part of the edge data of a simple rastermap, as
+   `Edgemap::importSamples()` does: a range of edges as well as of samples, and the existing
+   tests for edgemaps that have flat colors and don't tile run against it, see "Rastermaps:
+   samples" under Decided. For complex ones only if a use for it turns up.
+3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
+   is where it varies, see "Rastermaps: tints" under Decided.
+4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
+   and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
+   plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
+   drawn through a Warpmap, the C API, plugins and streams, see under Decided.
+   Decided with Tord 2026-12-01 for the GPU backends:
+   - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
+     those that runs here, then the others from the same shaders.
+   - One buffer for each rastermap with a strip worked out beforehand for each edge of each
+     band, as GpuEdgemap has for each edge of each column, though they can't be shared
+     between bands as the lists are: about 20 bytes an edge.
+   - The shader goes through all edges of the bands of a row, to begin with. A search, which
+     the lists being in order allows, if figures of many edges turn out to matter.
+   - Every class of rastermap has `create()`, as surfaces and edgemaps have. Factories are
+     for what is to work with any backend.
+
+5. **Done:** what is built on edgemaps has twins built on rastermaps, and the widgets and
+   skins draw with those, see "Rastermaps: the generators ported" under Decided.
+6. **Done 2026-12-02:** edgemaps taken out, and rastermaps given their name, see "Edgemaps
+   taken out, and rastermaps given their name" below. Decided with Tord 2026-12-01:
+   - **Not before Tord has built and run MetalBackend and DX12Backend,** while the edgemap
+     suites of gfxdevicetester are there to compare with. DX12Backend was run 2026-12-01,
+     see "Rastermaps: GPU backends". For MetalBackend Tord said 2026-12-02 to go ahead and
+     that he tests it later, so it has never been compiled with rastermaps.
+   - **The plugin interface loses its edgemap calls and breaks:** `wg_edgemap_calls`,
+     `wg_edgemapfactory_calls` and the edgemap draws of `wg_gfxdevice_calls` go, no stubs.
+     Plugins are rebuilt.
+   - **A StreamPlayer refuses older streams,** in place of skipping their edgemaps.
+
+An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
+same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
+EdgemapCompareTests writes the samples of a wave into both and gets the same pixels, within 2
+levels. So rastermaps can hold all that edgemaps do, and what edgemaps can't: shapes that aren't
+a height for each x, more than 16 segments, and rings and boxes in one piece where EdgemapRing
+and EdgemapBox turn and mirror several.
+
+What rastermaps lack to stand in for them:
+
+- **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
+  good, see "Rastermaps: samples" under Decided.)
+
+Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
+rastermap strip kernel and turned drawing in place (see Decided):
+
+- Upright, down columns: 181 us as edgemap, 192 as a simple rastermap turned. With new
+  samples for every draw 198 and 211.
+- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us as
+  edgemap, 55 as rastermap.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 153 us to draw,
+  less than either, but 0.7 ms to generate, so not for a chart that moves.
+- Size: 7.7 KB as edgemap, 13.5 KB as rastermap, simple or written row by row, of which 7.7
+  are its samples. 32 KB as the upright figure.
+
+Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
+
+Edgemaps are in AreaChart, AreaScrollChart, EdgemapDisplay, the rings PieMeterSkin and
+CircleSkin draw when given an edgemap factory, the legacy charts, the plugin interface, the
+stream and all backends: about 2700 lines for backends, C API, plugin and shaders alone.
+
+### Edgemaps taken out, and rastermaps given their name (2026-12-02)
+
+Tord's go-ahead 2026-12-02, with MetalBackend to be tested by him later. Done in two commits:
+the edgemaps that were taken out, with everything that drew, made, sent or tested them, and
+then the names changed. The tag `rastermaps-checkpoint-3` is the state before, with both.
+
+- **What went:** Edgemap, EdgemapFactory, EdgemapWave, EdgemapRing, EdgemapBox and EdgemapShape
+  as they were, the edgemap classes and factories of every backend, GpuEdgemap, StreamEdgemap
+  and PluginEdgemap with their factories, their part of the C API and of the plugin interface,
+  `drawEdgemap()` and the other draws of Device, the commands DrawEdgemap, TileEdgemap and
+  WarpDrawEdgemap of Backend with what drew them in every backend, the segment strip kernels
+  of SoftBackend with `setSegmentStripKernel()`, the pixel shaders `ps_segments.hlsl` and
+  `ps_warp_edgemap.hlsl`, the stream chunks 21 to 26 and 29, and their tests. About 16000
+  lines.
+- **The names:** every `Rastermap` is `Edgemap` and every `rastermap` is `edgemap`, in classes,
+  functions, files and folders: Edgemap, EdgemapFactory, EdgemapFigure, EdgemapPolyline,
+  EdgemapOutline, EdgemapWave, EdgemapShape, EdgemapRing, EdgemapBox, GpuEdgemap, SoftEdgemap
+  and so on for the backends, StreamEdgemap, PluginEdgemap, `Device::drawEdgemap()`,
+  `flipDrawEdgemap()`, `tileEdgemap()`, `flipTileEdgemap()`, `warpDrawEdgemap()` and
+  `flipWarpDrawEdgemap()`, `Base::setDefaultEdgemapFactory()`, `wax_createEdgemap()`. The
+  vertex shader the old pixel shader shared with the new one, `vs_segments.hlsl`, is
+  `vs_edgemap.hlsl`. Most of what was written against the old class by name keeps its name
+  and gets another class under it, see "Edgemaps" in MIGRATION_GUIDE.md for what to change.
+- **`Blueprint::edgemapFactory`** of AreaChart, AreaScrollChart, CircleSkin and PieMeterSkin is
+  what it was called before the generators were ported, at its place among the members.
+- **The stream protocol is 3.7, and a StreamPlayer refuses what is older.** Tord decided
+  that older streams are refused, not skipped through, and the number then was 3.6. But 3.6
+  was what this branch wrote while it had both kinds, and with the old commands gone from
+  `Backend::Command` those after them have other numbers, so a stream of 3.6 would be played
+  wrong without a word. The chunks of the new edgemaps keep their numbers, 36 to 43. Those of
+  the old, 21 to 26 and 29, are left out of use, so that a chunk number never means two things.
+- **The plugin interface breaks, with no stubs,** as decided: `wg_edgemap_calls` and
+  `wg_edgemapfactory_calls` are those of the new edgemaps, the old edgemap calls of
+  `wg_gfxdevice_calls` are gone from the middle of it and the new ones are at its end.
+  `PluginGfxDevice::create()` takes the factory of the new edgemaps where it took that of the
+  old, and a plugin's `init()` gets its handle as before.
+- **`StreamPlayer::create()` takes the factory to make edgemaps with,** as it did. While there
+  were both it asked the backend for the factory of rastermaps.
+- **The C API of the software backend and of the stream** had functions to make an edgemap
+  without a factory, with and without samples. They are `wax_createSoftEdgemap()` and
+  `wax_createStreamEdgemap()`, with a blueprint only.
+- **`Backend::maxEdges()` is gone** (Tord, 2026-12-02), as it had nothing to tell any more:
+  every backend draws any edgemap. With it `wax_backendMaxEdges()` and the `maxEdges` that
+  StreamBackend and StreamDeviceFactory were made with, also in `wax_createStreamBackend()`.
+  It was left at first, returning `Edgemap::maxBandEdges()` from every backend.
+- **streamanalyzer lists the edgemaps of a stream** with EdgemapDisplay, which shows the new
+  ones. It listed the old ones only.
+- **gfxdevicetester:** the suites are EdgemapTests (the waves from samples, with the test names
+  the suite of that name had), EdgemapPolylineTests, EdgemapFigureTests, EdgemapShapeTests,
+  EdgemapWaveTests, EdgemapRingTests, EdgemapBoxTests, EdgemapWarpTests and EdgemapTintTests.
+  The tests that drew an old edgemap among other things, BlendRuleTests, LayerRoundTripTests
+  and WarpTests, draw the same picture with a new one, turned over and drawn turned back.
+  TintTests and EdgemapTintTests have theirs along rows, so their pictures are others than
+  they were.
+- **Unit tests:** those of the old classes went, after what they tested that the new did not
+  was moved: a ring and a box against `drawRing()` and `drawRoundedBox()`, with the bounds
+  they had, and the middle of the rows where a circle begins. Where a rastermap was
+  compared with an edgemap there is now something else that is known of it, see "What the
+  unit tests compare with" in KNOWN_ISSUES.md. Measured for the bounds that are new:
+  SoftBackend is within 2 levels of ReferenceBackend for a wave without Tints and up to 8
+  with a radial Tint, which is the table SoftBackend has Tints in, while a Tint of a wave is
+  within 1 level of the same Tint on the device. A wave is within 2 levels of the polygon
+  between its lines made by EdgemapFigure. Through a Warpmap at most 40 values of a 128 x 128
+  canvas are more than 8 levels from ReferenceBackend. A ring with slices is up to 78% off
+  `drawRing()` in single pixels where lines between slices end, which the old rings were
+  too: the test that had the two the same to the pixel said so.
+- **What the old had that the new has not:** see KNOWN_ISSUES.md. No `exportSamples()`,
+  which the old only declared, and no kernel by hand for RGB_565_sRGB.
+
+Run after each of the two commits, on a Core i5-12500T with an Intel UHD 770 (Mesa):
+
+- **unittester passes.**
+- **gfxdevicetester on SoftBackend differs in 10 tests of 309,** the 10 it differed in of
+  351 before: CanvasWithoutAlpha and PaintEdges of BlendRuleTests, BlendModes of
+  RoundedBoxTests, Perspective of WarpTests and six of LineCapTests. By the same amounts
+  but for the three that draw an edgemap, those of BlendRuleTests and WarpTests, which
+  are a little closer than they were. The 42 tests fewer are
+  the suites of the old edgemaps and the halves of tests that drew the same by both.
+- **VulkanBackend and SdlGpuBackend differ in 4,** GlBackend in 5, which are those in
+  KNOWN_ISSUES.md from before: Mipmapped_0.4, the two of ReadbackTests and
+  CanvasWithoutAlpha, and DrawToRGB_565_linear on GL. Run after the names changed, with the
+  shaders made again from the HLSL under its new names.
+- **Not built here:** MetalBackend and DX12Backend, and what is only built on macOS or
+  Windows. Their code was changed by the same edits as the others and read through. The
+  Metal shaders are made again here. The DX12 bytecode is not, see KNOWN_ISSUES.md.
+- **MetalBackend built and run by Tord the same day** (Cocoa/Metal): one error, MetalEdgemap
+  reading a protected member of MetalBackend that the old class was a friend for (3bf8e00b),
+  then all 309 tests of gfxdevicetester with the 4 differing that differ on VulkanBackend.
+- **Timed on VulkanBackend, where it is as before the names changed:** rings 230, 208, 273
+  and 161 us for 229, 209, 273 and 160, the chart 2.25 ms for 2.26, the mosaic 15.9 ms for
+  15.9, boxes 161, 139 and 21.8 us for 160, 138 and 21.8, a wave 178 us for 179, and through
+  a Warpmap 282, 176, 429, 546 and 1283 us for 281, 174, 424, 543 and 1282. Not timed on the
+  software backends, whose kernels are those that drew rastermaps.
+
+### Edgemaps on a RGB_565_sRGB canvas (2026-12-02)
+
+Tord: edgemaps have to be drawn as fast as can be on an ARM Cortex-M7 with a canvas of 565
+sRGB, and the kernel written by hand that the edgemaps before them had there is missed.
+Measured on x86 (Core i5-12500T), by time and by instructions with callgrind, as there is
+nothing to compile for ARM or run it with on the machine yet. Tord installs that later. The
+table of what it comes to is in KNOWN_ISSUES.md.
+
+- **What the kernel by hand gained was one thing:** in a run of a color that is not opaque, a
+  pixel that was as the one before it got what that one became. Over a flat background it
+  was 3.7 times as fast as the kernel of the kernel sets for it, over one where no pixel is
+  as the one before only 1.2 times. With opaque colors the two were level.
+- **The edgemap strip kernel does that now,** for every format of 1, 2 or 4 bytes and every
+  blend mode: 64 us for 168 for a translucent wave on a flat canvas, 4-5% more where no
+  pixel is as the one before.
+- **No kernel by hand for the new edgemaps,** as that was what there was to gain by one.
+- **A pixel an edge passes through is not clamped** when the edgemap kernel blends it with
+  BlendMode::Blend on a canvas without alpha: its colors are added up by parts that are 4096
+  together at most, each multiplied by its alpha, so what comes of it is within range. The
+  kernel says so to `_blend_coverage_pixel()` with INRANGE. Shapes and warps are clamped as
+  before. 5-7% of an opaque wave and a ring.
+- **A row that is one band of all its height has a loop of its own in the kernel,** as every
+  row of a wave is and most rows of other figures: the same without going through bands.
+  4-7%.
+- **Left out: one table for each channel when a 565 pixel is packed,** where there are two,
+  to 8 bits and from that to 5 or 6. Tried: 1-2% of an opaque wave and 15% of a translucent
+  one where every pixel is worked out, for four tables of 4 KB. Tord: it probably trashes
+  the cache too much.
+- **All of it draws the pixels it drew:** every test of gfxdevicetester on SoftBackend has
+  the result it had, and unittester passes.
+- **Counted as ARM code since 2026-12-02,** when Tord installed `qemu-user`,
+  `qemu-system-arm`, `g++-arm-linux-gnueabihf` and `gcc-arm-none-eabi` with newlib. Wax, the
+  software backend and the benchmark are compiled with
+  `arm-linux-gnueabihf-g++ -O3 -mthumb -march=armv7-a+fp -mtune=cortex-m7`, linked static, and
+  run by `qemu-arm -one-insn-per-tb -d exec,nochain`, whose log has a line for each
+  instruction run: Ubuntu's QEMU has no plugins to count with. A frame is the difference
+  between runs of 7 frames and of 2, less the same for the background alone. The same
+  checksums of the canvas as on x86. Instructions for a frame, in thousands:
+
+      |                              | Old, by hand | Before | Shortcut | Now  |
+      |------------------------------|--------------|--------|----------|------|
+      | Wave, opaque                 | 1014         | 1033   | 1034     |  972 |
+      | Wave, translucent, flat back | 1255         | 2552   | 1384     | 1268 |
+      | Wave, translucent, rows back | 2927         | 2553   | 2795     | 2574 |
+      | Ring                         |  921         |  885   |  843     |  765 |
+
+  "Before" is the kernel as it was when the names changed, "Shortcut" with a pixel that is
+  as the one before it getting what that one became, "Now" also without clamps and with the
+  loop for rows of one band. The shortcut costs 9% where no pixel is as the one before,
+  more than the 4-5% it did on x86, and the other two take that back. The kernel by hand
+  was the slowest of all there, and no faster than the kernel sets with opaque colors.
+- **Not done: the same on bare metal,** with `arm-none-eabi-g++ -mcpu=cortex-m7` and
+  `qemu-system-arm -M mps2-an500`, which is the code the target gets. Wax has to be built
+  for newlib for that, with a start-up and a linker script for the board.
+
+
+### EdgemapRing and EdgemapBox written row by row (2026-12-02)
+
+Asked by Tord before the branch was merged: do the subclasses of EdgemapShape use edgemaps as
+they can be used, with a figure in one part and bands for circles that are round? They did
+not: they laid a shape out as pieces with the same regions on every row, took a sample where
+each row begins and ends and had edges go straight between, which is what edgemaps of columns
+took. Tord's decisions: rewrite before the merge, a tolerance of 4/64 pixel to start with, and
+settable if that costs little in code and time. It is `Blueprint::tolerance` of both.
+
+- **A subclass tells what regions a row meets,** `_regions(y)`, from left to right with where
+  each ends, and EdgemapShape writes the rows. The regions on the line between two rows are
+  worked out once for both. Those in the middle of a band tell if edges straight through it
+  are within the tolerance of the shape, measured across the edge, and if not the band is
+  halved, down to a 64th of a row. EdgemapShape is 700 lines where it was 830, EdgemapRing
+  600 where it was 1250 and EdgemapBox 370 where it was 790, headers and licenses counted.
+- **The same regions in every row.** An edge is drawn from where a region ends at the top of a
+  band to where it ends at the bottom, so the rows of a band are to have the same regions.
+  A region a row doesn't reach is given without width: the hub in a row above it, a slice
+  whose lines the row meets outside the room for slices. Where that can't be kept the shape
+  has an event, a height given to `_setShape()`: level edges, the center of a ring where rows
+  turn from the slices above it to those below, and the top and bottom of each circle. A row
+  is cut at an event on a 64th of it, with the regions a little above the event on one side
+  and a little below on the other. An event between two 64ths has that 64th written with
+  edges straight down.
+- **Tried first: regions with a key, and rows compared.** Rows with other keys had something
+  begin or end between them, and the 64th where was looked for by halving. No events to
+  tell of, but each such place took 12 rows worked out, and a ring has two for every line
+  between slices: 240 us to make a donut of 40 slices where the pieces took 77. It is 95 now.
+- **Where a line between slices meets a circle is not an event.** It would cut the row there
+  for every line. The slice ends where the line is, or where the room for slices begins or
+  ends if the line is outside it, so its end turns sharply inside a band. An edge that turns
+  is farthest from a straight one where it turns, up to twice what the middle of the band
+  tells, so the regions count their turns (`Region::turns`) and a band where an end has
+  turned once is held to half the tolerance, one where it has turned more is halved.
+- **The top of a circle has to be an event.** Without, a band with the top inside it has an
+  edge from nothing at its top to the width at its bottom, and the middle may tell nothing of
+  it: 13% off in the pixels at the top and bottom of every circle that was between rows, at
+  any tolerance. And an edge that leaves an event as a circle leaves its top is farthest from
+  a straight one a quarter into the band, a fifth farther than in the middle, which bands
+  next to an event are held to (`c_fromEvent`).
+- **A ring row has no search in it.** The lines a row above the center meets are those pointing
+  up, in the order they are met from the left, which is clockwise from 9 o'clock, and the
+  other way around below. Both lists are made when the spec is set, with the slope of each
+  line and the color left of it, so a row is a multiplication for each line. Before that each
+  row was cut where it met anything, the cuts sorted and each part told what it was by its
+  middle, with a division and a search through the slices: twice the time.
+- **`lround()` was a quarter of the time,** called for both ends of every region of every
+  band. Positions are not negative, so they are rounded by adding a half.
+- **Measured** against `drawRing()` and `drawRoundedBox()` by ReferenceBackend, canvas of 256 x
+  256, drawn by SoftBackend, Core i5-12500T, at the tolerance of 4/64. Worst pixel as a part
+  of full difference, pixels more than 1/16 off, bytes of the edgemap, and time to make it
+  and to draw it:
+
+      |                             | Pieces                       | Row by row                   |
+      |-----------------------------|------------------------------|------------------------------|
+      | Disc with outline, 200 px   | 11%   52   7.3 KB  30  26 us |  4%  0   5.8 KB  20  26 us   |
+      | Pie of 7 slices, 200 px     | 18%   23   7.2 KB  28  25 us |  4%  0   6.5 KB  29  26 us   |
+      | The same between pixels     | 46%   24   8.7 KB  34  30 us |  5%  0   6.8 KB  31  28 us   |
+      | Donut of 7, outline and hub | 25%  202  14.2 KB  48  44 us |  5%  0  10.6 KB  40  45 us   |
+      | Thin ring, 200 px           | 11%   52   5.7 KB  27  22 us |  5%  0   5.8 KB  19  23 us   |
+      | Donut of 40 slices          | 82%  163  21.0 KB  77  57 us |  3%  0  16.3 KB  95  55 us   |
+      | Donut of 24 px              | 39%   52   3.0 KB  10   9 us |  5%  0   3.3 KB  12  11 us   |
+      | Button 200 x 60             | 11%   16   0.8 KB   7   7 us |  4%  0   1.1 KB   6   8 us   |
+      | Panel 220 x 180, off pixels | 42%  733   1.9 KB  17  16 us |  6%  1   2.1 KB  15  19 us   |
+      | Pill 120 x 40, outline 1.5  | 50%  208   1.1 KB   5   8 us |  3%  0   1.4 KB   5   9 us   |
+      | Box 24 x 24                 | 31%   67   0.5 KB   3   6 us |  6%  0   0.7 KB   3   6 us   |
+
+  At a tolerance of 2/64 the worst pixel is 2-3% off, for up to 25% more bytes and time to
+  make. At 1/64 it is 1-2%, which is what SoftBackend is from ReferenceBackend when it draws
+  the ring itself, for up to 70% more bytes and 60% more time, small shapes the most. Boxes
+  are 0.2-0.3 KB larger than as pieces and take up to 3 us more to draw, as their corners
+  have two to three bands in a row where they had one. Unit tests hold rings and boxes to
+  the tolerance (`c_within16th`, `toleranceTest`), and gfxdevicetester differs where it did:
+  10 tests on SoftBackend, 4 on Vulkan and SDL_GPU, 5 on GL, of 309. Not built for DX12 or
+  Metal.
+- **Tints of the spec** (asked by Tord the same day: "apply tint from the specs so tint can
+  be set on every separate surface"). RingSpec and RoundedBoxSpec had a Tint for each color
+  already: each slice, outline, hub and back, fill and outline. They were ignored. A subclass
+  now gives EdgemapShape a Tint for each color and the rect they are placed in, and the
+  edgemap gets a Tint of its own for each (`placedTint()`): the stops multiplied by the
+  color, which is the Tint multiplied by the color as stops are interpolated straight, since
+  an edgemap has a color or a Tint and not both. And the geometry moved from the rect of the
+  spec to that of the edgemap, which is whole pixels and for a ring without back color only
+  the circle: begin and end of a linear one so that the position along the gradient is the
+  same at every point also when the rects differ more one way than the other, center and
+  radius of a radial one. A mix is made of its parts made so. Drawn by ReferenceBackend, a
+  ring and a box with Tints of every kind are within the tolerance of `drawRing()` and
+  `drawRoundedBox()` by the same backend, on pixels, between them and in a rect wider than
+  the ring (`tintsTest`). A Tint set, changed or taken away keeps the edgemap, as a color.
+  EdgemapShape keeps the Tints, so those of `spec()` stay.
+- **SoftBackend crashed on an edgemap without Tints drawn after one whose Tint varies down
+  its rows only,** found by the tests of the above: the way through for edgemaps with nothing
+  that varies left the count of colors with such Tints as the edgemap before had it. Fixed
+  (`m_nEdgemapColumnSlots`), and in `tintsTest`.
+- **Not done:** an update that writes only the rows that have changed. See KNOWN_ISSUES.md.
 
 ### Build setup (2026-11)
 

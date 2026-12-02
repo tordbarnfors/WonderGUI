@@ -149,37 +149,49 @@ namespace wg
 
 	using wax::DynamicBuffer;
 
-	//____ wax_edgemap.h ___________________________________________________________
+	//____ wax_edgemap.h _________________________________________________________
 
 	using wax::Edgemap_p;
 	using wax::Edgemap_wp;
 	using wax::Edgemap;
 
-	//____ wax_edgemapbox.h ________________________________________________________
-
-	using wax::EdgemapBox_p;
-	using wax::EdgemapBox_wp;
-	using wax::EdgemapBox;
-
-	//____ wax_edgemapfactory.h ____________________________________________________
+	//____ wax_edgemapfactory.h __________________________________________________
 
 	using wax::EdgemapFactory_p;
 	using wax::EdgemapFactory_wp;
 	using wax::EdgemapFactory;
 
-	//____ wax_edgemapring.h _______________________________________________________
+	//____ wax_edgemapfigure.h ___________________________________________________
 
-	using wax::EdgemapRing_p;
-	using wax::EdgemapRing_wp;
-	using wax::EdgemapRing;
+	using wax::EdgemapFigure_p;
+	using wax::EdgemapFigure_wp;
+	using wax::EdgemapFigure;
 
-	//____ wax_edgemapshape.h ______________________________________________________
+	//____ wax_edgemappolyline.h _________________________________________________
+
+	using wax::EdgemapPolyline_p;
+	using wax::EdgemapPolyline_wp;
+	using wax::EdgemapPolyline;
+
+	//____ wax_edgemapshape.h ____________________________________________________
 
 	using wax::EdgemapShape_p;
 	using wax::EdgemapShape_wp;
 	using wax::EdgemapShape;
 
-	//____ wax_edgemapwave.h _______________________________________________________
+	//____ wax_edgemapring.h _____________________________________________________
+
+	using wax::EdgemapRing_p;
+	using wax::EdgemapRing_wp;
+	using wax::EdgemapRing;
+
+	//____ wax_edgemapbox.h ______________________________________________________
+
+	using wax::EdgemapBox_p;
+	using wax::EdgemapBox_wp;
+	using wax::EdgemapBox;
+
+	//____ wax_edgemapwave.h _____________________________________________________
 
 	using wax::EdgemapWave_p;
 	using wax::EdgemapWave_wp;

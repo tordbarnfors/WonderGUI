@@ -34,6 +34,7 @@
 #include <wax_c_font.h>
 #include <wax_c_device.h>
 #include <wax_c_edgemap.h>
+#include <wax_c_edgemapfactory.h>
 #include <wax_c_warpmap.h>
 #include <wax_c_blurbrush.h>
 
@@ -199,7 +200,6 @@ typedef struct wg_gfxdevice_calls_struct
 	wax_canvasInfo		(*getCanvasRef)(wax_obj device, wax_canvasRef ref);
 	wax_obj				(*canvasLayers)(wax_obj device);
 	wax_obj				(*surfaceFactory)(wax_obj device);
-	wax_obj				(*edgemapFactory)(wax_obj device);
 	int					(*maxSegments)();
 	wax_sizeSPX			(*canvasSize)(wax_obj device);
 	int					(*setClipList)(wax_obj device, int nRectangles, const wax_rectSPX* pRectangles);
@@ -248,8 +248,6 @@ typedef struct wg_gfxdevice_calls_struct
 	void				(*flipTile)(wax_obj device, const wax_rectSPX* dest, wax_gfxFlip flip, wax_coordSPX shift);
 	void				(*scaleTile)(wax_obj device, const wax_rectSPX* dest, float scale, wax_coordSPX shift);
 	void				(*scaleFlipTile)(wax_obj device, const wax_rectSPX* dest, float scale, wax_gfxFlip flip, wax_coordSPX shift);
-	void				(*drawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj edgemap);
-	void				(*flipDrawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj edgemap, wax_gfxFlip flip);
 	void				(*blitNinePatch)(wax_obj device, const wax_rectSPX* dstRect, const wax_borderSPX* dstFrame, const wax_ninePatch* patch, int scale);
 
 	void				(*setBlurMatrices)(wax_obj device, wax_spx radius, const float red[9], const float green[9], const float blue[9] );
@@ -275,8 +273,6 @@ typedef struct wg_gfxdevice_calls_struct
 	void				(*clearTintColor)(wax_obj device);
 	int					(*hasTintColor)(wax_obj device);
 
-	void				(*tileEdgemap)(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_coordSPX shift);
-	void				(*flipTileEdgemap)(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX shift);
 
 	void				(*drawRoundedBox)(wax_obj device, const wax_roundedBoxSpec* spec);
 	void				(*drawRing)(wax_obj device, const wax_ringSpec* spec);
@@ -284,10 +280,17 @@ typedef struct wg_gfxdevice_calls_struct
 	wax_obj				(*warpmapFactory)(wax_obj device);
 	void				(*warpBlit)(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_coordSPX sourceOffset);
 	void				(*warpBlitRect)(wax_obj device, wax_coordSPX dest, wax_obj warpmap, const wax_rectSPX* source, wax_coordSPX sourceOffset);
-	void				(*warpDrawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset);
 
 	void				(*drawLineWithCaps)(wax_obj device, wax_coordSPX begin, wax_coordSPX end, wax_color color, wax_spx thickness, wax_lineCap beginCap, wax_lineCap endCap);
 	void				(*drawStraightLineWithCaps)(wax_obj device, wax_coordSPX begin, wax_direction dir, wax_spx length, wax_color color, wax_spx thickness, wax_lineCap beginCap, wax_lineCap endCap);
+
+	wax_obj				(*edgemapFactory)(wax_obj device);
+	void				(*drawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj edgemap);
+	void				(*flipDrawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj edgemap, wax_gfxFlip flip);
+	void				(*tileEdgemap)(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_coordSPX shift);
+	void				(*flipTileEdgemap)(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX shift);
+	void				(*warpDrawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset);
+	void				(*flipWarpDrawEdgemap)(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX sourceOffset);
 
 } wg_gfxdevice_calls;
 
@@ -442,36 +445,6 @@ typedef struct wg_surfacefactory_calls_struct
 } wg_surfacefactory_calls;
 
 
-//____ wg_edgemap_calls ______________________________________________________
-
-typedef struct wg_edgemap_calls_struct
-{
-	int					structSize;
-
-	wax_sizeI			(*edgemapPixelSize)(wax_obj edgemap);
-	int					(*setRenderSegments)(wax_obj edgemap, int nSegments);
-	int					(*getRenderSegments)(wax_obj edgemap);
-
-	int					(*setEdgemapColors)(wax_obj edgemap, int begin, int end, const wax_color * pColors);
-	const wax_color *  	(*edgemapFlatColors)(wax_obj edgemap);
-
-	int					(*edgemapSegments)(wax_obj edgemap);
-	int					(*edgemapSamples)(wax_obj edgemap);
-	int 				(*importSpxSamples)(wax_obj edgemap, wax_sampleOrigo origo, const wax_spx* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
-	int 				(*importFloatSamples)(wax_obj edgemap, wax_sampleOrigo origo, const float* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
-	int 				(*exportSpxSamples)(wax_obj edgemap, wax_sampleOrigo origo, wax_spx* pDestination, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
-	int 				(*exportFloatSamples)(wax_obj edgemap, wax_sampleOrigo origo, float* pDestination, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
-
-	void				(*exportBounds)( wax_obj edgemap, wax_spx * pMinMaxOutput, int nSections, int sectionWidth, int topEdge, int bottomEdge, int mapOffset, int minMaxPitch );
-
-	int					(*setEdgemapTints)(wax_obj edgemap, int begin, int end, const wax_obj * pTints );
-	wax_obj				(*edgemapTint)(wax_obj edgemap, int segment);
-
-	int					(*edgemapIsTiling)(wax_obj edgemap);
-} wg_edgemap_calls;
-
-
-
 //____ wg_warpmap_calls ______________________________________________________
 
 typedef struct wg_warpmap_calls_struct
@@ -505,18 +478,34 @@ typedef struct wg_warpmapfactory_calls_struct
 } wg_warpmapfactory_calls;
 
 
-//____ wg_edgemapfactory_calls ________________________________________________
+//____ wg_edgemap_calls ____________________________________________________
+//
+// What a plugin does to the edgemap the host has for it. The plugin keeps the content
+// itself as well, so nothing is read back.
+
+typedef struct wg_edgemap_calls_struct
+{
+	int					structSize;
+
+	int					(*setEdgemapColors)(wax_obj edgemap, int begin, int end, const wax_color* pColors);
+	int					(*setEdgemapTints)(wax_obj edgemap, int begin, int end, const wax_obj* pTints);
+	int					(*importEdgemapContent)(wax_obj edgemap, const wax_edgemapContent* pContent);
+	int					(*importEdgemapSpxSamples)(wax_obj edgemap, const wax_spx* pSource, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd, int edgePitch, int samplePitch);
+	int					(*setEdgemapEdgeColor)(wax_obj edgemap, int edge, int color);
+	int					(*setRenderEdges)(wax_obj edgemap, int nEdges);
+
+} wg_edgemap_calls;
+
+
+//____ wg_edgemapfactory_calls ______________________________________________
 
 typedef struct wg_edgemapfactory_calls_struct
 {
 	int					structSize;
 
 	wax_obj				(*createEdgemap)(wax_obj factory, const wax_edgemapBP* blueprint);
-	wax_obj				(*createEdgemapFromFloats)(wax_obj factory, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float* pSamples, int edges, int edgePitch, int samplePitch);
-	wax_obj				(*createEdgemapFromSpx)(wax_obj factory, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx* pSamples, int edges, int edgePitch, int samplePitch);
 
 } wg_edgemapfactory_calls;
-
 
 
 //____ wg_plugincapsule_calls __________________________________________________
@@ -606,14 +595,14 @@ typedef struct wg_plugin_interface_struct
 //	wg_streamreader_calls *		pStreamReader;
 	wg_surface_calls *			pSurface;
 	wg_surfacefactory_calls *	pSurfaceFactory;
-	wg_edgemap_calls*			pEdgemap;
-	wg_edgemapfactory_calls*	pEdgemapFactory;
 	wg_hostbridge_calls *		pHostBridge;
 	wg_plugincapsule_calls *	pPluginCapsule;
 	wg_blurbrush_calls *		pBlurbrush;
 	wg_tint_calls *				pTint;
 	wg_warpmap_calls *			pWarpmap;
 	wg_warpmapfactory_calls *	pWarpmapFactory;
+	wg_edgemap_calls *		pEdgemap;
+	wg_edgemapfactory_calls *	pEdgemapFactory;
 
 } wg_plugin_interface;
 

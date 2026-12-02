@@ -22,9 +22,9 @@
 #include <wg_plugincalls.h>
 #include <wg_plugingfxdevice.h>
 #include <wg_pluginwarpmap.h>
+#include <wg_pluginedgemap.h>
 #include <algorithm>
 #include <wg_pluginsurface.h>
-#include <wg_pluginedgemap.h>
 #include <wg_pluginsurfacefactory.h>
 #include <wg_plugincanvaslayers.h>
 
@@ -105,13 +105,6 @@ namespace wg
         return m_pSurfaceFactory;
 	}
 
-    //____ edgemapFactory() ______________________________________________________
-
-    EdgemapFactory_p PluginGfxDevice::edgemapFactory()
-    {
-        return m_pEdgemapFactory;
-    }
-
     //____ warpmapFactory() ______________________________________________________
 
     WarpmapFactory_p PluginGfxDevice::warpmapFactory()
@@ -124,6 +117,21 @@ namespace wg
         }
 
         return m_pWarpmapFactory;
+    }
+
+    //____ edgemapFactory() ____________________________________________________
+    // The factory of the host device, if it has one.
+
+    EdgemapFactory_p PluginGfxDevice::edgemapFactory()
+    {
+        if (!m_pEdgemapFactory)
+        {
+            wax_obj cFactory = PluginCalls::gfxDevice->edgemapFactory(m_cDevice);
+            if (cFactory)
+                m_pEdgemapFactory = PluginEdgemapFactory::create(cFactory);
+        }
+
+        return m_pEdgemapFactory;
     }
 
     //____ setClipList() _________________________________________________________
@@ -629,34 +637,6 @@ namespace wg
 		PluginCalls::gfxDevice->rotScaleBlur(m_cDevice, (wax_rectSPX*)&dest, rotationDegrees, scale, { srcCenter.x, srcCenter.y }, { destCenter.x, destCenter.y });
 	}
 
-    //____ drawEdgemap() _____________________________________________________
-
-    void PluginGfxDevice::drawEdgemap(CoordSPX dest, Edgemap* pEdgemap)
-    {
-        PluginCalls::gfxDevice->drawEdgemap(m_cDevice, { dest.x,dest.y }, static_cast<PluginEdgemap*>(pEdgemap)->cObject());
-    }
-
-    //____ flipDrawEdgemap() _____________________________________________________
-
-    void PluginGfxDevice::flipDrawEdgemap(CoordSPX dest, Edgemap* pEdgemap, GfxFlip flip)
-    {
-        PluginCalls::gfxDevice->flipDrawEdgemap(m_cDevice, { dest.x,dest.y }, static_cast<PluginEdgemap*>(pEdgemap)->cObject(), (wax_gfxFlip) flip);
-    }
-
-    //____ tileEdgemap() _____________________________________________________
-
-    void PluginGfxDevice::tileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, CoordSPX shift)
-    {
-        PluginCalls::gfxDevice->tileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, static_cast<PluginEdgemap*>(pEdgemap)->cObject(), { shift.x,shift.y });
-    }
-
-    //____ flipTileEdgemap() _________________________________________________
-
-    void PluginGfxDevice::flipTileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, GfxFlip flip, CoordSPX shift)
-    {
-        PluginCalls::gfxDevice->flipTileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, static_cast<PluginEdgemap*>(pEdgemap)->cObject(), (wax_gfxFlip) flip, { shift.x,shift.y });
-    }
-
     //____ warpBlit() ________________________________________________________
 
     // Warpmaps need to be the host's, created through our warpmapFactory().
@@ -685,14 +665,6 @@ namespace wg
             PluginCalls::gfxDevice->warpBlitRect(m_cDevice, { dest.x, dest.y }, cWarpmap, (const wax_rectSPX*)&source, { sourceOffset.x, sourceOffset.y });
     }
 
-    //____ warpDrawEdgemap() _________________________________________________
-
-    void PluginGfxDevice::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset)
-    {
-        if (wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__))
-            PluginCalls::gfxDevice->warpDrawEdgemap(m_cDevice, { dest.x, dest.y }, cWarpmap, static_cast<PluginEdgemap*>(pEdgemap)->cObject(), { sourceOffset.x, sourceOffset.y });
-    }
-
     //____ drawRoundedBox() ___________________________________________________
     //
     // The host gets its own copies of the Tints.
@@ -718,6 +690,64 @@ namespace wg
             PluginCalls::object->release(box.fillTint);
         if (box.outlineTint)
             PluginCalls::object->release(box.outlineTint);
+    }
+
+    //____ drawEdgemap() ____________________________________________________
+
+    // Edgemaps need to be the host's, created through our edgemapFactory().
+
+    static wax_obj hostEdgemap(Edgemap* pEdgemap, const Object* pCaller, const char* pFunc)
+    {
+        if (!pEdgemap || !pEdgemap->isInstanceOf(PluginEdgemap::TYPEINFO))
+        {
+            wax::Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap not created by the EdgemapFactory of the device.",
+                                pCaller, &PluginGfxDevice::TYPEINFO, pFunc, __FILE__, __LINE__);
+            return nullptr;
+        }
+
+        return static_cast<PluginEdgemap*>(pEdgemap)->cObject();
+    }
+
+    void PluginGfxDevice::drawEdgemap(CoordSPX dest, Edgemap * pEdgemap)
+    {
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->drawEdgemap(m_cDevice, { dest.x, dest.y }, cEdgemap);
+    }
+
+    void PluginGfxDevice::flipDrawEdgemap(CoordSPX dest, Edgemap * pEdgemap, GfxFlip flip)
+    {
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->flipDrawEdgemap(m_cDevice, { dest.x, dest.y }, cEdgemap, (wax_gfxFlip) flip);
+    }
+
+    void PluginGfxDevice::tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift)
+    {
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->tileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, cEdgemap, { shift.x, shift.y });
+    }
+
+    void PluginGfxDevice::flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift)
+    {
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->flipTileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, cEdgemap, (wax_gfxFlip) flip, { shift.x, shift.y });
+    }
+
+    void PluginGfxDevice::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset)
+    {
+        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
+        wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__);
+
+        if (cWarpmap && cEdgemap)
+            PluginCalls::gfxDevice->warpDrawEdgemap(m_cDevice, { dest.x, dest.y }, cWarpmap, cEdgemap, { sourceOffset.x, sourceOffset.y });
+    }
+
+    void PluginGfxDevice::flipWarpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, GfxFlip flip, CoordSPX sourceOffset)
+    {
+        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
+        wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__);
+
+        if (cWarpmap && cEdgemap)
+            PluginCalls::gfxDevice->flipWarpDrawEdgemap(m_cDevice, { dest.x, dest.y }, cWarpmap, cEdgemap, (wax_gfxFlip) flip, { sourceOffset.x, sourceOffset.y });
     }
 
     //____ drawRing() _________________________________________________________

@@ -23,19 +23,16 @@
 #define	WAX_METALEDGEMAPFACTORY_DOT_H
 #pragma once
 
-
 #include <wax_edgemapfactory.h>
 
 namespace wax
 {
 
-
 	class MetalEdgemapFactory;
 	typedef	StrongPtr<MetalEdgemapFactory>	MetalEdgemapFactory_p;
-	typedef	WeakPtr<MetalEdgemapFactory>	MetalEdgemapFactory_wp;
+	typedef	WeakPtr<MetalEdgemapFactory>		MetalEdgemapFactory_wp;
 
-
-	//____ MetalEdgemapFactory _______________________________________________________
+	//____ MetalEdgemapFactory ______________________________________________
 
 	class MetalEdgemapFactory : public EdgemapFactory
 	{
@@ -45,7 +42,6 @@ namespace wax
 
 		static MetalEdgemapFactory_p	create() { return MetalEdgemapFactory_p(new MetalEdgemapFactory()); }
 
-
 		//.____ Identification _________________________________________________
 
 		const TypeInfo&		typeInfo(void) const override;
@@ -53,22 +49,12 @@ namespace wax
 
 		//.____ Misc _______________________________________________________
 
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint) override;	
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
-		Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) override;
+		Edgemap_p	createEdgemap(const Edgemap::Blueprint& blueprint) override;
 
 	protected:
+		MetalEdgemapFactory() {}
 		virtual ~MetalEdgemapFactory() {}
 	};
+}
 
-
-	//==============================================================================
-
-} // namespace wax
-#endif // WAX_GLEDGEMAPFACTORY_DOT_H
-
-
-
-
-
-
+#endif //WAX_METALEDGEMAPFACTORY_DOT_H

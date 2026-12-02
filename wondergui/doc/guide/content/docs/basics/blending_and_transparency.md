@@ -101,7 +101,7 @@ With a paint mode, **a partially covered pixel is drawn as if the canvas had a m
 out = average( op(source, canvas) weighted by coverage,  canvas weighted by (1 − coverage) )
 ```
 
-A pixel crossed by several segments of an edgemap (also when warped) or a shape gets the average of what each segment gives its part of the pixel. The segments of a shape (fill and outline of a rounded box; back, outline, hub and slices of a ring) are drawn together, so the canvas doesn't show through where they meet.
+A pixel crossed by several colors of an edgemap (also when warped) or several segments of a shape gets the average of what each gives its part of the pixel. The segments of a shape (fill and outline of a rounded box; back, outline, hub and slices of a ring) are drawn together, so the canvas doesn't show through where they meet.
 
 Averages of colors are taken as **premultiplied colors**: each color counts by its alpha as well as by its area, so that a transparent part only makes the pixel more transparent and doesn't darken it.
 
@@ -115,7 +115,7 @@ With an effect mode, **a partially covered pixel gets the effect with a strength
 out = op(source with its alpha times coverage,  canvas)
 ```
 
-Where several segments of an edgemap or a shape share a pixel, they are combined into one source first: their premultiplied average weighted by the area each covers, with the alpha of them all together. Parts of the pixel not covered by any segment count as transparent, which has no effect.
+Where several colors of an edgemap or segments of a shape share a pixel, they are combined into one source first: their premultiplied average weighted by the area each covers, with the alpha of them all together. Parts of the pixel not covered by any of them count as transparent, which has no effect.
 
 For Multiply and Invert, and for Add and Subtract as long as they don't saturate, this is the same as averaging subpixels. For Min and Max, and where Add and Subtract saturate, it means that partial coverage gives a partial effect: a half covered pixel of a Max with white is raised to at least mid grey, rather than half of it to white.
 

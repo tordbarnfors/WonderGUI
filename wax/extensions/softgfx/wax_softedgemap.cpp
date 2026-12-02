@@ -21,107 +21,50 @@
 =========================================================================*/
 #include <wax_softedgemap.h>
 
-#include <cstring>
-
 namespace wax
 {
 
-const TypeInfo SoftEdgemap::TYPEINFO = { "SoftEdgemap", &Edgemap::TYPEINFO };
+	const TypeInfo SoftEdgemap::TYPEINFO = { "SoftEdgemap", &Edgemap::TYPEINFO };
 
+	//____ create() ____________________________________________________________
 
-//____ create() ______________________________________________________________
-
-SoftEdgemap_p	SoftEdgemap::create( const Blueprint& blueprint )
-{
-	if( !_validateBlueprint(blueprint) )
-		return nullptr;
-	
-	return SoftEdgemap_p( new SoftEdgemap(blueprint) );
-}
-
-SoftEdgemap_p SoftEdgemap::create( const Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	if( !_validateBlueprint(blueprint) )
-		return nullptr;
-
-	if(edges >= blueprint.segments )
-		return nullptr;
-
-	auto p = SoftEdgemap_p( new SoftEdgemap(blueprint) );
-
-	p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-	p->m_nbRenderSegments = edges+1;
-	
-	return p;
-}
-
-SoftEdgemap_p SoftEdgemap::create( const Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	if( !_validateBlueprint(blueprint) )
-		return nullptr;
-
-	if(edges >= blueprint.segments )
-		return nullptr;
-	
-	auto p = SoftEdgemap_p( new SoftEdgemap(blueprint) );
-
-	p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-	p->m_nbRenderSegments = edges+1;
-	
-	return p;
-}
-
-//____ constructor ___________________________________________________________
-
-SoftEdgemap::SoftEdgemap(const Blueprint& bp) : Edgemap(bp)
-{
-	_colorsUpdated(0, m_nbSegments);
-}
-
-//____ destructor ____________________________________________________________
-
-SoftEdgemap::~SoftEdgemap()
-{
-}
-
-//____ typeInfo() ____________________________________________________________
-
-const TypeInfo& SoftEdgemap::typeInfo(void) const
-{
-	return TYPEINFO;
-}
-
-//____ _samplesUpdated() _______________________________________________________
-
-void SoftEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
-{
-	// We do nothing.
-}
-
-//____ _colorsUpdated() ________________________________________________________
-
-void SoftEdgemap::_colorsUpdated(int beginSegment, int endSegment)
-{
-	RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
-
-	for (int seg = beginSegment; seg < endSegment; seg++)
+	SoftEdgemap_p SoftEdgemap::create(const Blueprint& blueprint)
 	{
-		if (m_pTints[seg])
-		{
-			m_segmentTints[seg].set(m_pTints[seg], rect);
-			m_transparentSegments[seg] = m_segmentTints[seg].isTransparent();
-			m_opaqueSegments[seg] = m_segmentTints[seg].isOpaque();
-		}
-		else
-		{
-			m_segmentTints[seg].setFlat(m_pFlatColors[seg].toLinear());
+		if (!_validateBlueprint(blueprint))
+			return nullptr;
 
-			int alpha = m_pFlatColors[seg].a;
-			m_transparentSegments[seg] = (alpha == 0);
-			m_opaqueSegments[seg] = (alpha == 4096);
+		return SoftEdgemap_p(new SoftEdgemap(blueprint));
+	}
+
+	//____ constructor _________________________________________________________
+
+	SoftEdgemap::SoftEdgemap(const Blueprint& bp) : Edgemap(bp)
+	{
+	}
+
+	//____ typeInfo() _________________________________________________________
+
+	const TypeInfo& SoftEdgemap::typeInfo(void) const
+	{
+		return TYPEINFO;
+	}
+
+	//____ _colorsUpdated() ___________________________________________________
+
+	void SoftEdgemap::_colorsUpdated(int begin, int end)
+	{
+		if (!hasTints())
+			return;
+
+		if (m_softTints.size() < size_t(nbColors()))
+			m_softTints.resize(nbColors());
+
+		const RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
+
+		for (int i = begin; i < end; i++)
+		{
+			if (m_tints[i])
+				m_softTints[i].set(m_tints[i], rect);
 		}
 	}
 }
-
-} // namespace wax
-

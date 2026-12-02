@@ -26,19 +26,17 @@ set( SOURCES
 	tests/shaperender.cpp
 	tests/shaperender.h
 	tests/shapecoverage.h
-	tests/edgemap.cpp
-	tests/edgemap.h
-	tests/edgemapring.cpp
-	tests/edgemapring.h
-	tests/edgemapwave.cpp
-	tests/edgemapwave.h
-	tests/edgemapbox.cpp
-	tests/edgemapbox.h
 	tests/warpmap.cpp
 	tests/warpmap.h
 	tests/warprender.cpp
 	tests/warprender.h
 	tests/linerender.cpp
+	tests/edgemap.cpp
+	tests/edgemap.h
+	tests/edgemapshape.cpp
+	tests/edgemapshape.h
+	tests/edgemapwave.cpp
+	tests/edgemapwave.h
 	tests/linerender.h
 	tests/textsystem.cpp
 	tests/textsystem.h
@@ -59,6 +57,7 @@ target_include_directories(unittester PRIVATE
 	${WAXSOFTGFX_INCDIRS}
 	${WAXGFXSTREAM_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WGPLUGIN_INCDIRS}
 	"${CMAKE_CURRENT_BINARY_DIR}"  # For generated header
 )
 
@@ -67,5 +66,7 @@ target_link_libraries(unittester PRIVATE
 	wondergui
 	waxsoftgfx
 	waxgfxstream
+	wgplugin
+	wgpluginhost
 )
 

@@ -19,7 +19,6 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-
 #include <wax_vulkanedgemap.h>
 #include <wax_base.h>
 
@@ -36,32 +35,6 @@ namespace wax
 			return nullptr;
 
 		return VulkanEdgemap_p(new VulkanEdgemap(blueprint));
-	}
-
-	VulkanEdgemap_p VulkanEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint) || edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = VulkanEdgemap_p(new VulkanEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
-	}
-
-	VulkanEdgemap_p VulkanEdgemap::create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch, int samplePitch)
-	{
-		if (!_validateBlueprint(blueprint) || edges >= blueprint.segments)
-			return nullptr;
-
-		auto p = VulkanEdgemap_p(new VulkanEdgemap(blueprint));
-
-		p->_importSamples(origo, pSamples, 0, edges, 0, p->samples(), edgePitch, samplePitch);
-		p->m_nbRenderSegments = edges + 1;
-
-		return p;
 	}
 
 	//____ constructor ___________________________________________________________
@@ -98,8 +71,8 @@ namespace wax
 
 	//____ _allocBuffer() ________________________________________________________
 	//
-	//TODO: There is one buffer and two frames in flight, so updating samples can change what
-	// the GPU is still reading for the previous frame, as for DX12Edgemap.
+	//TODO: There is one buffer and two frames in flight, so importing samples can change what
+	// the GPU is still reading for the previous frame.
 
 	float * VulkanEdgemap::_allocBuffer( size_t bytes )
 	{
@@ -110,6 +83,7 @@ namespace wax
 			if( !VulkanContext::isDeviceLost() )
 				Base::throwError(ErrorLevel::Error, ErrorCode::RenderFailure, "Failed to create buffer for edgemap.",
 					this, &TYPEINFO, __func__, __FILE__, __LINE__);
+
 			return nullptr;
 		}
 

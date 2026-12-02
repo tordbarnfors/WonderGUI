@@ -455,8 +455,7 @@ namespace wax
 				case Command::TileEdgemap:
 				{
 					int32_t	nRects = *p++;
-					int32_t transform = *p++;
-
+					int32_t flip = *p++;
 					p++;		// padding
 
 					uint32_t edgemap = readObjectIndex(p);
@@ -468,8 +467,7 @@ namespace wax
 
 					*m_pOStream << (cmd == Command::TileEdgemap ? "    TileEdgemap: " : "    DrawEdgemap: ");
 					printObject(edgemap);
-					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << transform
-						<< " split into " << nRects << " rectangles." << std::endl;
+					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << flip << " split into " << nRects << " rectangles." << std::endl;
 
 					_printRects(*m_pOStream, nRects, pRects);
 					pRects += nRects;
@@ -535,6 +533,7 @@ namespace wax
 					{
 						*m_pOStream << " edgemap: ";
 						printObject(params.edgemap);
+						*m_pOStream << " with transform: " << int(params.flip);
 					}
 
 					*m_pOStream << " at: " << params.dest.x << ", " << params.dest.y << " offset: " << params.sourceOffset.x << ", " << params.sourceOffset.y
@@ -645,7 +644,7 @@ namespace wax
 		return pFactory;
 	}
 
-	//____ edgemapFactory() ___________________________________________________
+	//____ edgemapFactory() _________________________________________________
 
 	EdgemapFactory_p BackendLogger::edgemapFactory()
 	{
@@ -673,22 +672,6 @@ namespace wax
 			*m_pOStream << "Called warpmapFactory(). Returned: " << pFactory.rawPtr() << std::endl;
 
 		return pFactory;
-	}
-
-	//____ maxEdges() _________________________________________________________
-
-	int BackendLogger::maxEdges() const
-	{
-		int maxEdges = 0;
-
-		if (m_pBackend)
-			maxEdges = m_pBackend->maxEdges();
-
-		if( m_pOStream )
-			*m_pOStream << "Called maxEdges(). Returned: " << maxEdges << std::endl;
-
-		return maxEdges;
-
 	}
 
 	//____ canBeBlitSource() __________________________________________________

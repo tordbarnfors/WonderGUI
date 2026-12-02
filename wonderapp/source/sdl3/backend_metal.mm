@@ -74,8 +74,7 @@ bool backend_specific_init()
 	auto pSurfaceFactory = MetalSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	auto pEdgemapFactory = MetalEdgemapFactory::create();
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	wg::Base::setDefaultEdgemapFactory(MetalEdgemapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 

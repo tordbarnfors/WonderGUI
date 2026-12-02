@@ -7,9 +7,9 @@ public class StreamBackend : Backend
 {
 
     //____ Constructor() ______________________________________________________
-    public StreamBackend(StreamEncoder encoder, int maxEdges = 15)
+    public StreamBackend(StreamEncoder encoder)
     {
-        _obj = wax_createStreamBackend(encoder.CHandle(), maxEdges);
+        _obj = wax_createStreamBackend(encoder.CHandle());
     }
 
     //____ DefineCanvas() _____________________________________________________
@@ -35,7 +35,7 @@ public class StreamBackend : Backend
     //____ DLL functions ______________________________________________________
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr wax_createStreamBackend(IntPtr streamEncoder, int maxEdges);
+    private static extern IntPtr wax_createStreamBackend(IntPtr streamEncoder);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern int wax_defineStreamBackendCanvasWithSurface(IntPtr streamBackend, CanvasRef canvas, IntPtr surface);

@@ -43,17 +43,6 @@ namespace wax
 	Edgemap_p GlEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint )
 	{
 		return GlEdgemap::create(blueprint);
-	}	
-
-	Edgemap_p GlEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return GlEdgemap::create(blueprint, origo, pSamples, edges, edgePitch, samplePitch);
 	}
-
-	Edgemap_p GlEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return GlEdgemap::create(blueprint, origo, pSamples, edges, edgePitch, samplePitch);
-	}
-
 
 } // namespace wax

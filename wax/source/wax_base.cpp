@@ -307,7 +307,7 @@ namespace wax
 		s_pContext->pDefaultSurfaceFactory = pFactory;
 	}
 
-	//____ setDefaultEdgemapFactory() ____________________________________________
+	//____ setDefaultEdgemapFactory() __________________________________________
 
 	void Base::setDefaultEdgemapFactory(EdgemapFactory* pFactory)
 	{

@@ -24,13 +24,13 @@
 
 #include <wax_streambackend.h>
 #include <wax_streamwarpmapfactory.h>
+#include <wax_streamedgemap.h>
+#include <wax_streamedgemapfactory.h>
 #include <wax_remotesurface.h>
 #include <wax_remotesurfacefactory.h>
 #include <wax_mirrorsurface.h>
 #include <wax_mirrorsurfacefactory.h>
 
-#include <wax_streamedgemap.h>
-#include <wax_streamedgemapfactory.h>
 
 
 using namespace wax;
@@ -39,9 +39,9 @@ inline StreamBackend* getPtr(wax_obj obj) {
 	return static_cast<StreamBackend*>(reinterpret_cast<Object*>(obj));
 }
 
-wax_obj wax_createStreamBackend(wax_obj streamEncoder, int maxEdges )
+wax_obj wax_createStreamBackend(wax_obj streamEncoder)
 {
-	auto pObj = StreamBackend::create( static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)), maxEdges);
+	auto pObj = StreamBackend::create( static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)));
 	pObj->retain();
 	return static_cast<Object*>(pObj.rawPtr());
 }
@@ -172,11 +172,7 @@ void wax_streamMirrorSurfacesAsNew(wax_obj mirrorSurfaceFactory)
 wax_obj wax_createStreamEdgemap(wax_obj streamEncoder, const wax_edgemapBP* blueprint )
 {
 	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
+	convertEdgemapBlueprint(&bp, blueprint);
 
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto p = StreamEdgemap::create(pEncoder, bp);
@@ -187,38 +183,10 @@ wax_obj wax_createStreamEdgemap(wax_obj streamEncoder, const wax_edgemapBP* blue
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
 
-wax_obj wax_createStreamEdgemapFromFloats(wax_obj streamEncoder, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch)
+wax_obj wax_createStreamWarpmapFactory(wax_obj streamEncoder)
 {
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
-	auto p = StreamEdgemap::create(pEncoder, bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
-	if( !p )
-		return nullptr;
-
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createStreamEdgemapFromSpx(wax_obj streamEncoder, const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
-	auto p = StreamEdgemap::create(pEncoder, bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
-	if( !p )
-		return nullptr;
-
+	auto p = StreamWarpmapFactory::create(pEncoder);
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -227,14 +195,6 @@ wax_obj wax_createStreamEdgemapFactory(wax_obj streamEncoder)
 {
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto p = StreamEdgemapFactory::create(pEncoder);
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createStreamWarpmapFactory(wax_obj streamEncoder)
-{
-	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
-	auto p = StreamWarpmapFactory::create(pEncoder);
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

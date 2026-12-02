@@ -19,7 +19,7 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#ifndef WAX_EDGEMAPFACTORY_DOT_H
+#ifndef	WAX_EDGEMAPFACTORY_DOT_H
 #define	WAX_EDGEMAPFACTORY_DOT_H
 #pragma once
 
@@ -28,21 +28,20 @@
 namespace wax
 {
 
-
 	class EdgemapFactory;
 	typedef	StrongPtr<EdgemapFactory>	EdgemapFactory_p;
 	typedef	WeakPtr<EdgemapFactory>	EdgemapFactory_wp;
 
-
-	//____ EdgemapFactory _______________________________________________________
+	//____ EdgemapFactory ___________________________________________________
 	/**
 	 * @brief Factory class for creating edgemaps.
 	 *
-	 * EdgemapFactory is the base class for all edgemap factories. The edgemap factories
-	 * are used by Wax objects that needs to dynamically create edgemaps as
-	 * part of their operation.
-	 *
-	 **/
+	 * EdgemapFactory is the base class of the edgemap factories. A backend draws the
+	 * edgemaps made by its own factory, see Backend::edgemapFactory(), as it does
+	 * surfaces. What makes edgemaps as part of what it does, such as
+	 * EdgemapPolyline and EdgemapFigure, is given a factory to make them with.
+	 */
+
 	class EdgemapFactory : public Object
 	{
 	public:
@@ -54,23 +53,12 @@ namespace wax
 
 		//.____ Misc _______________________________________________________
 
-		virtual Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint) = 0;
-		virtual Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) = 0;
-		virtual Edgemap_p createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch = 0, int samplePitch = 0) = 0;
+		virtual Edgemap_p	createEdgemap(const Edgemap::Blueprint& blueprint) = 0;
 
 	protected:
 		EdgemapFactory() {}
 		virtual ~EdgemapFactory() {}
 	};
+}
 
-
-	//==============================================================================
-
-} // namespace wax
-#endif // WAX_EDGEMAPFACTORY_DOT_H
-
-
-
-
-
-
+#endif //WAX_EDGEMAPFACTORY_DOT_H

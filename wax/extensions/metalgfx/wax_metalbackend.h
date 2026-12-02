@@ -56,7 +56,6 @@ namespace wax
 	class MetalBackend : public GpuBackend
 	{
 		friend class MetalSurface;
-		friend class MetalEdgemap;
 	public:
 		//.____ Creation ________________________________________________
 

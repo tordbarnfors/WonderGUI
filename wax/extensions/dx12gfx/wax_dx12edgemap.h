@@ -42,7 +42,7 @@ namespace wax
 	/**
 	 * @brief Edgemap for DX12Backend.
 	 *
-	 * GpuEdgemap fills in the buffer the shaders read, which this class gets from
+	 * GpuEdgemap fills in the buffer the shader reads, which this class gets from
 	 * DX12BufferPool.
 	 */
 
@@ -55,8 +55,6 @@ namespace wax
 		//.____ Creation __________________________________________
 
 		static DX12Edgemap_p	create(const Blueprint& blueprint);
-		static DX12Edgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const float* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
-		static DX12Edgemap_p	create(const Blueprint& blueprint, SampleOrigo origo, const spx* pSamples, int edges, int edgePitch = 0, int samplePitch = 0);
 
 
 		//.____ Identification __________________________________________

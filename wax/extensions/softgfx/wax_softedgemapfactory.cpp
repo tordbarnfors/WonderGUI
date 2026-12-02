@@ -25,8 +25,6 @@
 namespace wax
 {
 
-
-
 	const TypeInfo SoftEdgemapFactory::TYPEINFO = { "SoftEdgemapFactory", &EdgemapFactory::TYPEINFO };
 
 	//____ typeInfo() _________________________________________________________
@@ -36,24 +34,10 @@ namespace wax
 		return TYPEINFO;
 	}
 
+	//____ createEdgemap() __________________________________________________
 
-	//____ createEdgemap() __________________________________________________________
-
-
-	Edgemap_p SoftEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint )
+	Edgemap_p SoftEdgemapFactory::createEdgemap(const Edgemap::Blueprint& blueprint)
 	{
 		return SoftEdgemap::create(blueprint);
-	}	
-
-	Edgemap_p SoftEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return SoftEdgemap::create(blueprint, origo, pSamples, edges, edgePitch, samplePitch);
 	}
-
-	Edgemap_p SoftEdgemapFactory::createEdgemap( const Edgemap::Blueprint& blueprint, SampleOrigo origo, const spx * pSamples, int edges, int edgePitch, int samplePitch )
-	{
-		return SoftEdgemap::create(blueprint, origo, pSamples, edges, edgePitch, samplePitch);
-	}
-
-
-} // namespace wax
+}

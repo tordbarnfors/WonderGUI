@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <wax_edgemapwave.h>
+#include <wax_device.h>
 #include <wax_base.h>
 #include <wax_util.h>
 
@@ -28,7 +29,50 @@
 
 namespace wax
 {
-	const TypeInfo EdgemapWave::TYPEINFO = { "EdgemapWave", &EdgemapShape::TYPEINFO };
+	const TypeInfo EdgemapWave::TYPEINFO = { "EdgemapWave", &Object::TYPEINFO };
+
+	namespace
+	{
+		// A Tint for the edgemap of what the wave has it for: x and y have changed places,
+		// as the wave is turned in its edgemap.
+
+		Tint_p turnedTint( Tint * pTint )
+		{
+			if( !pTint )
+				return nullptr;
+
+			if( pTint->isMix() )
+			{
+				Tint_p	components[Tint::c_maxMixComponents];
+				Tint *	pointers[Tint::c_maxMixComponents];
+				float	weights[Tint::c_maxMixComponents];
+
+				const int nComponents = pTint->nbMixComponents();
+
+				for( int i = 0 ; i < nComponents ; i++ )
+				{
+					components[i] = turnedTint(pTint->mixComponent(i));
+					pointers[i] = components[i];
+					weights[i] = pTint->mixWeight(i);
+				}
+
+				return Tint::createMix(nComponents, pointers, weights);
+			}
+
+			Tint::Blueprint bp;
+
+			bp.begin = { pTint->begin().y, pTint->begin().x };
+			bp.end = { pTint->end().y, pTint->end().x };
+			bp.center = { pTint->center().y, pTint->center().x };
+			bp.radiusMode = pTint->radiusMode();
+			bp.radius = bp.radiusMode == TintRadius::Fit ? SizeF( pTint->radius().h, pTint->radius().w ) : pTint->radius();
+			bp.shape = pTint->shape();
+			bp.spread = pTint->spread();
+			bp.stops.assign(pTint->stops(), pTint->stops() + pTint->nbStops());
+
+			return Tint::create(bp);
+		}
+	}
 
 
 	//.____ create() _____________________________________________________________
@@ -41,19 +85,19 @@ namespace wax
 	//____ constructor ___________________________________________________________
 
 	EdgemapWave::EdgemapWave( const Blueprint& bp )
-	: 	m_color(bp.color),
+	: 	m_size(Util::roundToPixels(bp.size)),
+		m_origo(bp.origo),
+		m_color(bp.color),
 		m_outlineColor(bp.outlineColor),
 		m_pTint(bp.tint),
-		m_bOptimizeDirtRange(bp.optimize),
 		m_pOutlineTint(bp.outlineTint),
-		m_origo(bp.origo),
 		m_pFactory(bp.factory),
-		m_size(Util::roundToPixels(bp.size))
+		m_bOptimizeDirtRange(bp.optimize)
 	{
 		m_nbSamples = m_size.w + 1;
 
-		m_pieces.resize(1);
-		m_pieces[0].flip = bp.flip;
+		m_pMapTint = turnedTint(m_pTint);
+		m_pMapOutlineTint = turnedTint(m_pOutlineTint);
 
 		m_bHasOutlines = bp.topOutlineThickness > 0 || bp.bottomOutlineThickness > 0;
 
@@ -70,8 +114,8 @@ namespace wax
 
 		//
 
-		m_topSamplesPadding = (bp.topOutlineThickness/2 / 64) + 1;
-		m_bottomSamplesPadding = (bp.bottomOutlineThickness/2 / 64) + 1;
+		m_topSamplesPadding = (m_topBrush.thickness/2 / 64) + 1;
+		m_bottomSamplesPadding = (m_bottomBrush.thickness/2 / 64) + 1;
 
 		_setupBuffer(m_nbSamples, m_bOptimizeDirtRange);
 
@@ -153,17 +197,18 @@ namespace wax
 		return true;
 	}
 
-
 	//____ setTint() ___________________________________________________________
 	/**
 	 * @brief Set a Tint for the fill, overriding the fill color.
 	 *
-	 * The Tint is placed in the rectangle of the wave, before flip.
+	 * The Tint is placed in the rectangle of the wave, as it is before any flip
+	 * it is drawn with.
 	 */
 
 	void EdgemapWave::setTint( Tint * pTint )
 	{
 		m_pTint = pTint;
+		m_pMapTint = turnedTint(pTint);
 		m_bColorsChanged = true;
 	}
 
@@ -183,19 +228,59 @@ namespace wax
 	/**
 	 * @brief Set a Tint for the outlines, overriding the outline color.
 	 *
-	 * The Tint is placed in the rectangle of the wave, before flip.
+	 * The Tint is placed in the rectangle of the wave, as it is before any flip
+	 * it is drawn with.
 	 */
 
 	void EdgemapWave::setOutlineTint( Tint * pTint )
 	{
 		m_pOutlineTint = pTint;
+		m_pMapOutlineTint = turnedTint(pTint);
 		m_bColorsChanged = true;
 	}
 
+	//____ _convertSample() ______________________________________________________
+	// A sample as given, from the origo of the wave, to spx from its top.
+
+	spx EdgemapWave::_convertSample( spx sample ) const
+	{
+		const spx height = m_size.h * 64;
+
+		switch( m_origo )
+		{
+			case SampleOrigo::MiddleUp:
+				return height / 2 - sample;
+			case SampleOrigo::MiddleDown:
+				return height / 2 + sample;
+			case SampleOrigo::Bottom:
+				return height - sample;
+			default:
+				return sample;
+		}
+	}
+
+	spx EdgemapWave::_convertSample( float sample ) const
+	{
+		// A fraction of the height, or of half of it from the middle.
+
+		const spx height = m_size.h * 64;
+
+		switch( m_origo )
+		{
+			case SampleOrigo::MiddleUp:
+				return spx(sample * -(height / 2) + height / 2);
+			case SampleOrigo::MiddleDown:
+				return spx(sample * (height / 2) + height / 2);
+			case SampleOrigo::Bottom:
+				return spx(sample * -height + height);
+			default:
+				return spx(sample * height);
+		}
+	}
 
 	//____ setSamples() __________________________________________________________
 
-	void EdgemapWave::setSamples( int sampleBegin, int sampleEnd, spx * pTopSamples, spx * pBottomSamples )
+	void EdgemapWave::setSamples( int sampleBegin, int sampleEnd, const spx * pTopSamples, const spx * pBottomSamples )
 	{
 		limit(sampleBegin, 0, m_nbSamples);
 		limit(sampleEnd, sampleBegin, m_nbSamples);
@@ -203,28 +288,14 @@ namespace wax
 		if( sampleBegin == sampleEnd )
 			return;
 
-		if( m_bOptimizeDirtRange )
-		{
-			if( pTopSamples )
-				_optimizeRangeSetSamples(m_pTopSamples + sampleBegin, m_pTopSamples + sampleEnd, pTopSamples, m_pTopSamples);
+		if( pTopSamples )
+			_setSamples(m_pTopSamples + sampleBegin, m_pTopSamples + sampleEnd, pTopSamples, m_pTopSamples);
 
-			if( pBottomSamples )
-				_optimizeRangeSetSamples(m_pBottomSamples + sampleBegin, m_pBottomSamples + sampleEnd, pBottomSamples, m_pBottomSamples);
-		}
-		else
-		{
-			if( pTopSamples )
-				Edgemap::convertSamples(m_pTopSamples + sampleBegin, pTopSamples, m_origo, m_size.h*64, 1, sampleEnd-sampleBegin, 0, 1, 0, 1);
-
-			if( pBottomSamples )
-				Edgemap::convertSamples(m_pBottomSamples + sampleBegin, pBottomSamples, m_origo, m_size.h*64, 1, sampleEnd-sampleBegin, 0, 1, 0, 1);
-
-			m_dirtBegin = std::min(sampleBegin,m_dirtBegin);
-			m_dirtEnd = std::max(sampleEnd,m_dirtEnd);
-		}
+		if( pBottomSamples )
+			_setSamples(m_pBottomSamples + sampleBegin, m_pBottomSamples + sampleEnd, pBottomSamples, m_pBottomSamples);
 	}
 
-	void EdgemapWave::setSamples( int sampleBegin, int sampleEnd, float * pTopSamples, float * pBottomSamples )
+	void EdgemapWave::setSamples( int sampleBegin, int sampleEnd, const float * pTopSamples, const float * pBottomSamples )
 	{
 		limit(sampleBegin, 0, m_nbSamples);
 		limit(sampleEnd, sampleBegin, m_nbSamples);
@@ -232,132 +303,64 @@ namespace wax
 		if( sampleBegin == sampleEnd )
 			return;
 
+		if( pTopSamples )
+			_setSamples(m_pTopSamples + sampleBegin, m_pTopSamples + sampleEnd, pTopSamples, m_pTopSamples);
+
+		if( pBottomSamples )
+			_setSamples(m_pBottomSamples + sampleBegin, m_pBottomSamples + sampleEnd, pBottomSamples, m_pBottomSamples);
+	}
+
+	//____ _setSamples() _________________________________________________________
+	// Samples of a line, as given. If set to, those at the beginning and at the end that are
+	// what they were are left out of what is to be updated.
+
+	template<class T>
+	void EdgemapWave::_setSamples( spx * pDestBegin, spx * pDestEnd, const T * pSource, spx * pSampleStart )
+	{
 		if( m_bOptimizeDirtRange )
 		{
-			if( pTopSamples )
-				_optimizeRangeSetSamples(m_pTopSamples + sampleBegin, m_pTopSamples + sampleEnd, pTopSamples, m_pTopSamples);
+			while( pDestBegin < pDestEnd && _convertSample(*pSource) == *pDestBegin )
+			{
+				pDestBegin++;
+				pSource++;
+			}
 
-			if( pBottomSamples )
-				_optimizeRangeSetSamples(m_pBottomSamples + sampleBegin, m_pBottomSamples + sampleEnd, pBottomSamples, m_pBottomSamples);
+			while( pDestBegin < pDestEnd && _convertSample(pSource[pDestEnd - pDestBegin - 1]) == pDestEnd[-1] )
+				pDestEnd--;
 		}
-		else
-		{
-			if( pTopSamples )
-				Edgemap::convertSamples(m_pTopSamples + sampleBegin, pTopSamples, m_origo, m_size.h*64, 1, sampleEnd-sampleBegin, 0, 1, 0, 1);
 
-			if( pBottomSamples )
-				Edgemap::convertSamples(m_pBottomSamples + sampleBegin, pBottomSamples, m_origo, m_size.h*64, 1, sampleEnd-sampleBegin, 0, 1, 0, 1);
+		if( pDestEnd == pDestBegin )
+			return;
 
-			m_dirtBegin = std::min(sampleBegin,m_dirtBegin);
-			m_dirtEnd = std::max(sampleEnd,m_dirtEnd);
-		}
+		for( spx * p = pDestBegin ; p < pDestEnd ; p++ )
+			* p = _convertSample(*pSource++);
+
+		m_dirtBegin = std::min(int(pDestBegin - pSampleStart),m_dirtBegin);
+		m_dirtEnd = std::max(int(pDestEnd - pSampleStart),m_dirtEnd);
 	}
-
-	//____ _optimizeRangeSetSamples() ____________________________________________
-
-	void EdgemapWave::_optimizeRangeSetSamples( spx * _pDestBegin, spx * _pDestEnd, const spx * pSource, spx * pSampleStart )
-	{
-		spx * pDestBegin = _pDestBegin;
-		spx * pDestEnd = _pDestEnd;
-
-		int nbSamples = int(pDestEnd - pDestBegin);
-		int allocBytes= nbSamples * sizeof(spx);
-		spx * pConverted = (spx*) Base::memStackAlloc(allocBytes);
-		Edgemap::convertSamples(pConverted, pSource, m_origo, m_size.h*64, 1, nbSamples, 0, 1, 0, 1);
-
-		int bufferBeg = 0;
-		int bufferEnd = nbSamples;
-
-		while( pDestBegin < pDestEnd && pConverted[bufferBeg] == pDestBegin[0] )
-		{
-			pDestBegin++;
-			bufferBeg++;
-		}
-
-		while( pDestBegin < pDestEnd && pConverted[bufferEnd-1] == pDestEnd[-1] )
-		{
-			pDestEnd--;
-			bufferEnd--;
-		}
-
-		if( pDestEnd > pDestBegin )
-		{
-			memcpy( pDestBegin, pConverted + bufferBeg, (pDestEnd-pDestBegin)*sizeof(spx) );
-
-			m_dirtBegin = std::min(int(pDestBegin - pSampleStart),m_dirtBegin);
-			m_dirtEnd = std::max(int(pDestEnd - pSampleStart),m_dirtEnd);
-		}
-
-		Base::memStackFree(allocBytes);
-	}
-
-	void EdgemapWave::_optimizeRangeSetSamples( spx * _pDestBegin, spx * _pDestEnd, const float * pSource, spx * pSampleStart )
-	{
-		spx * pDestBegin = _pDestBegin;
-		spx * pDestEnd = _pDestEnd;
-
-		int nbSamples = int(pDestEnd - pDestBegin);
-		int allocBytes= nbSamples * sizeof(spx);
-		spx * pConverted = (spx*) Base::memStackAlloc(allocBytes);
-		Edgemap::convertSamples(pConverted, pSource, m_origo, m_size.h*64, 1, nbSamples, 0, 1, 0, 1);
-
-		int bufferBeg = 0;
-		int bufferEnd = nbSamples;
-
-		while( pDestBegin < pDestEnd && pConverted[bufferBeg] == pDestBegin[0] )
-		{
-			pDestBegin++;
-			bufferBeg++;
-		}
-
-		while( pDestBegin < pDestEnd && pConverted[bufferEnd-1] == pDestEnd[-1] )
-		{
-			pDestEnd--;
-			bufferEnd--;
-		}
-
-		if( pDestEnd > pDestBegin )
-		{
-			memcpy( pDestBegin, pConverted + bufferBeg, (pDestEnd-pDestBegin)*sizeof(spx) );
-
-			m_dirtBegin = std::min(int(pDestBegin - pSampleStart),m_dirtBegin);
-			m_dirtEnd = std::max(int(pDestEnd - pSampleStart),m_dirtEnd);
-		}
-
-		Base::memStackFree(allocBytes);
-	}
-
 
 	//____ setFlatTopLine() ______________________________________________________
 
 	void EdgemapWave::setFlatTopLine( int sampleBegin, int sampleEnd, spx sample )
 	{
-		spx out = Edgemap::convertSample(sample, m_origo, m_size.h*64);
-
-		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, out);
+		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample));
 	}
 
 	void EdgemapWave::setFlatTopLine( int sampleBegin, int sampleEnd, float sample )
 	{
-		spx out = Edgemap::convertSample(sample, m_origo, m_size.h*64);
-
-		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, out);
+		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample));
 	}
 
 	//____ setFlatBottomLine() ___________________________________________________
 
 	void EdgemapWave::setFlatBottomLine( int sampleBegin, int sampleEnd, spx sample )
 	{
-		spx out = Edgemap::convertSample(sample, m_origo, m_size.h*64);
-
-		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, out);
+		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample));
 	}
 
 	void EdgemapWave::setFlatBottomLine( int sampleBegin, int sampleEnd, float sample )
 	{
-		spx out = Edgemap::convertSample(sample, m_origo, m_size.h*64);
-
-		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, out);
+		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample));
 	}
 
 	//____ generate() ____________________________________________________________
@@ -366,6 +369,12 @@ namespace wax
 		that a draw holds (or anyone else) is left as it is and a new one made in its place, with
 		all samples. A new size also takes a new edgemap. Otherwise colors are set and changed
 		samples imported into the one we have.
+
+		An edgemap keeps its edges in order, and takes those that are not as an error to make
+		the best of. So the edges are put in order here, at every sample: the lines change
+		places where they cross, and an outline of the bottom line stays below that of the top
+		line. All edges are imported together, as edges that give way to each other between
+		imports would not come out as given.
 	*/
 
 	void EdgemapWave::generate()
@@ -373,7 +382,7 @@ namespace wax
 		if( m_dirtEnd - m_dirtBegin <= 0 && !m_bColorsChanged && !m_bSizeChanged )
 			return;
 
-		if( m_bSizeChanged || _isEdgemapHeld() )
+		if( m_bSizeChanged || !m_pEdgemap || _isEdgemapHeld() )
 		{
 			_regenEdgemap();								// Current size and colors, no samples.
 			m_dirtBegin = 0;
@@ -385,10 +394,8 @@ namespace wax
 		m_bColorsChanged = false;
 		m_bSizeChanged = false;
 
-		if( m_dirtEnd - m_dirtBegin <= 0  )
+		if( m_dirtEnd - m_dirtBegin <= 0 || !m_pEdgemap )
 			return;
-
-		Edgemap * pEdgemap = m_pieces[0].pEdgemap;
 
 		// Copy first/last samples to padding if changed.
 
@@ -433,21 +440,15 @@ namespace wax
 			memcpy(pBuffer, m_pTopSamples + dirtBegin, dirtSize*sizeof(spx) );
 			memcpy(pBuffer+dirtSize, m_pBottomSamples + dirtBegin, dirtSize*sizeof(spx) );
 
-			// Loop through new edges and fix possible issues.
+			// The lines change places where they cross.
 
- 			for (int i = 0; i < dirtSize; i++)
+			for (int i = 0; i < dirtSize; i++)
 			{
-				// Flip lines if they cross
-
 				if( pBuffer[i] > pBuffer[i+dirtSize])
 					std::swap( pBuffer[i], pBuffer[i+dirtSize]);
 			}
 
-
-			// Update edgemap.
-
-			pEdgemap->importSamples(SampleOrigo::Top, pBuffer, 0, 1, dirtBegin, dirtEnd);
-			pEdgemap->importSamples(SampleOrigo::Top, pBuffer + dirtSize, 1, 2, dirtBegin, dirtEnd);
+			m_pEdgemap->importSamples(pBuffer, 0, 2, dirtBegin, dirtEnd);
 
 			Base::memStackFree(allocated);
 		}
@@ -460,11 +461,9 @@ namespace wax
 			_drawLine(m_pTopSamples + dirtBegin, pBuffer, pBuffer + dirtSize, dirtSize, m_topBrush );
 			_drawLine(m_pBottomSamples + dirtBegin, pBuffer+dirtSize*2, pBuffer + dirtSize*3, dirtSize, m_bottomBrush );
 
-			// Loop through new edges and fix possible issues.
-
 			for (int i = 0; i < dirtSize; i++)
 			{
-				// Flip lines if they cross
+				// The lines change places where they cross.
 
 				if( pBuffer[i] > pBuffer[i+dirtSize*2])
 				{
@@ -482,16 +481,52 @@ namespace wax
 				}
 			}
 
-			// Update edgemap.
-
-			pEdgemap->importSamples(SampleOrigo::Top, pBuffer, 0, 2, dirtBegin, dirtEnd);
-			pEdgemap->importSamples(SampleOrigo::Top, pBuffer + dirtSize*2, 2, 4, dirtBegin, dirtEnd);
+			m_pEdgemap->importSamples(pBuffer, 0, 4, dirtBegin, dirtEnd);
 
 			Base::memStackFree(allocated);
 		}
 
 		m_dirtBegin = m_nbSamples;
 		m_dirtEnd = 0;
+	}
+
+	//____ edgemapFlip() _______________________________________________________
+	/*
+		The wave is turned in its edgemap so that x and y have changed places, which is
+		GfxFlip::Rot90FlipX. This is that followed by the flip of the wave.
+	*/
+
+	GfxFlip EdgemapWave::edgemapFlip( GfxFlip flip )
+	{
+		static const GfxFlip s_flips[GfxFlip_size] =
+		{
+			GfxFlip::Rot90FlipX,		// None
+			GfxFlip::Rot90,				// FlipX
+			GfxFlip::Rot270,			// FlipY
+			GfxFlip::FlipX,				// Rot90
+			GfxFlip::None,				// Rot90FlipX
+			GfxFlip::Rot180,			// Rot90FlipY
+			GfxFlip::Rot90FlipY,		// Rot180
+			GfxFlip::Rot270,			// Rot180FlipX
+			GfxFlip::Rot90,				// Rot180FlipY
+			GfxFlip::FlipY,				// Rot270
+			GfxFlip::Rot180,			// Rot270FlipX
+			GfxFlip::None				// Rot270FlipY
+		};
+
+		const int index = int(flip);
+
+		return index >= 0 && index < GfxFlip_size ? s_flips[index] : GfxFlip::Rot90FlipX;
+	}
+
+	//____ draw() ________________________________________________________________
+
+	void EdgemapWave::draw( Device * pDevice, CoordSPX offset, GfxFlip flip )
+	{
+		generate();
+
+		if( m_pEdgemap )
+			pDevice->flipDrawEdgemap( offset, m_pEdgemap, edgemapFlip(flip) );
 	}
 
 	//____ _setFlatLine() _______________________________________________________
@@ -613,80 +648,69 @@ namespace wax
 		brush.influenceSlope[nSteps+3] 	= 0;
 	}
 
-	//____ _updateEdgemapColors() ______________________________________________________
+	//____ _updateEdgemapColors() ______________________________________________
+	// Color 0 is that of the fill, color 1 that of the outlines, if there are any.
 
 	void EdgemapWave::_updateEdgemapColors()
 	{
-		Edgemap * pEdgemap = m_pieces[0].pEdgemap;
+		if( !m_pEdgemap )
+			return;
 
-		Color	colors[5];
-		int nSegments = _generateColorPalette(colors);
-		pEdgemap->setColors( 0, nSegments, colors );
+		const int nColors = m_bHasOutlines ? 2 : 1;
 
-		if( m_pTint || m_pOutlineTint )
-		{
-			Tint_p	tints[5];
-			_generateTintPalette(tints);
-			pEdgemap->setColors( 0, nSegments, tints );
-		}
+		const Color	colors[2] = { m_color, m_outlineColor };
+		const Tint_p tints[2] = { m_pMapTint, m_pMapOutlineTint };
+
+		m_pEdgemap->setColors( 0, nColors, colors );
+
+		if( m_pMapTint || (m_bHasOutlines && m_pMapOutlineTint) )
+			m_pEdgemap->setTints( 0, nColors, tints );
 	}
 
-	//____ _regenEdgemap() ______________________________________________________
+	//____ _regenEdgemap() _____________________________________________________
+	/*
+		A new edgemap of the size the wave has, turned, with its colors and without
+		samples: all edges at the right side, which is nothing to draw.
+	*/
 
 	void EdgemapWave::_regenEdgemap()
 	{
-		EdgemapFactory_p pFactory = _factoryOrDefault(m_pFactory);
+		EdgemapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultEdgemapFactory();
 
-		Color	colors[5];
-		Tint_p	tints[5];
+		m_pEdgemap = pFactory ? pFactory->createEdgemap( WAXBP(Edgemap, _.size = { m_size.h, m_size.w }, _.colors = m_bHasOutlines ? 2 : 1,
+																	_.edges = m_bHasOutlines ? 4 : 2, _.layout = Edgemap::Layout::Simple ) ) : nullptr;
 
-		int nSegments = _generateColorPalette( colors );
-		_generateTintPalette( tints );
+		if( !m_pEdgemap )
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "EdgemapWave has no edgemap factory to make its edgemap with: none in its blueprint and no default one in Base, or the factory failed.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return;
+		}
 
-		bool bTints = m_pTint || m_pOutlineTint;
+		// Right of each edge: the fill between the lines, or outline, fill and outline, and
+		// nothing after the last.
 
-		m_pieces[0].pEdgemap = pFactory->createEdgemap( WAXBP(Edgemap, _.colors = colors, _.tints = bTints ? tints : nullptr, _.size = m_size, _.segments = nSegments ) );
+		if( m_bHasOutlines )
+		{
+			m_pEdgemap->setEdgeColor(0, 2);
+			m_pEdgemap->setEdgeColor(1, 1);
+			m_pEdgemap->setEdgeColor(2, 2);
+			m_pEdgemap->setEdgeColor(3, 0);
+		}
+		else
+		{
+			m_pEdgemap->setEdgeColor(0, 1);
+			m_pEdgemap->setEdgeColor(1, 0);
+		}
+
+		_updateEdgemapColors();
 	}
 
-	//____ _isEdgemapHeld() ___________________________________________________
+	//____ _isEdgemapHeld() __________________________________________________
 	// True if anything but the wave holds its edgemap, such as a draw that isn't rendered yet.
 
 	bool EdgemapWave::_isEdgemapHeld() const
 	{
-		return m_pieces[0].pEdgemap && m_pieces[0].pEdgemap->refcount() > 1;
-	}
-
-	//____ _generateColorPalette() _______________________________________________
-
-	int EdgemapWave::_generateColorPalette( Color * pDest )
-	{
-		Color * p = pDest;
-		* p++ = Color::Transparent;
-		if( m_bHasOutlines )
-			* p++ = m_outlineColor;
-		* p++ = m_color;
-		if( m_bHasOutlines )
-			* p++ = m_outlineColor;
-		* p++ = Color::Transparent;
-
-		return int(p - pDest);
-	}
-
-	//____ _generateTintPalette() ______________________________________________
-
-	int EdgemapWave::_generateTintPalette( Tint_p * pDest )
-	{
-		Tint_p * p = pDest;
-		* p++ = nullptr;
-		if( m_bHasOutlines )
-			* p++ = m_pOutlineTint;
-		* p++ = m_pTint;
-		if( m_bHasOutlines )
-			* p++ = m_pOutlineTint;
-		* p++ = nullptr;
-
-		return int( p - pDest );
+		return m_pEdgemap && m_pEdgemap->refcount() > 1;
 	}
 }
-
-

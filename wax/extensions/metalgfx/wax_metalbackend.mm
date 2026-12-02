@@ -181,7 +181,7 @@ SurfaceFactory_p MetalBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ edgemapFactory() ______________________________________________________
+//____ edgemapFactory() ____________________________________________________
 
 EdgemapFactory_p MetalBackend::edgemapFactory()
 {
@@ -297,7 +297,7 @@ bool MetalBackend::_isNativeSurface( const Object * pObject ) const
 	return pObject && _isOfType(pObject->typeInfo(), MetalSurface::TYPEINFO);
 }
 
-//____ _isNativeEdgemap() ____________________________________________________
+//____ _isNativeEdgemap() __________________________________________________
 
 bool MetalBackend::_isNativeEdgemap( const Object * pObject ) const
 {
@@ -920,7 +920,7 @@ void MetalBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	m_boundSampler = m_samplers[index];
 }
 
-//____ _bindEdgemap() ________________________________________________________
+//____ _bindEdgemap() ______________________________________________________
 
 bool MetalBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 {

@@ -90,7 +90,6 @@ namespace wax
 
 		//.____ Misc _________________________________________________________
 
-		int		maxEdges() const override;
 
 	protected:
 		GpuBackend();
@@ -110,13 +109,13 @@ namespace wax
 			PaletteBlit,		// Blit and blur from a palette based source,
 			PaletteBlur,		// which has to be looked up before it is filtered.
 			Line,
-			Segments,			// Edgemaps.
 			ShapeBox,			// Shapes, coverage worked out per pixel, see GpuShapes. A pixel
 			ShapeRing,			// shader for each kind, see ../extensions/hlsl/shape.hlsl.
 			ShapeLine,			// Lines with caps.
-			WarpEdgemap,		// Warps, coverage worked out per pixel, see warp.hlsl.
-			WarpBlit,
+			WarpBlit,			// Warps, coverage worked out per pixel, see warp.hlsl.
 			WarpPaletteBlit,
+			Edgemap,			// Edgemaps.
+			WarpEdgemap,		// Edgemaps through Warpmaps.
 
 			Size
 		};
@@ -158,8 +157,8 @@ namespace wax
 			float		textureSize[2];		// Size of the blit source, in pixels.
 			uint32_t	flags;				// Blit source, see _bindBlitSamplerAndFlags().
 			uint32_t	blurOfs;			// Blur brush in the extras buffer.
-			uint32_t	edgemapEdges;		// Edges to draw of the edgemap being drawn.
-			uint32_t	edgemapPitch;		// Edges per column of the edgemap being drawn.
+			uint32_t	edgemapEdges;		// The most edges to draw of a band of the edgemap being drawn.
+			uint32_t	edgemapPitch;		// Not in use, zero.
 		};
 
 		struct PixelConstants
@@ -358,8 +357,9 @@ namespace wax
 		void				_drawCappedLines( const RectSPX * pClipRects, int nClipRects );
 		void				_drawScissored( const RectSPX * pClipRects, int nClipRects, int firstVertex, int nVertices );
 		void				_drawEdgemap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
+		void				_drawWarpEdgemap( const WarpParams& params, const RectSPX* pRects );
 		void				_drawShape( ShapeKind kind, const uint16_t * pPayload, const RectSPX * pRects, int nRects, const Color * pColors );
-		void				_drawWarp( Command cmd, const WarpParams& params, const RectSPX * pRects );
+		void				_drawWarp( const WarpParams& params, const RectSPX * pRects );
 
 		// What we tell the error handler of once for each backend, as it would come again with
 		// every frame otherwise.

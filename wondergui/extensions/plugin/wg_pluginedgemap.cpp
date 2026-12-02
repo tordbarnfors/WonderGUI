@@ -21,56 +21,35 @@
 =========================================================================*/
 #include <wg_plugincalls.h>
 #include <wg_pluginedgemap.h>
-#include <wg_base.h>
+
+#include <algorithm>
+#include <vector>
 
 namespace wg
 {
 	const TypeInfo PluginEdgemap::TYPEINFO = { "PluginEdgemap", &Edgemap::TYPEINFO };
 
+	//____ create() _____________________________________________________________
 
-	//____ create ______________________________________________________________
-
-	PluginEdgemap_p PluginEdgemap::create( wax_obj object)
+	PluginEdgemap_p PluginEdgemap::create( wax_obj object, const Blueprint& blueprint )
 	{
-		return PluginEdgemap_p(new PluginEdgemap(object));
+		if (!object || !_validateBlueprint(blueprint))
+			return nullptr;
+
+		return PluginEdgemap_p(new PluginEdgemap(object, blueprint));
 	}
 
-	//____ constructor _____________________________________________________________
+	//____ constructor __________________________________________________________
+	// The host has the edgemap as it is when made, as we do: nothing is sent until
+	// something is set.
 
-	PluginEdgemap::PluginEdgemap(wax_obj object)
+	PluginEdgemap::PluginEdgemap( wax_obj object, const Blueprint& blueprint ) : Edgemap(blueprint)
 	{
 		PluginCalls::object->retain(object);
-
 		m_cEdgemap = object;
-
-		// We have initialized with an empty Blueprint. Now lets set correct values.
-
-		wax_sizeI pixSize	= PluginCalls::edgemap->edgemapPixelSize(object);
-		m_size				= *(SizeI*)&pixSize;
-		m_bTiling			= PluginCalls::edgemap->edgemapIsTiling(object) != 0;
-		m_nbSegments		= PluginCalls::edgemap->edgemapSegments(object);
-		m_nbRenderSegments  = PluginCalls::edgemap->getRenderSegments(object);
-
-		// Our copies of flat colors and tints. The Edgemap destructor frees them.
-
-		m_pBuffer			= new char[m_nbSegments * sizeof(Color)];
-		m_pFlatColors		= (Color*) m_pBuffer;
-		m_pTints			= new Tint_p[m_nbSegments];
-
-		const wax_color * pFlatColors = PluginCalls::edgemap->edgemapFlatColors(object);
-
-		for( int i = 0 ; i < m_nbSegments ; i++ )
-		{
-			m_pFlatColors[i] = pFlatColors ? reinterpret_cast<const Color*>(pFlatColors)[i] : Color::Transparent;
-			m_pTints[i] = PluginCalls::_localTint( PluginCalls::edgemap->edgemapTint(object, i) );
-			if( m_pTints[i] )
-				m_nbTints++;
-		}
-
-		m_bConstructed = true;
 	}
 
-	//____ Destructor ______________________________________________________________
+	//____ destructor ___________________________________________________________
 
 	PluginEdgemap::~PluginEdgemap()
 	{
@@ -84,99 +63,100 @@ namespace wg
 		return TYPEINFO;
 	}
 
-	//____ setRenderSegments() ___________________________________________________
+	//____ _colorsUpdated() ______________________________________________________
+	// The colors first, which makes all of them flat, then the Tints of those that have one:
+	// host copies, released once the host has its own references.
 
-	bool PluginEdgemap::setRenderSegments(int nSegments)
+	void PluginEdgemap::_colorsUpdated(int begin, int end)
 	{
-		if( !Edgemap::setRenderSegments(nSegments) )
-		   return false;
+		if (!m_cEdgemap || end <= begin)
+			return;
 
-		   PluginCalls::edgemap->setRenderSegments(m_cEdgemap, nSegments);
-		return true;
-	}
+		PluginCalls::edgemap->setEdgemapColors(m_cEdgemap, begin, end, reinterpret_cast<const wax_color*>(m_colors.data() + begin));
 
-	//____ setColors() ___________________________________________________________
+		std::vector<wax_obj> hostTints(end - begin, nullptr);
+		bool bAny = false;
 
-	bool PluginEdgemap::setColors( int begin, int end, const Color * pColors )
-	{
-		if( !Edgemap::setColors(begin, end, pColors) )
-			return false;
-
-		return (bool) PluginCalls::edgemap->setEdgemapColors( m_cEdgemap, begin, end, reinterpret_cast<const wax_color *>(pColors));
-	}
-
-	bool PluginEdgemap::setColors( int begin, int end, const Tint_p * pTints )
-	{
-		if( !Edgemap::setColors(begin, end, pTints) )
-			return false;
-
-		// Host copies of the tints, released once the host has its own references.
-
-		wax_obj	hostTints[Edgemap::maxSegments];
-
-		for( int i = begin ; i < end ; i++ )
-			hostTints[i-begin] = PluginCalls::_hostTint( pTints[i-begin] );
-
-		bool retVal = (bool) PluginCalls::edgemap->setEdgemapTints( m_cEdgemap, begin, end, hostTints );
-
-		for( int i = begin ; i < end ; i++ )
+		for (int i = begin; i < end; i++)
 		{
-			if( hostTints[i-begin] )
-				PluginCalls::object->release( hostTints[i-begin] );
+			if (m_tints[i])
+			{
+				hostTints[i - begin] = PluginCalls::_hostTint(m_tints[i]);
+				bAny = true;
+			}
 		}
 
-		return retVal;
+		if (!bAny)
+			return;
+
+		PluginCalls::edgemap->setEdgemapTints(m_cEdgemap, begin, end, hostTints.data());
+
+		for (wax_obj tint : hostTints)
+		{
+			if (tint)
+				PluginCalls::object->release(tint);
+		}
 	}
 
-	//____ exportBounds() ________________________________________________________
+	//____ _contentUpdated() _____________________________________________________
+	// All of it, as it is kept. Also called while the base class is being made, before there
+	// is a host object: the host has the same empty content then.
 
-	void PluginEdgemap::exportBounds( spx * pMinMaxOutput, int nSections, int sectionWidth,
-				 int topEdge, int bottomEdge, int mapOffset, int minMaxPitch )
+	void PluginEdgemap::_contentUpdated()
 	{
-		PluginCalls::edgemap->exportBounds( m_cEdgemap, pMinMaxOutput, nSections, sectionWidth, topEdge, bottomEdge, mapOffset, minMaxPitch );
-	}
+		if (!m_cEdgemap)
+			return;
 
+		const Content mine = content();
 
-	//____ _importSamples() ______________________________________________________
+		wax_edgemapContent cContent;
 
-	void  PluginEdgemap::_importSamples(SampleOrigo origo, const spx* pSource, int edgeBegin, int edgeEnd,
-								   int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
-	{
-		PluginCalls::edgemap->importSpxSamples(m_cEdgemap, (wax_sampleOrigo) origo, (const wax_spx*) pSource, edgeBegin, edgeEnd,
-			sampleBegin, sampleEnd, edgePitch, samplePitch);
+		cContent.pRows = mine.pRows;
+		cContent.nRows = mine.nRows;
+		cContent.pBands = mine.pBands;
+		cContent.nBands = mine.nBands;
+		cContent.pPositions = (const wax_spx*) mine.pPositions;
+		cContent.nPositions = mine.nPositions;
+		cContent.pEdgeColors = mine.pEdgeColors;
+		cContent.nEdgeColors = mine.nEdgeColors;
 
-	}
-
-	void  PluginEdgemap::_importSamples(SampleOrigo origo, const float* pSource, int edgeBegin, int edgeEnd,
-								   int sampleBegin, int sampleEnd, int edgePitch, int samplePitch)
-	{
-		PluginCalls::edgemap->importFloatSamples(m_cEdgemap, (wax_sampleOrigo) origo, pSource, edgeBegin, edgeEnd,
-			sampleBegin, sampleEnd, edgePitch, samplePitch);
+		PluginCalls::edgemap->importEdgemapContent(m_cEdgemap, &cContent);
 	}
 
 	//____ _samplesUpdated() _____________________________________________________
+	// The samples as we have them after the import, all edges of them: in order, which the
+	// host then has nothing to do to.
 
-	void PluginEdgemap::_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
+	void PluginEdgemap::_samplesUpdated(int sampleBegin, int sampleEnd)
 	{
-		// Should never get here!
+		sampleBegin = std::max(sampleBegin, 0);
+		sampleEnd = std::min(sampleEnd, nbSamples());
 
-		assert(false);
-/*
-		int samplePitch = m_nbSegments -1;
+		if (!m_cEdgemap || sampleEnd <= sampleBegin)
+			return;
 
-		spx * pSource = m_pSamples + edgeBegin + sampleBegin * samplePitch;
-		
-		PluginCalls::edgemap->importSpxSamples(m_cEdgemap, WG_WAVEORIGO_TOP, pSource, edgeBegin, edgeEnd,
-			sampleBegin, sampleEnd, 1, samplePitch);
- */
+		const int nEdges = rowEdges();
+
+		PluginCalls::edgemap->importEdgemapSpxSamples(m_cEdgemap, (const wax_spx*) samples(sampleBegin), 0, nEdges, sampleBegin, sampleEnd, 1, nEdges);
 	}
 
-	//____ _colorsUpdated() ______________________________________________________
+	//____ _edgeColorsUpdated() __________________________________________________
 
-	void PluginEdgemap::_colorsUpdated(int beginSegment, int endSegment)
+	void PluginEdgemap::_edgeColorsUpdated()
 	{
-		// Nothing to do, setColors() passes changes on to the host.
+		if (!m_cEdgemap)
+			return;
+
+		for (int edge = 0; edge < rowEdges(); edge++)
+			PluginCalls::edgemap->setEdgemapEdgeColor(m_cEdgemap, edge, m_edgeColors[edge]);
 	}
 
+	//____ _renderEdgesUpdated() _________________________________________________
+
+	void PluginEdgemap::_renderEdgesUpdated()
+	{
+		if (m_cEdgemap)
+			PluginCalls::edgemap->setRenderEdges(m_cEdgemap, m_renderEdges);
+	}
 
 } // namespace wg

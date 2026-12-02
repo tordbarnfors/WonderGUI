@@ -48,14 +48,14 @@ namespace wg
 //		static wg_streamreader_calls*	streamReader;
 		static wg_surface_calls*		surface;
 		static wg_surfacefactory_calls* surfaceFactory;
-		static wg_edgemap_calls*		edgemap;
-		static wg_edgemapfactory_calls*edgemapFactory;
 		static wg_hostbridge_calls*		hostBridge;
 		static wg_plugincapsule_calls*	pluginCapsule;
 		static wg_blurbrush_calls*		blurbrush;
 		static wg_tint_calls*			tint;
 		static wg_warpmap_calls*		warpmap;
 		static wg_warpmapfactory_calls*	warpmapFactory;
+		static wg_edgemap_calls*		edgemap;
+		static wg_edgemapfactory_calls*	edgemapFactory;
 
 		static bool _init(wg_plugin_interface* pCallsCollection);
 

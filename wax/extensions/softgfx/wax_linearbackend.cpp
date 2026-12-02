@@ -21,7 +21,6 @@
 =========================================================================*/
 #include <cmath>
 #include <wax_linearbackend.h>
-#include <wax_softedgemap.h>
 #include <wax_softwarpmap.h>
 #include <wax_base.h>
 #include <cstring>
@@ -767,7 +766,7 @@ namespace wax
 				}
 
 				auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<SoftEdgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
+				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<Edgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
 
 				const RectSPX* pMyRects = pRects;
 				pRects += params.nRects;
@@ -801,189 +800,46 @@ namespace wax
 			case Command::DrawEdgemap:
 			case Command::TileEdgemap:
 			{
-				bool bTile = (cmd == Command::TileEdgemap);		// Origo is for one of the copies, rects give area to fill.
-
 				int32_t nRects = *p++;
-				int32_t	flip = *p++;
+				GfxFlip flip = GfxFlip(*p++);
 				p++;						// padding
 
-				auto pEdgemap = static_cast<SoftEdgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
+				auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
 				auto p32 = (const spx *) p;
-				int32_t	destX = *p32++;
-				int32_t	destY = *p32++;
-				p = (const uint16_t*) p32;
+				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
+				p = (const uint16_t*) (p32 + 2);
 
-				const RectSPX * pMyRects = pRects;
-
+				const RectSPX* pMyRects = pRects;
 				pRects += nRects;
 
-				int32_t nSegments = pEdgemap->renderSegments();		// Segments to draw. Last one extends to the end.
-				
-				int nEdgeStrips = pEdgemap->m_size.w + 1;
-
-				//TODO: Proper 26:6 support
-
-
-				auto& mtx = s_standardTransforms[flip];
-
-				RectI _dest = { 
-					Util::roundToPixels(destX), 
-					Util::roundToPixels(destY), 
-					pEdgemap->m_size.w * int(abs(mtx.xx)) + pEdgemap->m_size.h * int(abs(mtx.yx)),
-					pEdgemap->m_size.w * int(abs(mtx.xy)) + pEdgemap->m_size.h * int(abs(mtx.yy)),
-				};
-
-				RectI dest = _dest;
-
-				// We need to modify our transform since we are moving the destination pointer, not the source pointer, according to the transform.
-
-				int simpleTransform[2][2];
-
-				simpleTransform[0][0] = mtx.xx;
-				simpleTransform[1][1] = mtx.yy;
-
-				if (mtx.xx == 0 || mtx.yy == 0)
+				if (_beginEdgemap(pEdgemap, dest, flip))
 				{
-					simpleTransform[0][1] = mtx.yx;
-					simpleTransform[1][0] = mtx.xy;
-				}
-				else
-				{
-					simpleTransform[0][1] = mtx.xy;
-					simpleTransform[1][0] = mtx.yx;
-				}
-
-				// Calculate pitches
-
-				int colDirection = simpleTransform[0][0] + simpleTransform[0][1];
-
-				// Calculate start coordinate
-
-				CoordI start = dest.pos();
-
-				if (simpleTransform[0][0] + simpleTransform[1][0] < 0)
-					start.x += dest.w - 1;
-
-				if (simpleTransform[0][1] + simpleTransform[1][1] < 0)
-					start.y += dest.h - 1;
-
-				// Detect if strip columns are lined horizontally or verically
-
-				bool bHorizontalColumns = (simpleTransform[0][0] != 0);
-
-				// Limit size of destination rect by number of edgestrips.
-
-				if (bHorizontalColumns)
-				{
-					if (dest.w > nEdgeStrips - 1)
+					for (int i = 0; i < nRects; i++)
 					{
-						if (colDirection < 0)
-							dest.x += dest.w - nEdgeStrips - 1;
+						RectI patch = pMyRects[i] / 64;
 
-						dest.w = nEdgeStrips - 1;
+						if (patch.isEmpty())
+							continue;
+
+						while (patch.x < pSegment->rect.x || patch.x >= pSegment->rect.x + pSegment->rect.w ||
+							   patch.y < pSegment->rect.y || patch.y >= pSegment->rect.y + pSegment->rect.h)
+						{
+							pSegment++;
+							if (pSegment == pSegEnd)
+								pSegment = pSegBeg;
+						}
+
+						Segment& seg = *pSegment;
+
+						uint8_t* pOrigin = seg.pBuffer - seg.rect.y * seg.pitch - seg.rect.x * m_canvasPixelBytes;
+
+						if (cmd == Command::TileEdgemap)
+							_tileEdgemap(pEdgemap, dest, flip, patch, pOrigin, seg.pitch);
+						else
+							_drawEdgemap(pEdgemap, dest, flip, patch, pOrigin, seg.pitch);
 					}
 				}
-				else
-				{
-					if (dest.h > nEdgeStrips - 1)
-					{
-						if (colDirection < 0)
-							dest.y += dest.h - nEdgeStrips - 1;
-
-						dest.h = nEdgeStrips - 1;
-					}
-				}
-
-				// Apply tinting
-
-				EdgemapTinting tinting;
-				_beginEdgemapTinting(pEdgemap, nSegments, tinting, simpleTransform);
-
-				// Copies of a tiled edgemap get different colors from a device tint that isn't flat,
-				// so colors generated for one column can't be reused for all.
-
-				if (bTile && !m_softTint.isFlat())
-					tinting.bColumnInvariant = false;
-
-				bool* opaqueSegments = tinting.opaque;
-
-				// Modify opaqueSegments if our state isn't blend
-
-				if (m_blendMode != BlendMode::Blend && m_blendMode != BlendMode::BlendFixedColor)
-				{
-					bool val = (m_blendMode == BlendMode::Replace);
-
-					for (int seg = 0; seg < nSegments; seg++)
-						opaqueSegments[seg] = val;
-				}
-
-				//
-				
-				StripSource stripSource = tinting.bPerPixel ? StripSource::Tintmaps : StripSource::Colors;
-
-				SegmentOp_p	pOp = nullptr;
-				auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
-				if (pKernels)
-				{
-					pOp = pKernels->pSegmentKernels[(int)stripSource][(int)m_blendMode];
-
-					if (!pOp && stripSource == StripSource::Tintmaps && pKernels->pSegmentKernels[(int)StripSource::Colors][(int)m_blendMode])
-					{
-						_flattenEdgemapTinting(pEdgemap, nSegments, tinting, { _dest.x + _dest.w / 2, _dest.y + _dest.h / 2 });
-						pOp = pKernels->pSegmentKernels[(int)StripSource::Colors][(int)m_blendMode];
-					}
-				}
-
-				if (pOp == nullptr)
-				{
-					_endEdgemapTinting(tinting);
-
-					if (m_blendMode == BlendMode::Ignore)
-						break;
-
-					char errorMsg[1024];
-
-					snprintf(errorMsg, 1024, "Failed draw segments operation. LinearBackend is missing segments kernel %s tint for BlendMode::%s onto surface of format %s.",
-						tinting.bPerPixel ? "with" : "without",
-						toString(m_blendMode),
-						toString(m_canvasSoftFormat));
-
-					Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
-					break;
-				}
-
-				// Loop through patches
-
-				for (int patchIdx = 0; patchIdx < nRects; patchIdx++)
-				{
-					RectI patch = Util::roundToPixels(pMyRects[patchIdx]);		// Rounded like the position of the edgemap.
-					if (!bTile)
-						patch = RectI::overlap(dest, patch);
-
-					if (patch.w == 0 || patch.h == 0)
-						continue;
-
-					// Find segment this patch is within
-
-					while( patch.x < pSegment->rect.x || patch.x >= pSegment->rect.x + pSegment->rect.w ||
-						  patch.y < pSegment->rect.y || patch.y >= pSegment->rect.y + pSegment->rect.h )
-					{
-						pSegment++;
-						if( pSegment == pSegEnd )
-							pSegment = pSegBeg;
-					}
-
-					auto& seg = * pSegment;
-
-					_drawEdgemapPatch(pEdgemap, bTile, patch, dest, start, simpleTransform, seg.pBuffer, seg.rect.pos(),
-									  m_canvasPixelBytes, seg.pitch, nSegments, tinting, pOp);
-				}
-
-				// Free what we have reserved on the memStack.
-
-				_endEdgemapTinting(tinting);
-
 				break;
 			}
 

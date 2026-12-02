@@ -27,8 +27,8 @@ struct WaxConstants
     float2 textureSize;     // Size of blit source, in pixels.
     uint flags;             // Bits depend on the shader, see the blit and blur shaders.
     uint blurOfs;           // Where the blur brush is in the extras buffer.
-    uint edgemapEdges;      // Edges of the edgemap being drawn.
-    uint edgemapPitch;      // Entries per column of the edgemap being drawn.
+    uint edgemapEdges;      // The most edges to draw of a band of the edgemap being drawn.
+    uint edgemapPitch;      // Not in use.
 
     // PixelInfo
 
@@ -70,8 +70,8 @@ cbuffer CanvasInfo : register(b0)
     float2 textureSize;     // Size of blit source, in pixels.
     uint flags;             // Bits depend on the shader, see the blit and blur shaders.
     uint blurOfs;           // Where the blur brush is in the extras buffer.
-    uint edgemapEdges;      // Edges of the edgemap being drawn.
-    uint edgemapPitch;      // Entries per column of the edgemap being drawn.
+    uint edgemapEdges;      // The most edges to draw of a band of the edgemap being drawn.
+    uint edgemapPitch;      // Not in use.
 };
 
 cbuffer PixelInfo : register(b1)

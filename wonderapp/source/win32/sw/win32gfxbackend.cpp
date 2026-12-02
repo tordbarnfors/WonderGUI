@@ -45,8 +45,7 @@ void initGfxBackend()
 	auto pGfxDevice = wg::GfxDeviceGen2::create(pBackend);
 	Base::setDefaultDevice(pGfxDevice);
 
-	auto pEdgemapFactory = wax::SoftEdgemapFactory::create();
-	Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	Base::setDefaultEdgemapFactory(wax::SoftEdgemapFactory::create());
 
 	Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 }

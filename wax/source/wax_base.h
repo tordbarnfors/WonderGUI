@@ -126,6 +126,7 @@ namespace wax
 		static void					setDefaultSurfaceFactory( SurfaceFactory * pFactory );
 		static inline SurfaceFactory_p	defaultSurfaceFactory() { return s_pContext->pDefaultSurfaceFactory; };
 
+
 		static void					setDefaultEdgemapFactory(EdgemapFactory* pFactory);
 		static inline EdgemapFactory_p	defaultEdgemapFactory() { return s_pContext->pDefaultEdgemapFactory; };
 

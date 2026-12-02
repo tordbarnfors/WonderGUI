@@ -19,13 +19,14 @@ Warpmaps are *semi-mutable*: size and the number of vertices and triangles are s
 
 ```c++
 	pDevice->warpDrawEdgemap( dest, pWarpmap, pEdgemap );
+	pDevice->flipWarpDrawEdgemap( dest, pWarpmap, pEdgemap, flip );		// The edgemap turned or mirrored first.
 
 	pDevice->setBlitSource( pSurface );
 	pDevice->warpBlit( dest, pWarpmap );						// The whole surface.
 	pDevice->warpBlit( dest, pWarpmap, sourceRect );			// A rectangle of it.
 ```
 
-The Warpmap is placed with its top-left corner at *dest*, rounded to whole pixels, and nothing is drawn outside its rectangle. Blend mode, tint color and tint apply as for any other drawing, the tint in canvas space. Surfaces are read with their sample method. Nothing outside the source rectangle is read, as with stretchBlit(): along its borders the surface is read as if the edge pixels of the rectangle continued outside it. A tiling surface wraps around instead. There is no supersampling when a Warpmap shrinks a surface, use a mipmapped surface for that.
+The Warpmap is placed with its top-left corner at *dest*, rounded to whole pixels, and nothing is drawn outside its rectangle. With a flip, the source is the edgemap as flipped: the edgemap of an EdgemapWave, which has a row for each sample, is the wave lying down when flipped by `EdgemapWave::edgemapFlip()`. Blend mode, tint color and tint apply as for any other drawing, the tint in canvas space. Surfaces are read with their sample method. Nothing outside the source rectangle is read, as with stretchBlit(): along its borders the surface is read as if the edge pixels of the rectangle continued outside it. A tiling surface wraps around instead. There is no supersampling when a Warpmap shrinks a surface, use a mipmapped surface for that.
 
 Draws are rendered when the canvas update ends and read the Warpmap then. Changing the content of a Warpmap changes all of its draws that aren't rendered yet, so use a Warpmap for each shape drawn within the same canvas update.
 
@@ -275,7 +276,7 @@ The exact rules all backends follow are given in the documentation of the Warpma
 
 	u = (b0*w0*u0 + b1*w1*u1 + b2*w2*u2) / (b0*w0 + b1*w1 + b2*w2)
 
-b0, b1 and b2 being the barycentric coordinates of the point in the triangle, and the same for v. That triangle gives the positions over the whole pixel, also where it reaches outside the triangle. The part of a pixel covered is the part of its area whose position is inside the source (or, for an edgemap, inside each segment), which is then blended as any anti-aliased edge, see [Blending and transparency](../basics/blending_and_transparency). Colors are taken at the position of the center of the pixel.
+b0, b1 and b2 being the barycentric coordinates of the point in the triangle, and the same for v. That triangle gives the positions over the whole pixel, also where it reaches outside the triangle. The part of a pixel covered is the part of its area whose position is inside the source (or, for an edgemap, inside each color), which is then blended as any anti-aliased edge, see [Blending and transparency](../basics/blending_and_transparency). Colors are taken at the position of the center of the pixel.
 
 ReferenceBackend measures coverage by sampling each pixel at many points and divides for perspective at each point. The other backends estimate coverage from the position at the center of the pixel and how fast it changes, taking each border and edge as straight over the pixel. That is off by a few percent where an edge bends sharply within a pixel. They may also divide for perspective only once every few pixels, up to 16, and interpolate linearly in between, keeping within about a quarter of a pixel.
 

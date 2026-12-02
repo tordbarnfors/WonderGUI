@@ -86,7 +86,7 @@ wax_obj wax_surfaceFactory(wax_obj device)
 
 wax_obj wax_edgemapFactory(wax_obj device)
 {
-	return getPtr(device)->edgemapFactory().rawPtr();
+	return static_cast<Object*>(getPtr(device)->edgemapFactory().rawPtr());
 }
 
 wax_obj wax_warpmapFactory(wax_obj device)
@@ -480,17 +480,6 @@ void wax_scaleFlipTile(wax_obj device, const wax_rectSPX* dest, float scale, wax
 }
 
 
-void wax_drawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap)
-{
-	getPtr(device)->drawEdgemap({ dest.x, dest.y }, getEdgemapPtr(edgemap));
-}
-
-
-void wax_flipDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap, wax_gfxFlip flip)
-{
-	getPtr(device)->flipDrawEdgemap({ dest.x, dest.y }, getEdgemapPtr(edgemap), (GfxFlip) flip );
-}
-
 void wax_warpBlit(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_coordSPX sourceOffset)
 {
 	getPtr(device)->warpBlit({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), { sourceOffset.x, sourceOffset.y });
@@ -501,9 +490,14 @@ void wax_warpBlitRect(wax_obj device, wax_coordSPX dest, wax_obj warpmap, const 
 	getPtr(device)->warpBlit({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), *(const RectSPX*)source, { sourceOffset.x, sourceOffset.y });
 }
 
-void wax_warpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset)
+void wax_drawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap)
 {
-	getPtr(device)->warpDrawEdgemap({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), getEdgemapPtr(edgemap), { sourceOffset.x, sourceOffset.y });
+	getPtr(device)->drawEdgemap({ dest.x, dest.y }, getEdgemapPtr(edgemap));
+}
+
+void wax_flipDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap, wax_gfxFlip flip)
+{
+	getPtr(device)->flipDrawEdgemap({ dest.x, dest.y }, getEdgemapPtr(edgemap), (GfxFlip) flip);
 }
 
 void wax_tileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_coordSPX shift)
@@ -514,6 +508,16 @@ void wax_tileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, w
 void wax_flipTileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX shift)
 {
 	getPtr(device)->flipTileEdgemap(*(const RectSPX*)dest, getEdgemapPtr(edgemap), (GfxFlip) flip, { shift.x, shift.y });
+}
+
+void wax_warpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset)
+{
+	getPtr(device)->warpDrawEdgemap({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), getEdgemapPtr(edgemap), { sourceOffset.x, sourceOffset.y });
+}
+
+void wax_flipWarpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX sourceOffset)
+{
+	getPtr(device)->flipWarpDrawEdgemap({ dest.x, dest.y }, static_cast<Warpmap*>(reinterpret_cast<Object*>(warpmap)), getEdgemapPtr(edgemap), (GfxFlip) flip, { sourceOffset.x, sourceOffset.y });
 }
 
 

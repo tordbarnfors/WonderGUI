@@ -93,8 +93,7 @@ bool backend_specific_init()
 	auto pSurfaceFactory = GlSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	auto pEdgemapFactory = GlEdgemapFactory::create();
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
+	wg::Base::setDefaultEdgemapFactory(GlEdgemapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(g_pBackend->warpmapFactory());
 

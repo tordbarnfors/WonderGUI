@@ -86,18 +86,6 @@ set( SOURCES
 	source/compression/wax_rlecompression.h
 	source/compression/wax_spxcompression.cpp
 	source/compression/wax_spxcompression.h
-	source/edgemap/wax_edgemap.cpp
-	source/edgemap/wax_edgemap.h
-	source/edgemap/wax_edgemapfactory.cpp
-	source/edgemap/wax_edgemapfactory.h
-	source/edgemap/wax_edgemapbox.cpp
-	source/edgemap/wax_edgemapbox.h
-	source/edgemap/wax_edgemapring.cpp
-	source/edgemap/wax_edgemapring.h
-	source/edgemap/wax_edgemapshape.cpp
-	source/edgemap/wax_edgemapshape.h
-	source/edgemap/wax_edgemapwave.cpp
-	source/edgemap/wax_edgemapwave.h
 	source/font/wax_bitmapcache.cpp
 	source/font/wax_bitmapcache.h
 	source/font/wax_bitmapfont.cpp
@@ -121,6 +109,24 @@ set( SOURCES
 	source/surface/wax_surfacereader.h
 	source/surface/wax_surfacewriter.cpp
 	source/surface/wax_surfacewriter.h
+	source/edgemap/wax_edgemap.cpp
+	source/edgemap/wax_edgemap.h
+	source/edgemap/wax_edgemapbox.cpp
+	source/edgemap/wax_edgemapbox.h
+	source/edgemap/wax_edgemapfactory.cpp
+	source/edgemap/wax_edgemapfactory.h
+	source/edgemap/wax_edgemapfigure.cpp
+	source/edgemap/wax_edgemapfigure.h
+	source/edgemap/wax_edgemapoutline.cpp
+	source/edgemap/wax_edgemapoutline.h
+	source/edgemap/wax_edgemappolyline.cpp
+	source/edgemap/wax_edgemappolyline.h
+	source/edgemap/wax_edgemapring.cpp
+	source/edgemap/wax_edgemapring.h
+	source/edgemap/wax_edgemapshape.cpp
+	source/edgemap/wax_edgemapshape.h
+	source/edgemap/wax_edgemapwave.cpp
+	source/edgemap/wax_edgemapwave.h
 	source/warp/wax_ballwarp.cpp
 	source/warp/wax_ballwarp.h
 	source/warp/wax_circularwarp.cpp
@@ -162,14 +168,14 @@ set( SOURCES
 	c-api/wax_c_lenswarp.h
 	c-api/wax_c_perspectivewarp.cpp
 	c-api/wax_c_perspectivewarp.h
-	c-api/wax_c_roundedrectwarp.cpp
-	c-api/wax_c_roundedrectwarp.h
-	c-api/wax_c_color.cpp
-	c-api/wax_c_color.h
 	c-api/wax_c_edgemap.cpp
 	c-api/wax_c_edgemap.h
 	c-api/wax_c_edgemapfactory.cpp
 	c-api/wax_c_edgemapfactory.h
+	c-api/wax_c_roundedrectwarp.cpp
+	c-api/wax_c_roundedrectwarp.h
+	c-api/wax_c_color.cpp
+	c-api/wax_c_color.h
 	c-api/wax_c_font.cpp
 	c-api/wax_c_font.h
 	c-api/wax_c_geo.cpp

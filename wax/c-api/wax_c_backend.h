@@ -54,7 +54,7 @@ typedef struct wax_sessionInfo_struct		// Binary equivalent of Backend::SessionI
 	int		nFill;
 	int		nBlit;				// Includes Blit, ClipBlit och Tile.
 	int		nBlur;
-	int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap.
+	int		nEdgemapDraws;		// DrawEdgemap and TileEdgemap.
 	int		nWarpDraws;			// WarpBlit and WarpDrawEdgemap.
 	int		nLineCoords;		// Total number of coordinates for line commands (=total lines in line commands *2)
 
@@ -103,7 +103,6 @@ WAX_EXPORT wax_obj	wax_backendEdgemapFactory(wax_obj backend);
 WAX_EXPORT wax_obj	wax_backendWarpmapFactory(wax_obj backend);
 
 
-WAX_EXPORT int		wax_backendMaxEdges(wax_obj backend);
 
 WAX_EXPORT const wax_typeInfo * wax_backendSurfaceType(wax_obj backend);
 

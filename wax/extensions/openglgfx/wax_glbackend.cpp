@@ -273,7 +273,7 @@ SurfaceFactory_p GlBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ edgemapFactory() ______________________________________________________
+//____ edgemapFactory() ____________________________________________________
 
 EdgemapFactory_p GlBackend::edgemapFactory()
 {
@@ -433,7 +433,7 @@ bool GlBackend::_isNativeSurface( const Object * pObject ) const
 	return pObject && _isOfType(pObject->typeInfo(), GlSurface::TYPEINFO);
 }
 
-//____ _isNativeEdgemap() ____________________________________________________
+//____ _isNativeEdgemap() __________________________________________________
 
 bool GlBackend::_isNativeEdgemap( const Object * pObject ) const
 {
@@ -698,7 +698,7 @@ void GlBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	_record(Op::BindSampler, index);
 }
 
-//____ _bindEdgemap() ________________________________________________________
+//____ _bindEdgemap() ______________________________________________________
 
 bool GlBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 {

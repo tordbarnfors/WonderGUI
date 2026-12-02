@@ -601,7 +601,7 @@ namespace wax
 		return pObject && _isOfType(pObject->typeInfo(), VulkanSurface::TYPEINFO);
 	}
 
-	//____ _isNativeEdgemap() ____________________________________________________
+	//____ _isNativeEdgemap() __________________________________________________
 
 	bool VulkanBackend::_isNativeEdgemap( const Object * pObject ) const
 	{
@@ -1163,7 +1163,7 @@ namespace wax
 		_pushSampler(Binding::Sampler, m_samplers[index]);
 	}
 
-	//____ _bindEdgemap() ________________________________________________________
+	//____ _bindEdgemap() ______________________________________________________
 
 	bool VulkanBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 	{
@@ -1298,7 +1298,7 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ edgemapFactory() ______________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
 	EdgemapFactory_p VulkanBackend::edgemapFactory()
 	{

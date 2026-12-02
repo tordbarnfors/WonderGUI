@@ -25,7 +25,7 @@
 
 #include <wax_edgemap.h>
 
-#include <cstddef>
+#include <vector>
 
 namespace wax
 {
@@ -34,24 +34,35 @@ namespace wax
 	typedef StrongPtr<GpuEdgemap> GpuEdgemap_p;
 	typedef WeakPtr<GpuEdgemap> GpuEdgemap_wp;
 
-	//____ GpuEdgemap __________________________________________________________
+	//____ GpuEdgemap _______________________________________________________
 	/**
 	 * @brief Base class of the edgemaps of GpuBackends.
 	 *
-	 * Everything the segments and warp shaders read of an edgemap is in one buffer of float4
-	 * entries, which this class fills in. Subclasses only create the buffer, see _allocBuffer().
+	 * Everything the edgemap shader reads of an edgemap is in one buffer of float4
+	 * entries, which this class fills in from what Edgemap has in main memory. Subclasses
+	 * only create the buffer, see _allocBuffer().
 	 *
-	 *   Edge strips, one per pixel column and edge: where the edge begins in pixels, how much
-	 *   coverage it gains per pixel down the column, and what the first and last pixel it
-	 *   crosses add.
-	 *   Raw samples, the left and right side of each column and edge in pixels, for warps.
-	 *   Flat colors, one per segment.
-	 *   Tint table, one per segment. x is the offset of the segment's tint block, -1 for a
-	 *   flat colored segment.
-	 *   Tint blocks, a slot per segment big enough for any tint. Only there once a segment has
-	 *   had a tint, most edgemaps never do.
+	 *   Header, one entry: where the color indexes, the flat colors and the tint table are,
+	 *   and how far after its strip the positions of an edge are.
+	 *   Rows, one each: where the bands of the row are and how many.
+	 *   Bands, one each: where its edge strips are, its number of edges, its height as a part
+	 *   of a row, and where the colors of its edges are among the color indexes.
+	 *   Edge strips, one for each edge of each band: where the edge begins in pixels along the
+	 *   row, how much coverage it gains for each pixel, and what the first and the last pixel
+	 *   it passes through add. Worked out from where the edge is at the top and at the bottom
+	 *   of its band. They are not shared
+	 *   between bands as the lists of positions are, each being made from two of those.
+	 *   Positions, one for each edge of each band, as far after the strips as there are strips:
+	 *   where the edge is at the top and at the bottom of its band, in pixels, for warps.
+	 *   Color indexes, four to an entry: the color right of each edge, as Edgemap has them.
+	 *   Flat colors, one for each color and one first for none.
+	 *   Tint table, one for each: x is the offset of the tint block of the color, -1 for a
+	 *   flat color.
+	 *   Tint blocks, a slot for each color that has a Tint.
 	 *
-	 * DX12Edgemap, GlEdgemap, MetalEdgemap and VulkanEdgemap are built on it.
+	 * A new buffer is made when the content is written anew or the colors that have a Tint
+	 * are not those that had. Samples imported, colors and the colors of edges are written
+	 * into the buffer there is.
 	 */
 
 	class GpuEdgemap : public Edgemap
@@ -71,40 +82,46 @@ namespace wax
 		~GpuEdgemap();
 
 		// Subclasses call this when constructed, and when they have got a new buffer for the
-		// content they had, for example on a new device. Fills it in from what Edgemap keeps in
-		// memory. Returns false if there is no buffer.
+		// content they had, for example on a new device. Returns false if there is no buffer.
 
 		bool	_createContent();
 
 		// Creates a buffer of the given size, mapped for writing, without letting go of the one
-		// we have, which the GPU may read while the new one is filled in. Returns null on failure.
-		// We only write to it, so it can be in memory that is slow to read.
+		// we have, which the GPU may read while the new one is filled in. Returns null on
+		// failure. It is only written to, so it can be in memory that is slow to read.
 
 		virtual float *	_allocBuffer( size_t bytes ) = 0;
 
-		// Lets go of the buffer we had, for the one _allocBuffer() made. It may still be in use by
-		// the GPU, which the subclass has to wait for or keep it around until it isn't.
+		// Lets go of the buffer we had, for the one _allocBuffer() made. It may still be in use
+		// by the GPU, which the subclass has to wait for or keep it around until it isn't.
 
 		virtual void	_commitBuffer() = 0;
 
-		void	_samplesUpdated(int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd) override;
-		void	_colorsUpdated(int beginColor, int endColor) override;
+		void	_contentUpdated() override;
+		void	_samplesUpdated(int sampleBegin, int sampleEnd) override;
+		void	_edgeColorsUpdated() override;
+		void	_colorsUpdated(int begin, int end) override;
 
-		// Where the content is in the buffer, in float4 entries.
-
-		int		_rawSamplesOfs() const { return m_samplesSize / 2; }
-		int		_flatColorsOfs() const { return m_samplesSize; }
-		int		_tintTableOfs() const { return m_samplesSize + m_nbSegments; }
-		int		_tintSlotOfs(int segment) const { return m_samplesSize + m_nbSegments * 2 + segment * c_tintSlotSize; }
-
-		bool	_replaceBuffer( bool bWithTintSlots );
-		void	_writeColors( int beginSegment, int endSegment );
+		bool	_rebuild();
+		void	_writeStrips(float* pOut, const spx* pTop, const spx* pBottom, int nEdges);
+		void	_writeColorIndexes();
+		void	_writeColors(int begin, int end);
 
 		static const int c_tintSlotSize;		// In float4 entries.
 
 		float *	m_pGpuData = nullptr;			// Mapped content of the buffer, null if there is none. Written to, never read.
-		int		m_samplesSize = 0;				// Size of the edge strips and raw samples, in float4 entries.
-		bool	m_bHasTintSlots = false;
+
+		// Where things are in the buffer, in float4 entries. The rows are right after the header.
+
+		int		m_bandsOfs = 0;
+		int		m_stripsOfs = 0;
+		int		m_positionsDelta = 0;			// From the strip of an edge to its positions.
+		int		m_colorIndexOfs = 0;
+		int		m_flatColorsOfs = 0;
+		int		m_tintTableOfs = 0;
+		int		m_tintSlotsOfs = 0;
+
+		std::vector<int16_t>	m_tintSlots;	// Which slot each color has in the buffer there is, -1 for none.
 	};
 
 } // namespace wax
