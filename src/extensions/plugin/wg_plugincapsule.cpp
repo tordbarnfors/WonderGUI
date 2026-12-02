@@ -50,6 +50,13 @@ namespace wg
 
 	PluginCapsule::PluginCapsule()
 	{
+		_init();
+	}
+
+	//____ _init() ____________________________________________________________
+
+	void PluginCapsule::_init()
+	{
 		m_keyPressRoute = Base::msgRouter()->addRoute( MsgType::KeyPress, [this](Msg* pMsg)
 		{
 			this->_receiveRoutedKeyMsg(pMsg);
