@@ -1591,6 +1591,37 @@ Run after each of the two commits, on a Core i5-12500T with an Intel UHD 770 (Me
   a Warpmap 282, 176, 429, 546 and 1283 us for 281, 174, 424, 543 and 1282. Not timed on the
   software backends, whose kernels are those that drew rastermaps.
 
+### Edgemaps on a RGB_565_sRGB canvas (2026-12-02)
+
+Tord: edgemaps have to be drawn as fast as can be on an ARM Cortex-M7 with a canvas of 565
+sRGB, and the kernel written by hand that the edgemaps before them had there is missed.
+Measured on x86 (Core i5-12500T), by time and by instructions with callgrind, as there is
+nothing to compile for ARM or run it with on the machine yet. Tord installs that later. The
+table of what it comes to is in KNOWN_ISSUES.md.
+
+- **What the kernel by hand gained was one thing:** in a run of a color that is not opaque, a
+  pixel that was as the one before it got what that one became. Over a flat background it
+  was 3.7 times as fast as the kernel of the kernel sets for it, over one where no pixel is
+  as the one before only 1.2 times. With opaque colors the two were level.
+- **The edgemap strip kernel does that now,** for every format of 1, 2 or 4 bytes and every
+  blend mode: 64 us for 168 for a translucent wave on a flat canvas, 4-5% more where no
+  pixel is as the one before.
+- **No kernel by hand for the new edgemaps,** as that was what there was to gain by one.
+- **A pixel an edge passes through is not clamped** when the edgemap kernel blends it with
+  BlendMode::Blend on a canvas without alpha: its colors are added up by parts that are 4096
+  together at most, each multiplied by its alpha, so what comes of it is within range. The
+  kernel says so to `_blend_coverage_pixel()` with INRANGE. Shapes and warps are clamped as
+  before. 5-7% of an opaque wave and a ring.
+- **A row that is one band of all its height has a loop of its own in the kernel,** as every
+  row of a wave is and most rows of other figures: the same without going through bands.
+  4-7%.
+- **Left out: one table for each channel when a 565 pixel is packed,** where there are two,
+  to 8 bits and from that to 5 or 6. Tried: 1-2% of an opaque wave and 15% of a translucent
+  one where every pixel is worked out, for four tables of 4 KB. Tord: it probably trashes
+  the cache too much.
+- **All of it draws the pixels it drew:** every test of gfxdevicetester on SoftBackend has
+  the result it had, and unittester passes.
+
 ### Build setup (2026-11)
 
 - **`CMakePresets.json` is the shared build setup,** with a configure preset per WonderApp

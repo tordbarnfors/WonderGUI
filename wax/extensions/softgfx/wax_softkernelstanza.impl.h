@@ -2645,8 +2645,13 @@ static inline int _limit4096(int value)
 //____ _blend_coverage_pixel() ______________________________________________
 //
 // Blends one partly covered pixel, see _draw_coverage_span().
+//
+// INRANGE is for a caller that knows the pixel to have blue, green and red no more than its
+// alpha, and that no more than 4096, as the colors of a pixel added up by their parts have.
+// What BlendMode::Blend makes of that on a canvas without alpha is within 0 -> 4096, as it is
+// at most 4096 - alpha of the canvas and alpha of the pixel, so it is written as it is.
 
-template<BlendMode BLEND, SoftFormat DSTFORMAT>
+template<BlendMode BLEND, SoftFormat DSTFORMAT, bool INRANGE = false>
 static inline void _blend_coverage_pixel(uint8_t* WAX_RESTRICT pDst, const SoftBackend::CoveragePixel& px, const SoftBackend::ColTrans& tint)
 {
 	constexpr bool bAlphaOnly = (DSTFORMAT == SoftFormat::Alpha_8);
@@ -2786,7 +2791,10 @@ static inline void _blend_coverage_pixel(uint8_t* WAX_RESTRICT pDst, const SoftB
 			paint(backB, backG, backR, backA, px.b, px.g, px.r, px.a, morph, 4096 - ((morph * cov + 2048) >> 12), outB, outG, outR, outA);
 		}
 
-		_write_pixel<DSTFORMAT>(pDst, _limit4096(outB), _limit4096(outG), _limit4096(outR), _limit4096(outA));
+		if constexpr (INRANGE && BLEND == BlendMode::Blend && !bAlpha)
+			_write_pixel<DSTFORMAT>(pDst, int16_t(outB), int16_t(outG), int16_t(outR), 4096);
+		else
+			_write_pixel<DSTFORMAT>(pDst, _limit4096(outB), _limit4096(outG), _limit4096(outR), _limit4096(outA));
 	}
 }
 
@@ -2834,6 +2842,10 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 // Colors are eight values each: blue, green, red and alpha as they are, for runs, and the same
 // multiplied by alpha, for partly covered pixels, all linear and with the tint of the device
 // if that is one color.
+//
+// A partly covered pixel has its colors added up by parts that are 4096 together at most, each
+// color multiplied by its alpha: so its blue, green and red are no more than its alpha, and
+// that no more than 4096, which is what _blend_coverage_pixel() is told with INRANGE.
 //
 // With PERPIXEL, colors can also be different for each pixel along the strip. A color that is
 // has a row of colors in pColorRows, indexed as the pixels of the strip are, where the others
@@ -3238,14 +3250,81 @@ void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_
 
 	for (int strip = 0; strip < nStrips; strip++)
 	{
+		uint8_t* WAX_RESTRICT pDst = pStripStart + colBeg * pixelPitch;
+		int x = colBeg;
+
+		// One band that is all of the row, as every row of an edgemap with Layout::Simple is
+		// and most rows of others: the same as below with nothing to add up over bands.
+
+		if (nBands == 1 && pBands[0].weight == 64)
+		{
+			const SoftBackend::EdgemapEdge* WAX_RESTRICT pEdge = pBands[0].pEdges;
+			const SoftBackend::EdgemapEdge* const pEnd = pBands[0].pEdgesEnd;
+
+			int color = 0;
+
+			while (x < colEnd)
+			{
+				while (pEdge < pEnd && pEdge->pixelEnd <= x)
+					color = (pEdge++)->color;
+
+				if (pEdge == pEnd || pEdge->pixelBegin > x)
+				{
+					const int runEnd = pEdge == pEnd ? colEnd : std::min(colEnd, pEdge->pixelBegin);
+					const int n = runEnd - x;
+
+					run(pDst, x, n, color);
+
+					pDst += n * pixelPitch;
+					x = runEnd;
+					continue;
+				}
+
+				const int x0 = x << 8;
+				const int x1 = x0 + 256;
+
+				int accB = 0, accG = 0, accR = 0, accA = 0, coverage = 0;
+
+				int left = 4096;
+				int at = color;
+
+				for (const SoftBackend::EdgemapEdge* p = pEdge; p < pEnd && p->pixelBegin <= x; p++)
+				{
+					const int next = std::min(after(*p, x0, x1), left);
+					const int part = left - next;
+
+					if (at != 0 && part > 0)
+					{
+						add(at, part, x, accB, accG, accR, accA);
+						coverage += part;
+					}
+
+					left = next;
+					at = p->color;
+				}
+
+				if (at != 0 && left > 0)
+				{
+					add(at, left, x, accB, accG, accR, accA);
+					coverage += left;
+				}
+
+				if (coverage > 0)
+					_blend_coverage_pixel<BLEND, DSTFORMAT, true>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
+
+				pDst += pixelPitch;
+				x++;
+			}
+
+			pStripStart += stripPitch;
+			continue;
+		}
+
 		for (int b = 0; b < nBands; b++)
 		{
 			pBands[b].pNext = pBands[b].pEdges;
 			pBands[b].color = 0;
 		}
-
-		uint8_t* WAX_RESTRICT pDst = pStripStart + colBeg * pixelPitch;
-		int x = colBeg;
 
 		while (x < colEnd)
 		{
@@ -3342,7 +3421,7 @@ void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_
 							const SoftBackend::CoveragePixel px = mixed(x + i, accB, accG, accR, accA, coverage);
 
 							for (int j = 0; j < (bEach ? 1 : n); j++, p += pixelPitch)
-								_blend_coverage_pixel<BLEND, DSTFORMAT>(p, px, tint);
+								_blend_coverage_pixel<BLEND, DSTFORMAT, true>(p, px, tint);
 						}
 					}
 				}
@@ -3390,7 +3469,7 @@ void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_
 			}
 
 			if (coverage > 0)
-				_blend_coverage_pixel<BLEND, DSTFORMAT>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
+				_blend_coverage_pixel<BLEND, DSTFORMAT, true>(pDst, mixed(x, accB, accG, accR, accA, coverage), tint);
 
 			pDst += pixelPitch;
 			x++;
