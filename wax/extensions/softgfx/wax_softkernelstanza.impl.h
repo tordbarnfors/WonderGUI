@@ -3083,26 +3083,65 @@ void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_
 			return;
 		}
 
-		for (int i = 0; i < n; i++, pDst += pixelPitch)
+		// The same color is blended all through the run, so a pixel that is as the one before
+		// it becomes what that one became: over a background of one color only the first
+		// pixel of the run is worked out.
+
+		auto blend = [&](uint8_t* WAX_RESTRICT p)
 		{
 			int16_t backB, backG, backR, backA;
 			int16_t outB, outG, outR, outA;
 
 			if constexpr(SoftFormatInfo::isLinear(DSTFORMAT))
 			{
-				_read_pixel_fast8<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+				_read_pixel_fast8<DSTFORMAT>(p, nullptr, nullptr, backB, backG, backR, backA);
 				_blend_pixels_fast8<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
 													  outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
-				_write_pixel_fast8<DSTFORMAT>(pDst, outB, outG, outR, outA);
+				_write_pixel_fast8<DSTFORMAT>(p, outB, outG, outR, outA);
 			}
 			else
 			{
-				_read_pixel<DSTFORMAT>(pDst, nullptr, nullptr, backB, backG, backR, backA);
+				_read_pixel<DSTFORMAT>(p, nullptr, nullptr, backB, backG, backR, backA);
 				_blend_pixels<BLEND, DSTFORMAT>(tint.morphFactor, inB, inG, inR, inA, backB, backG, backR, backA,
 												outB, outG, outR, outA, fixedB, fixedG, fixedR, fixedA);
-				_write_pixel<DSTFORMAT>(pDst, outB, outG, outR, outA);
+				_write_pixel<DSTFORMAT>(p, outB, outG, outR, outA);
 			}
+		};
+
+		if constexpr (DSTFORMAT != SoftFormat::Undefined && !SoftFormatInfo::isIndexed(DSTFORMAT) && (SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 1 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2 || SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4))
+		{
+			using Pixel = std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 4, uint32_t, std::conditional_t<SoftFormatInfo::bytesPerPixel(DSTFORMAT) == 2, uint16_t, uint8_t>>;
+
+			if (n > 0)
+			{
+				Pixel before, after;
+
+				std::memcpy(&before, pDst, sizeof(Pixel));
+				blend(pDst);
+				std::memcpy(&after, pDst, sizeof(Pixel));
+				pDst += pixelPitch;
+
+				for (int i = 1; i < n; i++, pDst += pixelPitch)
+				{
+					Pixel pixel;
+					std::memcpy(&pixel, pDst, sizeof(Pixel));
+
+					if (pixel == before)
+						std::memcpy(pDst, &after, sizeof(Pixel));
+					else
+					{
+						before = pixel;
+						blend(pDst);
+						std::memcpy(&after, pDst, sizeof(Pixel));
+					}
+				}
+			}
+
+			return;
 		}
+
+		for (int i = 0; i < n; i++, pDst += pixelPitch)
+			blend(pDst);
 	};
 
 	// What an edge leaves after it of the pixel from x0 to x1 (24.8), of 4096.
