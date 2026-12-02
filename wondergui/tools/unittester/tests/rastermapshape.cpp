@@ -4,12 +4,9 @@
 #include <wax_device_gen2.h>
 #include <wax_softbackend.h>
 #include <wax_softsurface.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_softkernels_default.h>
 #include <wax_referencebackend.h>
-#include <wax_edgemapring.h>
-#include <wax_edgemapbox.h>
 #include <wax_rastermapring.h>
 #include <wax_rastermapbox.h>
 
@@ -23,12 +20,10 @@ using namespace wg;
 using namespace wax;
 
 /*
-	RastermapRing and RastermapBox, which are to stand in for EdgemapRing and EdgemapBox.
-
-	They are those two with what they make changed: one rastermap for all of a shape where
-	there were edgemaps for pieces of it. So they are to draw what those draw, by
-	ReferenceBackend and by SoftBackend, and what those are tested for, how close they are to
-	Device::drawRing() and Device::drawRoundedBox(), holds for these through that.
+	RastermapRing and RastermapBox: a ring or a rounded box written into one rastermap, to be
+	drawn again and again. They are to draw what Device::drawRing() and
+	Device::drawRoundedBox() draw of the same spec, but for what straight edges between pixel
+	rows can't follow of a curve.
 
 	Canvases are ARGB_8 in linear color space, so differences are in coverage.
 */
@@ -100,6 +95,29 @@ namespace
 		return false;
 	}
 
+	// How far two renderings are from each other: the most any pixel differs in a color, of
+	// 4096, and how many pixels differ by more than 1/16.
+
+	struct Off { int worst = -1, over16th = -1; };
+
+	Off distance(const Pixels& a, const Pixels& b)
+	{
+		Off off = { 0, 0 };
+
+		for (size_t i = 0; i < a.size(); i += 4)
+		{
+			int diff = 0;
+			for (int ch = 0; ch < 3; ch++)
+				diff = std::max(diff, std::abs(Color::unpackLinearTab[a[i + ch]] - Color::unpackLinearTab[b[i + ch]]));
+
+			off.worst = std::max(off.worst, diff);
+			if (diff > 4096 / 16)
+				off.over16th++;
+		}
+
+		return off;
+	}
+
 	RectSPX pixels(double x, double y, double w, double h) { return { spx(x * 64), spx(y * 64), spx(w * 64), spx(h * 64) }; }
 	BorderSPX border(double t, double r, double b, double l) { return { spx(t * 64), spx(r * 64), spx(b * 64), spx(l * 64) }; }
 	CornersSPX corners(double tl, double tr, double br, double bl) { return { spx(tl * 64), spx(tr * 64), spx(br * 64), spx(bl * 64) }; }
@@ -124,7 +142,7 @@ namespace
 		std::vector<RingCase> out;
 		RingSpec s;
 
-		// Those EdgemapRing is tested with against drawRing().
+		// Plain ones.
 
 		s = {}; s.rect = pixels(8, 8, 144, 144); s.outline = 2 * 64; s.outlineColor = Color::White;
 		out.push_back({ "Disc", s, { { 1.f, Color::Red } } });
@@ -193,7 +211,7 @@ namespace
 		std::vector<BoxCase> out;
 		RoundedBoxSpec s;
 
-		// Those EdgemapBox is tested with against drawRoundedBox().
+		// Plain ones.
 
 		s = {}; s.rect = pixels(10, 10, 140, 140); s.radius = corners(20, 20, 20, 20); s.outline = border(2, 2, 2, 2); s.fillColor = Color::Red; s.outlineColor = Color::White;
 		out.push_back({ "Box on pixels", s });
@@ -229,12 +247,13 @@ namespace
 
 RastermapShapeTest::RastermapShapeTest()
 {
-	ADD_TEST(ringAsEdgemapRingTest);
+	ADD_TEST(ringAccuracyTest);
+	ADD_TEST(ringApexTest);
 	ADD_TEST(ringUpdateTest);
 	ADD_TEST(ringNothingDrawnTest);
 	ADD_TEST(ringSlicesTest);
 	ADD_TEST(ringDrawnTwiceTest);
-	ADD_TEST(boxAsEdgemapBoxTest);
+	ADD_TEST(boxAccuracyTest);
 	ADD_TEST(boxUpdateTest);
 	ADD_TEST(boxNothingDrawnTest);
 	ADD_TEST(boxDrawnTwiceTest);
@@ -246,16 +265,16 @@ RastermapShapeTest::~RastermapShapeTest()
 {
 }
 
-//____ ringAsEdgemapRingTest() ________________________________________________
-// A RastermapRing draws what an EdgemapRing of the same spec draws, by ReferenceBackend and by
-// SoftBackend, also when not drawn at whole pixels. Its bounds are within those of the
-// edgemap one, as it leaves out what has no color.
+//____ ringAccuracyTest() _____________________________________________________
+// Rings look like drawRing() draws them. Edges are straight through a row, so pixels along
+// curves differ a little and more at the top and bottom of circles, and single pixels where
+// a line between slices ends by up to three quarters. A ring is one rastermap
+// that is not Layout::Simple, placed at its bounds, and is drawn on whole pixels.
 
-bool RastermapShapeTest::ringAsEdgemapRingTest(std::ostream& output)
+bool RastermapShapeTest::ringAccuracyTest(std::ostream& output)
 {
 	auto pSoft = createSoftDevice();
 	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
 	auto pFactory = SoftRastermapFactory::create();
 
 	bool bOk = true;
@@ -264,24 +283,93 @@ bool RastermapShapeTest::ringAsEdgemapRingTest(std::ostream& output)
 	{
 		setSlices(c);
 
-		auto pEdgemapRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pEdgemapFactory), c.spec);
 		auto pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), c.spec);
 
-		TEST_ASSERT(pEdgemapRing != nullptr && pRing != nullptr && pRing->rastermap() != nullptr);
+		TEST_ASSERT(pRing != nullptr && pRing->rastermap() != nullptr);
 		TEST_ASSERT(pRing->rastermap()->layout() == Rastermap::Layout::Complex);
 
-		const RectSPX bounds = pRing->bounds(), edgemapBounds = pEdgemapRing->bounds();
+		const RectSPX bounds = pRing->bounds();
+		const RectSPX rect = c.spec.rect;
 
-		TEST_ASSERT(bounds.x >= edgemapBounds.x && bounds.y >= edgemapBounds.y && bounds.x + bounds.w <= edgemapBounds.x + edgemapBounds.w && bounds.y + bounds.h <= edgemapBounds.y + edgemapBounds.h);
 		TEST_ASSERT(pRing->offset() == bounds.pos() && !bounds.isEmpty());
+		TEST_ASSERT(bounds.x > rect.x - 64 && bounds.y > rect.y - 64 && bounds.x + bounds.w < rect.x + rect.w + 64 && bounds.y + bounds.h < rect.y + rect.h + 64);
 
-		const CoordSPX offset = { 2 * 64 + 20, 64 - 30 };
+		const Off off = distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(c.spec); }));
 
-		auto drawEdgemaps = [&](GfxDevice* p) { pEdgemapRing->draw(p); pEdgemapRing->draw(p, offset); };
-		auto drawRastermap = [&](GfxDevice* p) { pRing->draw(p); pRing->draw(p, offset); };
+		if (off.worst > 4096 * 3 / 4 || off.over16th > 256)
+		{
+			output << c.pName << ": largest difference " << off.worst << " of 4096, " << off.over16th << " pixels differ by more than 1/16." << std::endl;
+			bOk = false;
+		}
 
-		bOk = compare(output, std::string(c.pName) + ", ReferenceBackend", render(pRef, drawRastermap), "RastermapRing", render(pRef, drawEdgemaps), "EdgemapRing", 1) && bOk;
-		bOk = compare(output, std::string(c.pName) + ", SoftBackend", render(pSoft, drawRastermap), "RastermapRing", render(pSoft, drawEdgemaps), "EdgemapRing", 1) && bOk;
+		// Drawn at an offset between pixels it is where the nearest pixels are.
+
+		const CoordSPX offset = { 2 * 64 + 20, 64 - 30 }, rounded = { 2 * 64, 64 };
+
+		bOk = compare(output, std::string(c.pName) + ", at an offset", render(pSoft, [&](GfxDevice* p) { pRing->draw(p, offset); }), "between pixels",
+					  render(pSoft, [&](GfxDevice* p) { pRing->draw(p, rounded); }), "on pixels", 0) && bOk;
+	}
+
+	return bOk;
+}
+
+//____ ringApexTest() _________________________________________________________
+// Where a circle reaches its top or bottom within a row, the middle of the row is covered about
+// as much as it should be. An edge following the circle from the center of the line outside the
+// row would make a visible point there, covering the middle far too much.
+
+bool RastermapShapeTest::ringApexTest(std::ostream& output)
+{
+	auto pSoft = createSoftDevice();
+	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
+	auto pFactory = SoftRastermapFactory::create();
+
+	std::vector<RingSlice> whole = { { 1.f, Color::White } };
+	std::vector<RingSlice> slices = { { 0.2f, Color::White }, { 0.3f, Color::White }, { 0.5f, Color::White } };
+
+	struct ApexCase { RectSPX rect; spx thickness; std::vector<RingSlice>* pSlices; };
+
+	std::vector<ApexCase> apexCases = {
+		{ pixels(8, 8, 144, 144), spx(9.8 * 64), &whole },			// Hole starts well into a row.
+		{ pixels(8, 8, 144, 144), spx(9.8 * 64), &slices },
+		{ pixels(8, 8, 144, 144), 12 * 64, &whole },				// Hole starts on a pixel line.
+		{ pixels(8, 8, 144, 144), 0, &whole },						// Disc starts on a pixel line.
+		{ pixels(8.3, 8.6, 143.25, 143.25), spx(9.8 * 64), &whole },	// Nothing on a pixel line.
+	};
+
+	bool bOk = true;
+
+	for (size_t c = 0; c < apexCases.size(); c++)
+	{
+		RingSpec spec;
+		spec.rect = apexCases[c].rect;
+		spec.thickness = apexCases[c].thickness;
+		spec.nSlices = int(apexCases[c].pSlices->size());
+		spec.pSlices = apexCases[c].pSlices->data();
+
+		auto pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), spec);
+		TEST_ASSERT(pRing != nullptr);
+
+		auto drawn = render(pSoft, [&](GfxDevice* p) { pRing->draw(p); });
+		auto ref = render(pRef, [&](GfxDevice* p) { p->drawRing(spec); });
+
+		int centerX = (spec.rect.x + spec.rect.w / 2) / 64;
+		int worst = 0;
+
+		for (int y = 0; y < c_canvasSize.h; y++)
+		{
+			for (int x = centerX - 2; x <= centerX + 2; x++)
+			{
+				size_t i = (y * c_canvasSize.w + x) * 4;
+				worst = std::max(worst, std::abs(Color::unpackLinearTab[drawn[i]] - Color::unpackLinearTab[ref[i]]));
+			}
+		}
+
+		if (worst > 4096 / 8)
+		{
+			output << "Case " << c << ": largest difference at the middle of the rows " << worst << " of 4096." << std::endl;
+			bOk = false;
+		}
 	}
 
 	return bOk;
@@ -393,8 +481,7 @@ bool RastermapShapeTest::ringNothingDrawnTest(std::ostream& output)
 }
 
 //____ ringSlicesTest() _______________________________________________________
-// A rastermap has room for more slices than an edgemap had segments for: 80 and 160 slices,
-// which an EdgemapRing can't be made of, are as close to what drawRing() draws as 40 are, for
+// A ring can have many slices: 80 and 160 are as close to what drawRing() draws as 40 are, for
 // the slices they have. More than 64 in a quarter can't be made a ring of, and updating a ring
 // with them leaves it as it was.
 
@@ -404,14 +491,9 @@ bool RastermapShapeTest::ringSlicesTest(std::ostream& output)
 	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
 	auto pFactory = SoftRastermapFactory::create();
 
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
+	// How far a ring of n slices is from drawRing().
 
-	// How far a ring of n slices is from drawRing(): the most any pixel differs, of 4096,
-	// and how many differ by more than 1/16.
-
-	struct Off { int worst = -1, over16th = -1; };
-
-	auto measure = [&](int n, bool bEdgemap)
+	auto measure = [&](int n)
 	{
 		std::vector<RingSlice> slices(n);
 		for (int i = 0; i < n; i++)
@@ -423,57 +505,20 @@ bool RastermapShapeTest::ringSlicesTest(std::ostream& output)
 		spec.nSlices = n;
 		spec.pSlices = slices.data();
 
-		Off off;
-		Pixels drawn;
+		auto pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), spec);
+		if (!pRing || !pRing->rastermap())
+			return Off();
 
-		if (bEdgemap)
-		{
-			auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pEdgemapFactory), spec);
-			if (!pRing)
-				return off;
-			drawn = render(pSoft, [&](GfxDevice* p) { pRing->draw(p); });
-		}
-		else
-		{
-			auto pRing = RastermapRing::create(WGBP(RastermapRing, _.factory = pFactory), spec);
-			if (!pRing || !pRing->rastermap())
-				return off;
-			drawn = render(pSoft, [&](GfxDevice* p) { pRing->draw(p); });
-		}
-
-		auto ref = render(pRef, [&](GfxDevice* p) { p->drawRing(spec); });
-
-		off.worst = 0;
-		off.over16th = 0;
-
-		for (size_t i = 0; i < drawn.size(); i += 4)
-		{
-			int diff = 0;
-			for (int ch = 0; ch < 3; ch++)
-				diff = std::max(diff, std::abs(Color::unpackLinearTab[drawn[i + ch]] - Color::unpackLinearTab[ref[i + ch]]));
-
-			off.worst = std::max(off.worst, diff);
-			if (diff > 4096 / 16)
-				off.over16th++;
-		}
-
-		return off;
+		return distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(spec); }));
 	};
 
-	// As many slices as an EdgemapRing can have: the two are as far from drawRing().
+	// The lines between slices are where pixels differ, so twice the slices have twice the
+	// pixels that do, and none differs more.
 
-	const Off edgemap40 = measure(40, true), rastermap40 = measure(40, false);
+	const Off rastermap40 = measure(40), rastermap80 = measure(80), rastermap160 = measure(160);
 
-	TEST_ASSERT(edgemap40.worst >= 0 && rastermap40.worst == edgemap40.worst && rastermap40.over16th == edgemap40.over16th);
-
-	// More than it can have. The lines between slices are where pixels differ, so twice
-	// the slices have twice the pixels that do, and none differs more.
-
-	TEST_ASSERT(measure(80, true).worst < 0);
-
-	const Off rastermap80 = measure(80, false), rastermap160 = measure(160, false);
-
-	if (rastermap80.worst < 0 || rastermap80.worst > rastermap40.worst || rastermap80.over16th > rastermap40.over16th * 2 + 16 ||
+	if (rastermap40.worst < 0 || rastermap40.worst > 4096 * 13 / 16 || rastermap40.over16th > 256 ||
+		rastermap80.worst < 0 || rastermap80.worst > rastermap40.worst || rastermap80.over16th > rastermap40.over16th * 2 + 16 ||
 		rastermap160.worst < 0 || rastermap160.worst > rastermap40.worst || rastermap160.over16th > rastermap40.over16th * 4 + 32)
 	{
 		output << "Pixels more than 1/16 from drawRing(), and the most any is off: 40 slices " << rastermap40.over16th << ", " << rastermap40.worst
@@ -583,37 +628,41 @@ bool RastermapShapeTest::ringDrawnTwiceTest(std::ostream& output)
 	return true;
 }
 
-//____ boxAsEdgemapBoxTest() __________________________________________________
-// A RastermapBox draws what an EdgemapBox of the same spec draws, by ReferenceBackend and by
-// SoftBackend, also when not drawn at whole pixels.
+//____ boxAccuracyTest() ______________________________________________________
+// Boxes look like drawRoundedBox() draws them. Edges are straight through a row, so pixels
+// along the corners differ a little. A box is drawn on whole pixels.
 
-bool RastermapShapeTest::boxAsEdgemapBoxTest(std::ostream& output)
+bool RastermapShapeTest::boxAccuracyTest(std::ostream& output)
 {
 	auto pSoft = createSoftDevice();
 	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
 	auto pFactory = SoftRastermapFactory::create();
 
 	bool bOk = true;
 
 	for (auto& c : boxCases())
 	{
-		auto pEdgemapBox = EdgemapBox::create(WGBP(EdgemapBox, _.factory = pEdgemapFactory), c.spec);
 		auto pBox = RastermapBox::create(WGBP(RastermapBox, _.factory = pFactory), c.spec);
 
-		TEST_ASSERT(pEdgemapBox != nullptr && pBox != nullptr && pBox->rastermap() != nullptr);
+		TEST_ASSERT(pBox != nullptr && pBox->rastermap() != nullptr);
 
-		const RectSPX bounds = pBox->bounds(), edgemapBounds = pEdgemapBox->bounds();
+		const RectSPX bounds = pBox->bounds();
+		const RectSPX rect = c.spec.rect;
 
-		TEST_ASSERT(bounds.x >= edgemapBounds.x && bounds.y >= edgemapBounds.y && bounds.x + bounds.w <= edgemapBounds.x + edgemapBounds.w && bounds.y + bounds.h <= edgemapBounds.y + edgemapBounds.h);
+		TEST_ASSERT(bounds.x > rect.x - 64 && bounds.y > rect.y - 64 && bounds.x + bounds.w < rect.x + rect.w + 64 && bounds.y + bounds.h < rect.y + rect.h + 64);
 
-		const CoordSPX offset = { 3 * 64 - 20, 2 * 64 + 30 };
+		const Off off = distance(render(pSoft, [&](GfxDevice* p) { pBox->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRoundedBox(c.spec); }));
 
-		auto drawEdgemaps = [&](GfxDevice* p) { pEdgemapBox->draw(p); pEdgemapBox->draw(p, offset); };
-		auto drawRastermap = [&](GfxDevice* p) { pBox->draw(p); pBox->draw(p, offset); };
+		if (off.worst > 4096 * 9 / 16 || off.over16th > 600)
+		{
+			output << c.pName << ": largest difference " << off.worst << " of 4096, " << off.over16th << " pixels differ by more than 1/16." << std::endl;
+			bOk = false;
+		}
 
-		bOk = compare(output, std::string(c.pName) + ", ReferenceBackend", render(pRef, drawRastermap), "RastermapBox", render(pRef, drawEdgemaps), "EdgemapBox", 1) && bOk;
-		bOk = compare(output, std::string(c.pName) + ", SoftBackend", render(pSoft, drawRastermap), "RastermapBox", render(pSoft, drawEdgemaps), "EdgemapBox", 1) && bOk;
+		const CoordSPX offset = { 3 * 64 - 20, 2 * 64 + 30 }, rounded = { 3 * 64, 2 * 64 };
+
+		bOk = compare(output, std::string(c.pName) + ", at an offset", render(pSoft, [&](GfxDevice* p) { pBox->draw(p, offset); }), "between pixels",
+					  render(pSoft, [&](GfxDevice* p) { pBox->draw(p, rounded); }), "on pixels", 0) && bOk;
 	}
 
 	return bOk;
@@ -740,7 +789,7 @@ bool RastermapShapeTest::boxDrawnTwiceTest(std::ostream& output)
 //____ replaceTest() __________________________________________________________
 // Where a shape has no color nothing is drawn, whatever the blend mode: with
 // BlendMode::Replace the corners outside a ring and the hole of one without a hub are left as
-// they were, where the edgemaps of an EdgemapRing wrote transparent over them.
+// they were.
 
 bool RastermapShapeTest::replaceTest(std::ostream& output)
 {

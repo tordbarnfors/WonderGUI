@@ -1,6 +1,5 @@
 #include "testsuite.h"
 
-#include <wax_edgemap.h>
 #include <wax_rastermap.h>
 #include <wax_rastermapfigure.h>
 #include <wax_circularwarp.h>
@@ -10,9 +9,8 @@
 #include <cmath>
 #include <vector>
 
-// Rastermaps drawn through Warpmaps. A wave as an edgemap and as the rastermap with its
-// samples, through the same ring and the same card in perspective, to be compared, and a
-// figure of shapes, which only a rastermap can be: in perspective, magnified, where the bands
+// Rastermaps drawn through Warpmaps. A wave, with a sample for each row, through a ring and
+// a card in perspective, and a figure of shapes: in perspective, magnified, where the bands
 // of its rows show, and in a ring with a Tint.
 
 class RastermapWarpTests : public TestSuite
@@ -22,10 +20,8 @@ public:
 	{
 		name = "RastermapWarpTests";
 
-		addTest("Wave in a ring, by edgemap", &RastermapWarpTests::ringByEdgemap);
-		addTest("Wave in a ring, by rastermap", &RastermapWarpTests::ringByRastermap);
-		addTest("Wave in perspective, by edgemap", &RastermapWarpTests::cardByEdgemap);
-		addTest("Wave in perspective, by rastermap", &RastermapWarpTests::cardByRastermap);
+		addTest("Wave in a ring", &RastermapWarpTests::ring);
+		addTest("Wave in perspective", &RastermapWarpTests::card);
 		addTest("Figure in perspective", &RastermapWarpTests::figureCard);
 		addTest("Figure magnified", &RastermapWarpTests::figureMagnified);
 		addTest("Figure in a ring, tinted", &RastermapWarpTests::figureRing);
@@ -52,9 +48,6 @@ public:
 		}
 
 		const Color colors[c_edges + 1] = { Color::Transparent, Color(700, 1900, 4096, 4096), Color(4096, 2600, 600, 3000), Color::Transparent };
-
-		m_pEdgemap = pDevice->edgemapFactory()->createEdgemap(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }),
-															  SampleOrigo::Top, samples.data(), c_edges);
 
 		m_pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 		m_pMap->setColors(0, 2, colors + 1);
@@ -103,7 +96,6 @@ public:
 
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		m_pEdgemap = nullptr;
 		m_pMap = nullptr;
 		m_pFigure = nullptr;
 		m_pRing = nullptr;
@@ -115,28 +107,16 @@ public:
 		return true;
 	}
 
-	bool ringByEdgemap(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		pDevice->warpDrawEdgemap({ 64 * 36, 64 * 36 }, m_pRing, m_pEdgemap);
-		return true;
-	}
+	// The Warpmaps are for the wave lying down, c_length wide, so the rastermap, which has a
+	// row for each sample, is turned to be that.
 
-	// The rows of the rastermap are the columns of the edgemap, so it is turned to be what
-	// the Warpmap was made for.
-
-	bool ringByRastermap(GfxDevice * pDevice, const RectSPX& canvas)
+	bool ring(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		pDevice->flipWarpDrawRastermap({ 64 * 36, 64 * 36 }, m_pRing, m_pMap, GfxFlip::Rot90FlipX);
 		return true;
 	}
 
-	bool cardByEdgemap(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		pDevice->warpDrawEdgemap({ 64 * 16, 64 * 36 }, m_pCard, m_pEdgemap);
-		return true;
-	}
-
-	bool cardByRastermap(GfxDevice * pDevice, const RectSPX& canvas)
+	bool card(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		pDevice->flipWarpDrawRastermap({ 64 * 16, 64 * 36 }, m_pCard, m_pMap, GfxFlip::Rot90FlipX);
 		return true;
@@ -171,7 +151,6 @@ private:
 
 	static CoordSPX at(double x, double y) { return { spx(std::lround(x * 64)), spx(std::lround(y * 64)) }; }
 
-	Edgemap_p			m_pEdgemap;
 	Rastermap_p			m_pMap;
 	RastermapFigure_p	m_pFigure;
 

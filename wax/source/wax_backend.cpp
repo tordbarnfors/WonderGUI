@@ -125,7 +125,6 @@ const uint16_t* Backend::decodeWarp(Command cmd, const uint16_t* p, WarpParams& 
 	params.nRects = *p++;
 
 	params.warpmap = readObjectIndex(p);
-	params.edgemap = (cmd == Command::WarpDrawEdgemap) ? readObjectIndex(p) : 0;
 	params.rastermap = 0;
 	params.flip = GfxFlip::None;
 

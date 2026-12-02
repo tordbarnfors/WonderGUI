@@ -38,7 +38,7 @@ namespace wax
 	/**
 	 * @brief Rastermap for SdlGpuBackend.
 	 *
-	 * Its content is laid out by GpuRastermap in memory, as that of SdlGpuEdgemap, since
+	 * Its content is laid out by GpuRastermap in memory, since
 	 * SDL_GPU has no buffers the CPU can write to where the GPU reads them. It is uploaded
 	 * whole to a storage buffer when a session that draws it ends, if it has changed. The
 	 * upload cycles the buffer, so sessions still in flight keep reading what they had.

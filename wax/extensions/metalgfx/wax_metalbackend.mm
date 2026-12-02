@@ -24,8 +24,6 @@
 
 #include <wax_metalbackend.h>
 #include <wax_metalsurfacefactory.h>
-#include <wax_metaledgemapfactory.h>
-#include <wax_metaledgemap.h>
 #include <wax_metalrastermapfactory.h>
 #include <wax_metalrastermap.h>
 #include <wax_metalwarpmapfactory.h>
@@ -183,16 +181,6 @@ SurfaceFactory_p MetalBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ edgemapFactory() ______________________________________________________
-
-EdgemapFactory_p MetalBackend::edgemapFactory()
-{
-	if (!m_pEdgemapFactory)
-		m_pEdgemapFactory = MetalEdgemapFactory::create();
-
-	return m_pEdgemapFactory;
-}
-
 //____ rastermapFactory() ____________________________________________________
 
 RastermapFactory_p MetalBackend::rastermapFactory()
@@ -307,13 +295,6 @@ bool MetalBackend::_isRecording() const
 bool MetalBackend::_isNativeSurface( const Object * pObject ) const
 {
 	return pObject && _isOfType(pObject->typeInfo(), MetalSurface::TYPEINFO);
-}
-
-//____ _isNativeEdgemap() ____________________________________________________
-
-bool MetalBackend::_isNativeEdgemap( const Object * pObject ) const
-{
-	return pObject && _isOfType(pObject->typeInfo(), MetalEdgemap::TYPEINFO);
 }
 
 //____ _isNativeRastermap() __________________________________________________
@@ -939,22 +920,7 @@ void MetalBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	m_boundSampler = m_samplers[index];
 }
 
-//____ _bindEdgemap() ________________________________________________________
-
-bool MetalBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
-{
-	auto pMetalEdgemap = static_cast<MetalEdgemap*>(pEdgemap);
-
-	if( !m_renderEncoder || pMetalEdgemap->m_buffer == nil )
-		return false;
-
-	[m_renderEncoder setFragmentBuffer:pMetalEdgemap->m_buffer offset:0 atIndex:BufferIndex::EdgemapOrPalette];
-	m_boundEdgemapOrPalette = pMetalEdgemap->m_buffer;
-	return true;
-}
-
 //____ _bindRastermap() ______________________________________________________
-// Where the buffer of an edgemap goes.
 
 bool MetalBackend::_bindRastermap( GpuRastermap * pRastermap )
 {

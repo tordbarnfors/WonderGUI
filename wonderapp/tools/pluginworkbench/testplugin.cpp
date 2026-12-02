@@ -19,7 +19,7 @@ using namespace std;
 
 extern "C" {
 	DLLEXPORTPREFIX int		init( wg_plugin_interface * pInterface, void * pRealHostBridge,
-								  wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hEdgemapFactory );
+								  wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hRastermapFactory );
 	DLLEXPORTPREFIX int		update(void);
 	DLLEXPORTPREFIX void	exitX(void);
 
@@ -40,19 +40,18 @@ PluginRoot_p 	g_pPluginRoot;
 
 //____ init() _________________________________________________________________
 
-DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBridge, wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hEdgemapFactory )
+DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBridge, wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hRastermapFactory )
 {
 	if( !PluginBase::init(pInterface, pRealHostBridge) )
 		return 0;								// Host's plugin interface is older than ours.
 	
 	auto pSurfaceFactory 	= PluginSurfaceFactory::create(hSurfaceFactory);
-	auto pEdgemapFactory	= PluginEdgemapFactory::create(hEdgemapFactory);
-	auto pGfxDevice 		= PluginGfxDevice::create(hGfxDevice, pSurfaceFactory, pEdgemapFactory);
+	auto pRastermapFactory	= PluginRastermapFactory::create(hRastermapFactory);
+	auto pGfxDevice 		= PluginGfxDevice::create(hGfxDevice, pSurfaceFactory, pRastermapFactory);
 	
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	wg::Base::setDefaultDevice(pGfxDevice);
-	wg::Base::setDefaultRastermapFactory(pGfxDevice->rastermapFactory());		// AreaChart draws with rastermaps.
+	wg::Base::setDefaultRastermapFactory(pRastermapFactory);
 	
 	
 	auto pPluginRoot = PluginRoot::create(hPluginCapsule, PluginBase::context());

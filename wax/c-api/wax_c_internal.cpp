@@ -55,24 +55,6 @@ void convertSurfaceBlueprint(Surface::Blueprint* pDest, const wax_surfaceBP* pSo
 	pDest->tiling = pSource->tiling;
 }
 
-void convertEdgemapBlueprint(Edgemap::Blueprint* pDest, const wax_edgemapBP* pSource, Tint_p * pSpaceForTints )
-{
-	pDest->colors		= (Color*) pSource->colors;
-	pDest->segments		= pSource->segments;
-	pDest->size			= { pSource->size.w, pSource->size.h };
-	pDest->tiling		= pSource->tiling != 0;
-
-	if( pSource->tints != nullptr )
-	{
-		for( int i = 0 ; i < pSource->segments ; i++ )
-			pSpaceForTints[i] = static_cast<Tint*>(reinterpret_cast<Object*>(pSource->tints[i]));
-
-		pDest->tints = pSpaceForTints;
-	}
-	else
-		pDest->tints		= nullptr;
-}
-
 void convertRastermapBlueprint(Rastermap::Blueprint* pDest, const wax_rastermapBP* pSource)
 {
 	pDest->colors		= pSource->colors;

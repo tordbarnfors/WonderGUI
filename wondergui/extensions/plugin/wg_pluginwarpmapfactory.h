@@ -58,7 +58,7 @@ namespace wg
 		PluginWarpmapFactory( wax_obj cFactory ) : m_cFactory(cFactory) {}
 		virtual ~PluginWarpmapFactory() {}
 
-		wax_obj	m_cFactory;			// Not retained, see PluginEdgemapFactory.
+		wax_obj	m_cFactory;			// Not retained, see PluginSurfaceFactory.
 	};
 
 } // namespace wg

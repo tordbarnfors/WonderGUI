@@ -22,7 +22,6 @@
 
 #include <wax_referencebackend.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_softrastermap.h>
 #include <wax_softwarpmapfactory.h>
@@ -356,19 +355,14 @@ namespace wax
 				}
 
 				case Command::WarpBlit:
-				case Command::WarpDrawEdgemap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
 					auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-					auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<SoftEdgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
-
-					if (pEdgemap)
-						_decodeSegmentTints(pEdgemap);
 
 					for (int i = 0; i < params.nRects; i++)
-						_warp(params, pWarpmap, pEdgemap, *m_pRectsPtr++);
+						_warp(params, pWarpmap, *m_pRectsPtr++);
 					break;
 				}
 
@@ -383,7 +377,7 @@ namespace wax
 					_decodeRastermapTints(pRastermap);
 
 					for (int i = 0; i < params.nRects; i++)
-						_warp(params, pWarpmap, nullptr, *m_pRectsPtr++, pRastermap);
+						_warp(params, pWarpmap, *m_pRectsPtr++, pRastermap);
 					break;
 				}
 
@@ -402,24 +396,6 @@ namespace wax
 
 					_drawRastermap(pRastermap, cmd == Command::TileRastermap, dest, flip, nRects, m_pRectsPtr);
 					m_pRectsPtr += nRects;
-					break;
-				}
-
-				case Command::DrawEdgemap:
-				case Command::TileEdgemap:
-				{
-					int nRects = *p++;
-					GfxFlip flip = GfxFlip(*p++);
-					p++;										// padding
-
-					auto pEdgemap = static_cast<SoftEdgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
-
-					CoordSPX origo;
-					origo.x = _read32(p);
-					origo.y = _read32(p);
-
-					for (int i = 0; i < nRects; i++)
-						_drawEdgemap(pEdgemap, cmd == Command::TileEdgemap, flip, origo, *m_pRectsPtr++);
 					break;
 				}
 
@@ -654,254 +630,9 @@ namespace wax
 		}
 	}
 
-	//____ _drawEdgemap() _________________________________________________________
-	/*
-		Draws the part of an edgemap that is within rect, flipped/rotated by flip, with the
-		top-left corner of the flipped edgemap at origo. When tiling, the edgemap is repeated
-		over all of rect, with one of the copies at origo.
-
-		The Backend contract places edgemaps on whole pixels, so origo is rounded to nearest
-		pixel. Each pixel of the canvas therefore covers exactly one pixel of the edgemap.
-	*/
-
-	void ReferenceBackend::_drawEdgemap(SoftEdgemap* pEdgemap, bool bTile, GfxFlip flip, CoordSPX _origo, const RectSPX& rect)
-	{
-		if (m_blendMode == BlendMode::Ignore)
-			return;
-
-		SizeI mapSize = pEdgemap->pixelSize();
-		CoordI origo = Util::roundToPixels(_origo);
-
-		// The standard transforms tell how we move over the edgemap when we move over the canvas,
-		// just like for blits. The corner of the edgemap we start from is the one that makes us
-		// move into the edgemap.
-
-		const Transform& mtx = s_standardTransforms[int(flip)];
-
-		double cornerX = (mtx.xx < 0 || mtx.yx < 0) ? mapSize.w : 0;
-		double cornerY = (mtx.xy < 0 || mtx.yy < 0) ? mapSize.h : 0;
-
-		_decodeSegmentTints(pEdgemap);
-
-		// Draw the pixels
-
-		RectI pixels = _pixelRect(rect);
-
-		for (int y = pixels.y; y < pixels.y + pixels.h; y++)
-		{
-			for (int x = pixels.x; x < pixels.x + pixels.w; x++)
-			{
-				// Center of the canvas pixel, transformed to the edgemap.
-
-				double dx = x - origo.x + 0.5;
-				double dy = y - origo.y + 0.5;
-
-				double mapX = cornerX + dx * mtx.xx + dy * mtx.yx;
-				double mapY = cornerY + dx * mtx.xy + dy * mtx.yy;
-
-				int column = int(std::floor(mapX));
-				int row = int(std::floor(mapY));
-
-				if (bTile)
-				{
-					column = _wrap(column, mapSize.w);
-					row = _wrap(row, mapSize.h);
-				}
-				else if (column < 0 || row < 0 || column >= mapSize.w || row >= mapSize.h)
-					continue;
-
-				_drawEdgemapPixel(pEdgemap, column, row, { x, y });
-			}
-		}
-	}
-
-	//____ _decodeSegmentTints() __________________________________________________
-	/*
-		Decodes the tints of the segments of an edgemap, placed over the edgemap.
-	*/
-
-	void ReferenceBackend::_decodeSegmentTints(SoftEdgemap* pEdgemap)
-	{
-		SizeI mapSize = pEdgemap->pixelSize();
-		int nSegments = pEdgemap->renderSegments();
-
-		m_segmentTints.resize(nSegments);
-		for (int seg = 0; seg < nSegments; seg++)
-		{
-			Tint* pTint = pEdgemap->tints()[seg].rawPtr();
-			m_segmentTints[seg].nLayers = 0;
-
-			if (pTint)
-			{
-				uint16_t	words[TintTools::c_maxEncodedTintWords];
-				Color		colors[TintTools::c_maxEncodedTintColors];
-				int			nColors;
-
-				TintTools::encodeTint(pTint, RectSPX(0, 0, mapSize.w * 64, mapSize.h * 64), words, colors, nColors);
-
-				const Color* pColors = colors;
-				TintTools::decodeTint(words, pColors, m_segmentTints[seg]);
-			}
-		}
-	}
-
-	//____ _drawEdgemapPixel() ____________________________________________________
-	/*
-		Draws the pixel at column, row of the edgemap onto the canvas pixel. The pixel gets the
-		average of what each segment would give the whole pixel, weighted by how much of the pixel
-		the segment covers and averaged as premultiplied colors.
-	*/
-
-	void ReferenceBackend::_drawEdgemapPixel(SoftEdgemap* pEdgemap, int column, int row, CoordI canvasPixel)
-	{
-		int nSegments = pEdgemap->renderSegments();
-		int nEdges = nSegments - 1;
-
-		// Samples are stored column by column, with the samples of all edges of a column together.
-		// There is always one more column of samples than columns of pixels.
-
-		int samplePitch = pEdgemap->m_nbSegments - 1;
-		const spx* pLeftSamples = pEdgemap->m_pSamples + column * samplePitch;
-		const spx* pRightSamples = pLeftSamples + samplePitch;
-
-		EdgeLine edges[Edgemap::maxSegments];
-
-		for (int edge = 0; edge < nEdges; edge++)
-			edges[edge] = { pLeftSamples[edge] / 64.0, pRightSamples[edge] / 64.0 };
-
-		double coverage[Edgemap::maxSegments];
-		_segmentCoverage(edges, nEdges, row, coverage);
-
-		//
-
-		if (!_isInsideCanvas(canvasPixel.x, canvasPixel.y))
-			return;
-
-		LinearColor dst = _canvasPixel(canvasPixel.x, canvasPixel.y);
-		LinearColor colors[Edgemap::maxSegments];
-
-		for (int seg = 0; seg < nSegments; seg++)
-			colors[seg] = _segmentColor(pEdgemap, seg, column, row) * _deviceTint(canvasPixel.x, canvasPixel.y);
-
-		// Effect modes apply the segments together, see _effectSource(). Paint modes average what each
-		// segment gives its part of the pixel.
-
-		if (_isEffectMode())
-		{
-			_setCanvasPixel(canvasPixel.x, canvasPixel.y, _blend(_effectSource(nSegments, colors, coverage), dst));
-			return;
-		}
-
-		LinearColor results[Edgemap::maxSegments];
-
-		for (int seg = 0; seg < nSegments; seg++)
-			results[seg] = _blend(colors[seg], dst);
-
-		_setCanvasPixel(canvasPixel.x, canvasPixel.y, _averageColors(nSegments, results, coverage, true));
-	}
-
-	//____ _segmentCoverage() _____________________________________________________
-	/*
-		Calculates how much of the pixel at row in a column of an edgemap that each segment covers.
-		Segment 0 is above edge 0, segment n is between edge n-1 and edge n and the last segment is
-		below the last edge.
-
-		Edges are not supposed to cross, but if one goes above an edge before it, it is pushed down
-		to that edge. So the top of a segment is the lowest of all the edges above it.
-	*/
-
-	void ReferenceBackend::_segmentCoverage(const EdgeLine* pEdges, int nEdges, int row, double* pCoverage)
-	{
-		double areaBelowTop = 1.0;					// No edges above the first segment, all of the pixel is below its top.
-
-		for (int seg = 0; seg <= nEdges; seg++)
-		{
-			double areaBelowBottom = (seg < nEdges) ? _areaBelow(pEdges, seg + 1, row) : 0.0;
-
-			pCoverage[seg] = std::max(0.0, areaBelowTop - areaBelowBottom);
-			areaBelowTop = areaBelowBottom;
-		}
-	}
-
-	//____ _areaBelow() ___________________________________________________________
-	/*
-		Area of the pixel at row (0.0 -> 1.0) that is below the lowest of the given edges.
-
-		At position x across the column, the height of the pixel below the edges is:
-
-			height(x) = clamp( row + 1 - lowest edge at x, 0.0, 1.0 )
-
-		Height is linear except where two edges cross (the lowest one changes) and where the lowest
-		edge enters or leaves the pixel (the clamp starts or stops). We find all those points and
-		integrate exactly between them, where height is linear.
-	*/
-
-	double ReferenceBackend::_areaBelow(const EdgeLine* pEdges, int nEdges, int row)
-	{
-		auto height = [&](double x)
-		{
-			double lowest = -std::numeric_limits<double>::infinity();
-			for (int i = 0; i < nEdges; i++)
-				lowest = std::max(lowest, pEdges[i].at(x));
-
-			return _clamp01(row + 1 - lowest);
-		};
-
-		// Points where height might stop being linear.
-
-		std::vector<double> points = { 0.0, 1.0 };
-
-		auto addPoint = [&points](double x)
-		{
-			if (x > 0.0 && x < 1.0)
-				points.push_back(x);
-		};
-
-		for (int i = 0; i < nEdges; i++)
-		{
-			const EdgeLine& edge = pEdges[i];
-			double rise = edge.y1 - edge.y0;
-
-			// Where the edge passes the top and bottom of the pixel.
-
-			if (rise != 0.0)
-			{
-				addPoint((row - edge.y0) / rise);
-				addPoint((row + 1 - edge.y0) / rise);
-			}
-
-			// Where the edge crosses the edges after it.
-
-			for (int j = i + 1; j < nEdges; j++)
-			{
-				const EdgeLine& other = pEdges[j];
-				double riseDiff = rise - (other.y1 - other.y0);
-
-				if (riseDiff != 0.0)
-					addPoint((other.y0 - edge.y0) / riseDiff);
-			}
-		}
-
-		std::sort(points.begin(), points.end());
-
-		// Integrate, height is linear between the points.
-
-		double area = 0.0;
-
-		for (size_t i = 1; i < points.size(); i++)
-		{
-			double x0 = points[i - 1];
-			double x1 = points[i];
-
-			area += (height(x0) + height(x1)) / 2 * (x1 - x0);
-		}
-
-		return area;
-	}
-
 	//____ _warp() _________________________________________________________________
 	/*
-		Draws the part of a WarpBlit (pEdgemap is null) or WarpDrawEdgemap that is within rect,
+		Draws the part of a WarpBlit (pRastermap is null) or WarpDrawRastermap that is within rect,
 		following the definition in Warpmap:
 
 		The Warpmap is placed with its top-left corner at dest, rounded to nearest pixel. A pixel is
@@ -911,15 +642,15 @@ namespace wax
 		pixels of the source and wrapped on periodic axes. A point beyond the horizon of the triangle
 		is outside the source.
 
-		The part of a pixel that is covered (by the source or by each segment of the edgemap) is
+		The part of a pixel that is covered (by the source or by each color of the rastermap) is
 		measured by sampling the pixel at the points of a Fibonacci lattice, which are spread evenly
 		and all have different x and different y, so that edges in any direction, also straight
 		along x or y, are measured to within a sample. Pixels are first sampled at c_warpQuickSamples
-		points, and again at c_warpSamples if not all in the same segment or all outside.
+		points, and again at c_warpSamples if not all in the same color or all outside.
 
 		Colors are taken at the center of the pixel: the blit source is sampled there by its sample
 		method, as if the edge pixels of the source rectangle continued outside it (or wrapping around
-		the surface if it is tiling), and the tints of edgemap segments are evaluated there. A center
+		the surface if it is tiling), and the Tints of a rastermap are evaluated there. A center
 		in the gap between copies on a periodic axis is taken in the nearest copy.
 	*/
 
@@ -928,12 +659,12 @@ namespace wax
 	static const int c_warpSamples = 4181;
 	static const int c_warpStep = 2584;
 
-	void ReferenceBackend::_warp(const WarpParams& params, SoftWarpmap* pWarpmap, SoftEdgemap* pEdgemap, const RectSPX& rect, const Rastermap* pRastermap)
+	void ReferenceBackend::_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Rastermap* pRastermap)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return;
 
-		if (!pEdgemap && !pRastermap && !m_pBlitSource)
+		if (!pRastermap && !m_pBlitSource)
 			return;
 
 		CoordI dest = Util::roundToPixels(params.dest);
@@ -960,11 +691,6 @@ namespace wax
 
 			mapCornerX = (flipMtx.xx < 0 || flipMtx.yx < 0) ? mapSize.w : 0;
 			mapCornerY = (flipMtx.xy < 0 || flipMtx.yy < 0) ? mapSize.h : 0;
-		}
-		else if (pEdgemap)
-		{
-			srcW = pEdgemap->pixelSize().w;
-			srcH = pEdgemap->pixelSize().h;
 		}
 		else
 		{
@@ -1067,9 +793,9 @@ namespace wax
 
 		// For a rastermap the segments are its colors, the first one none.
 
-		int nSegments = pRastermap ? pRastermap->nbColors() + 1 : pEdgemap ? pEdgemap->renderSegments() : 1;
+		int nSegments = pRastermap ? pRastermap->nbColors() + 1 : 1;
 
-		std::vector<double> coverageOfSegments(std::max(nSegments, int(Edgemap::maxSegments)));
+		std::vector<double> coverageOfSegments(nSegments);
 		double* const coverage = coverageOfSegments.data();
 
 		std::vector<LinearColor> mapSources;
@@ -1151,7 +877,7 @@ namespace wax
 									seg = -1;
 							}
 							else
-								seg = pEdgemap ? _edgemapSegmentAt(pEdgemap, posX, posY) : 0;
+								seg = 0;
 
 							if (seg >= 0)
 							{
@@ -1226,105 +952,31 @@ namespace wax
 					continue;
 				}
 
-				if (!pEdgemap)
+				// A non-tiling surface is read as if the edge pixels of the source rectangle
+				// continued outside it: positions are kept between the centers of its edge pixels
+				// when bilinear, inside it when nearest.
+
+				double readX = srcX + centerX;
+				double readY = srcY + centerY;
+
+				if (edgeMode == EdgeMode::Clamp)
 				{
-					// A non-tiling surface is read as if the edge pixels of the source rectangle
-					// continued outside it: positions are kept between the centers of its edge pixels
-					// when bilinear, inside it when nearest.
-
-					double readX = srcX + centerX;
-					double readY = srcY + centerY;
-
-					if (edgeMode == EdgeMode::Clamp)
+					auto keepInside = [&](double pos, double begin, double size)
 					{
-						auto keepInside = [&](double pos, double begin, double size)
-						{
-							double inset = m_pBlitSource->sampleMethod() == SampleMethod::Bilinear ? 0.5 : 1.0 / 65536;
-							double lo = begin + inset;
-							double hi = begin + size - inset;
-							return lo > hi ? begin + size / 2 : std::clamp(pos, lo, hi);
-						};
+						double inset = m_pBlitSource->sampleMethod() == SampleMethod::Bilinear ? 0.5 : 1.0 / 65536;
+						double lo = begin + inset;
+						double hi = begin + size - inset;
+						return lo > hi ? begin + size / 2 : std::clamp(pos, lo, hi);
+					};
 
-						readX = keepInside(readX, srcX, srcW);
-						readY = keepInside(readY, srcY, srcH);
-					}
-
-					LinearColor texel = _sampleSource(readX, readY, edgeMode);
-					_plotPixel(x, y, texel * tint, covered);
-					continue;
+					readX = keepInside(readX, srcX, srcW);
+					readY = keepInside(readY, srcY, srcH);
 				}
 
-				LinearColor colors[Edgemap::maxSegments];
-
-				for (int seg = 0; seg < nSegments; seg++)
-				{
-					LinearColor segColor = pEdgemap->tints()[seg] ? _tintColorAt(m_segmentTints[seg], centerX, centerY)
-															: _toLinear(pEdgemap->flatColors()[seg]);
-					colors[seg] = segColor * tint;
-				}
-
-				LinearColor dst = _canvasPixel(x, y);
-
-				// Effect modes apply the segments together, see _effectSource(). Parts of the pixel
-				// outside the source are transparent, which has no effect.
-
-				if (_isEffectMode())
-				{
-					_setCanvasPixel(x, y, _blend(_effectSource(nSegments, colors, coverage), dst));
-					continue;
-				}
-
-				// Paint modes average what each segment gives its part of the pixel, with the
-				// part outside the source keeping the canvas.
-
-				LinearColor results[Edgemap::maxSegments + 1];
-				double weights[Edgemap::maxSegments + 1];
-
-				for (int seg = 0; seg < nSegments; seg++)
-				{
-					results[seg] = _blend(colors[seg], dst);
-					weights[seg] = coverage[seg];
-				}
-
-				results[nSegments] = dst;
-				weights[nSegments] = std::max(0.0, 1.0 - covered);
-
-				_setCanvasPixel(x, y, _averageColors(nSegments + 1, results, weights, true));
+				LinearColor texel = _sampleSource(readX, readY, edgeMode);
+				_plotPixel(x, y, texel * tint, covered);
 			}
 		}
-	}
-
-	//____ _edgemapSegmentAt() ______________________________________________________
-	/*
-		Segment of an edgemap at position x,y (in pixels of the edgemap, inside it). Edges are
-		linear across each column of pixels. An edge that goes above an edge before it is pushed
-		down to that edge, as in _segmentCoverage(). A point exactly on an edge is below it.
-	*/
-
-	int ReferenceBackend::_edgemapSegmentAt(SoftEdgemap* pEdgemap, double x, double y) const
-	{
-		int nEdges = pEdgemap->renderSegments() - 1;
-		int samplePitch = pEdgemap->m_nbSegments - 1;
-
-		int column = std::clamp(int(std::floor(x)), 0, pEdgemap->pixelSize().w - 1);
-		double frac = x - column;
-
-		const spx* pLeft = pEdgemap->m_pSamples + column * samplePitch;
-		const spx* pRight = pLeft + samplePitch;
-
-		double lowest = -std::numeric_limits<double>::infinity();
-		int segment = 0;
-
-		for (int edge = 0; edge < nEdges; edge++)
-		{
-			double edgeY = std::max(lowest, (pLeft[edge] + (pRight[edge] - pLeft[edge]) * frac) / 64.0);
-			lowest = edgeY;
-
-			if (y >= edgeY)
-				segment = edge + 1;
-		}
-
-		return segment;
 	}
 
 	//____ _isInsideCanvas() ______________________________________________________
@@ -1416,7 +1068,7 @@ namespace wax
 	/*
 		Effect modes don't average what the covered and uncovered parts of a pixel get. Coverage
 		scales the strength of the effect instead, just like the alpha of the source does. Colors that
-		cover parts of the pixel, like the segments of an edgemap, are first combined into one source:
+		cover parts of the pixel, like the segments of a shape, are first combined into one source:
 		their premultiplied average weighted by coverage, which has the alpha of them all together.
 		Where nothing covers the pixel the source is transparent, which has no effect.
 
@@ -1788,20 +1440,6 @@ namespace wax
 			return m_tintColor;
 
 		return m_tintColor * _tintColorAt(m_tint, x + 0.5, y + 0.5);
-	}
-
-	//____ _segmentColor() ________________________________________________________
-	/*
-		Color of a segment of an edgemap at the given pixel of the edgemap, from its Tint at
-		the center of the pixel or its flat color.
-	*/
-
-	ReferenceBackend::LinearColor ReferenceBackend::_segmentColor(SoftEdgemap* pEdgemap, int segment, int column, int row) const
-	{
-		if (pEdgemap->tints()[segment])
-			return _tintColorAt(m_segmentTints[segment], column + 0.5, row + 0.5);
-
-		return _toLinear(pEdgemap->flatColors()[segment]);
 	}
 
 	//____ _tintColorAt() _________________________________________________________
@@ -3390,16 +3028,6 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ edgemapFactory() ___________________________________________________
-
-	EdgemapFactory_p ReferenceBackend::edgemapFactory()
-	{
-		if (!m_pEdgemapFactory)
-			m_pEdgemapFactory = SoftEdgemapFactory::create();
-
-		return m_pEdgemapFactory;
-	}
-
 	//____ rastermapFactory() _________________________________________________
 
 	RastermapFactory_p ReferenceBackend::rastermapFactory()
@@ -3424,7 +3052,7 @@ namespace wax
 
 	int ReferenceBackend::maxEdges() const
 	{
-		return Edgemap::maxSegments - 1;
+		return Rastermap::maxBandEdges();
 	}
 
 	//____ canBeBlitSource() ___________________________________________

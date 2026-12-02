@@ -5,10 +5,9 @@
 #include <wax_softbackend.h>
 #include <wax_referencebackend.h>
 #include <wax_softsurface.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_softkernels_default.h>
-#include <wax_edgemapwave.h>
+#include <wax_rastermapfigure.h>
 #include <wax_rastermapwave.h>
 
 #include <cmath>
@@ -21,16 +20,21 @@ using namespace wg;
 using namespace wax;
 
 /*
-	RastermapWave, which is to stand in for EdgemapWave.
+	RastermapWave.
 
 	- It changes its rastermap only in generate(), and in place only when nothing else holds it,
 	  since draws are rendered when the canvas update ends.
-	- It draws what EdgemapWave draws from the same samples and settings: with and without
-	  outlines, with lines that cross, with any flip, with tints, from any origo and with
-	  samples set some at a time. To the level by ReferenceBackend. By SoftBackend, which
-	  draws a rastermap and an edgemap with different kernels, within 1 level, and more
-	  only where a Tint goes along the wave: there each is within 3 levels of
-	  ReferenceBackend, on different sides of it.
+	- What it draws is checked by what is known of it without another kind of wave to compare
+	  with: a wave without outlines whose lines don't cross is the polygon between its lines, within 2 levels,
+	  and one whose lines cross has the upper of them as its first edge at every sample.
+	  Flipped it is what it is without flip, turned and mirrored as a blit is. From another
+	  origo it is the wave with the same lines given from the top. SoftBackend draws it
+	  within 2 levels of ReferenceBackend without Tints. A Tint of the wave is as that Tint on
+	  the device over the rectangle of the wave, to 1 level.
+
+	Up to the tag rastermaps-checkpoint-3 there was another class of wave, on what had a column
+	where a rastermap has a row, and
+	this file had the two draw the same to the level by ReferenceBackend, in every case here.
 */
 
 namespace
@@ -108,7 +112,7 @@ namespace
 		return pixels != render([](GfxDevice*) {});
 	}
 
-	// What both kinds of wave are made from.
+	// What a wave is made from.
 
 	struct WaveSpec
 	{
@@ -122,14 +126,6 @@ namespace
 		Tint_p			outlineTint;
 		GfxFlip			flip = GfxFlip::None;
 	};
-
-	EdgemapWave_p makeEdgemapWave(const WaveSpec& spec)
-	{
-		return EdgemapWave::create(WGBP(EdgemapWave, _.size = spec.size, _.color = spec.color, _.outlineColor = spec.outlineColor,
-										_.topOutlineThickness = spec.topOutline, _.bottomOutlineThickness = spec.bottomOutline,
-										_.origo = spec.origo, _.tint = spec.tint, _.outlineTint = spec.outlineTint, _.flip = spec.flip,
-										_.factory = SoftEdgemapFactory::create()));
-	}
 
 	RastermapWave_p makeWave(const WaveSpec& spec)
 	{
@@ -148,89 +144,146 @@ namespace
 
 	// Top line a wave of the given frequency, bottom line flat near the bottom.
 
-	template<class Wave>
-	void setSamples(Wave* pWave, float frequency)
+	spx waveTop(int i, float frequency) { return spx((14 + 8 * std::sin(i * frequency)) * 64); }
+	spx waveBottom(int i) { return 34 * 64; }
+
+	void setSamples(RastermapWave* pWave, float frequency)
 	{
 		std::vector<spx> top(c_nbSamples), bottom(c_nbSamples);
 		for (int i = 0; i < c_nbSamples; i++)
 		{
-			top[i] = spx((14 + 8 * std::sin(i * frequency)) * 64);
-			bottom[i] = 34 * 64;
+			top[i] = waveTop(i, frequency);
+			bottom[i] = waveBottom(i);
 		}
 		pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
 	}
 
 	// Lines that cross each other several times, and go outside the wave.
 
-	template<class Wave>
-	void setCrossingSamples(Wave* pWave)
+	spx crossingTop(int i) { return spx((20 + 17 * std::sin(i * 0.31)) * 64); }
+	spx crossingBottom(int i) { return spx((22 - 24 * std::sin(i * 0.17)) * 64); }
+
+	void setCrossingSamples(RastermapWave* pWave)
 	{
 		std::vector<spx> top(c_nbSamples), bottom(c_nbSamples);
 		for (int i = 0; i < c_nbSamples; i++)
 		{
-			top[i] = spx((20 + 17 * std::sin(i * 0.31)) * 64);
-			bottom[i] = spx((22 - 24 * std::sin(i * 0.17)) * 64);
+			top[i] = crossingTop(i);
+			bottom[i] = crossingBottom(i);
 		}
 		pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
 	}
 
-	int worstDifference(const Pixels& a, const Pixels& b)
-	{
-		int worst = 0;
-
-		for (size_t i = 0; i < a.size(); i++)
-			worst = std::max(worst, std::abs(int(a[i]) - int(b[i])));
-
-		return worst;
-	}
-
-	// Draws both kinds of wave made from spec and set up by setup, and compares. By
-	// ReferenceBackend the two are to be the same to the level, as they are the same figure
-	// by definition. By SoftBackend they are drawn by different kernels: within softTolerance
-	// of each other, and the rastermap no further from ReferenceBackend than the edgemap is.
+	// Draws the wave made from spec and set up by setup, with the flip of spec, and checks
+	// what holds for every wave: that something is drawn, that SoftBackend draws it within
+	// softTolerance of ReferenceBackend, and that flipped it is what it is without flip,
+	// turned and mirrored as a blit of that is.
 
 	template<class Setup>
-	bool same(std::ostream& output, const std::string& what, const WaveSpec& spec, const Setup& setup, int softTolerance = 1)
+	bool sound(std::ostream& output, const std::string& what, const WaveSpec& spec, const Setup& setup, int softTolerance = 2)
 	{
 		const CoordSPX pos = { 20 * 64, 15 * 64 };
 
-		auto pEdgemapWave = makeEdgemapWave(spec);
 		auto pWave = makeWave(spec);
-
-		setup(pEdgemapWave.rawPtr());
 		setup(pWave.rawPtr());
 
-		auto drawEdgemap = [&](GfxDevice* pDevice) { pEdgemapWave->draw(pDevice, pos); };
-		auto drawRastermap = [&](GfxDevice* pDevice) { pWave->draw(pDevice, pos, spec.flip); };
+		auto draw = [&](GfxDevice* pDevice) { pWave->draw(pDevice, pos, spec.flip); };
 
-		auto referenceByEdgemap = render(drawEdgemap, true);
-		auto referenceByRastermap = render(drawRastermap, true);
+		auto reference = render(draw, true);
 
-		if (!isDrawn(referenceByEdgemap))
+		if (!isDrawn(reference))
 		{
 			output << what << ": nothing was drawn." << std::endl;
 			return false;
 		}
 
-		if (!compare(output, what + ", ReferenceBackend", referenceByRastermap, "RastermapWave", referenceByEdgemap, "EdgemapWave", 0))
+		if (!compare(output, what, render(draw), "SoftBackend", reference, "ReferenceBackend", softTolerance))
 			return false;
 
-		auto byEdgemap = render(drawEdgemap);
-		auto byRastermap = render(drawRastermap);
+		if (spec.flip == GfxFlip::None)
+			return true;
 
-		if (!compare(output, what + ", SoftBackend", byRastermap, "RastermapWave", byEdgemap, "EdgemapWave", softTolerance))
-			return false;
+		auto plain = render([&](GfxDevice* pDevice) { pWave->draw(pDevice, pos); }, true);
 
-		const int rastermapOff = worstDifference(byRastermap, referenceByRastermap);
-		const int edgemapOff = worstDifference(byEdgemap, referenceByEdgemap);
+		const SizeI size = pWave->size() / 64;
 
-		if (rastermapOff > edgemapOff)
+		auto pSurface = SoftSurface::create(WGBP(Surface, _.size = size, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear),
+											plain.data() + (pos.y / 64 * c_canvasSize.w + pos.x / 64) * 4, PixelFormat::ARGB_8, c_canvasSize.w * 4);
+
+		auto blitted = render([&](GfxDevice* pDevice)
 		{
-			output << what << ": SoftBackend is " << rastermapOff << " levels from ReferenceBackend with RastermapWave, " << edgemapOff << " with EdgemapWave." << std::endl;
+			pDevice->setBlendMode(BlendMode::Replace);
+			pDevice->setBlitSource(pSurface);
+			pDevice->flipBlit(pos, spec.flip);
+		}, true);
+
+		return compare(output, what + ", ReferenceBackend", reference, "flipped", blitted, "a flipped blit of it without flip", 0);
+	}
+
+	// A Tint of a wave is placed in its rectangle, so the wave is what it is in white with that
+	// Tint as the tint of the device, over its rectangle. Both by SoftBackend, which takes
+	// the colors of a Tint the same way for both.
+
+	bool asDeviceTint(std::ostream& output, const std::string& what, Tint* pTint, bool bOutline)
+	{
+		const CoordSPX pos = { 20 * 64, 15 * 64 };
+
+		WaveSpec tinted, white;
+
+		if (bOutline)
+		{
+			tinted.color = white.color = Color::Transparent;
+			tinted.topOutline = white.topOutline = 8 * 64;
+			tinted.bottomOutline = white.bottomOutline = 6 * 64;
+			tinted.outlineTint = pTint;
+			white.outlineColor = Color::White;
+		}
+		else
+		{
+			tinted.topOutline = white.topOutline = 0;
+			tinted.bottomOutline = white.bottomOutline = 0;
+			tinted.tint = pTint;
+			white.color = Color::White;
+		}
+
+		auto pTinted = makeWave(tinted), pWhite = makeWave(white);
+
+		setSamples(pTinted, 0.2f);
+		setSamples(pWhite, 0.2f);
+
+		auto byTint = render([&](GfxDevice* pDevice) { pTinted->draw(pDevice, pos); });
+
+		auto byDeviceTint = render([&](GfxDevice* pDevice)
+		{
+			pDevice->setTint({ pos, c_waveSize }, pTint);
+			pWhite->draw(pDevice, pos);
+			pDevice->clearTint();
+		});
+
+		if (!isDrawn(byTint))
+		{
+			output << what << ": nothing was drawn." << std::endl;
 			return false;
 		}
 
-		return true;
+		return compare(output, what, byTint, "its Tint", byDeviceTint, "the tint of the device", 1);
+	}
+
+	// Whether two waves draw the same, to the level.
+
+	bool sameWaves(std::ostream& output, const std::string& what, RastermapWave* pWave, const char* pName, RastermapWave* pOther, const char* pOtherName)
+	{
+		const CoordSPX pos = { 20 * 64, 15 * 64 };
+
+		auto drawn = render([&](GfxDevice* pDevice) { pWave->draw(pDevice, pos); });
+
+		if (!isDrawn(drawn))
+		{
+			output << what << ": nothing was drawn." << std::endl;
+			return false;
+		}
+
+		return compare(output, what, drawn, pName, render([&](GfxDevice* pDevice) { pOther->draw(pDevice, pos); }), pOtherName, 0);
 	}
 }
 
@@ -240,7 +293,7 @@ RastermapWaveTest::RastermapWaveTest()
 {
 	ADD_TEST(heldRastermapTest);
 	ADD_TEST(drawnTwiceTest);
-	ADD_TEST(asEdgemapWaveTest);
+	ADD_TEST(linesTest);
 	ADD_TEST(flipTest);
 	ADD_TEST(tintTest);
 	ADD_TEST(origoTest);
@@ -387,11 +440,12 @@ bool RastermapWaveTest::drawnTwiceTest(std::ostream& output)
 	return compare(output, "Drawn several times", one, "one wave", separate, "separate waves", 0);
 }
 
-//____ asEdgemapWaveTest() ____________________________________________________
+//____ linesTest() ____________________________________________________________
 // With outlines of different thickness, with one outline only, without outlines, and with
-// lines that cross and go outside the wave.
+// lines that cross and go outside the wave. Without outlines the wave is the polygon between
+// its lines, and where they cross the upper one is its first edge at every sample.
 
-bool RastermapWaveTest::asEdgemapWaveTest(std::ostream& output)
+bool RastermapWaveTest::linesTest(std::ostream& output)
 {
 	struct Outlines { spx top, bottom; const char* pName; };
 
@@ -403,22 +457,22 @@ bool RastermapWaveTest::asEdgemapWaveTest(std::ostream& output)
 		spec.topOutline = o.top;
 		spec.bottomOutline = o.bottom;
 
-		if (!same(output, std::string("Wave, ") + o.pName, spec, [](auto* pWave) { setSamples(pWave, 0.2f); }))
+		if (!sound(output, std::string("Wave, ") + o.pName, spec, [](RastermapWave* pWave) { setSamples(pWave, 0.2f); }))
 			return false;
 
-		if (!same(output, std::string("Crossing lines, ") + o.pName, spec, [](auto* pWave) { setCrossingSamples(pWave); }))
+		if (!sound(output, std::string("Crossing lines, ") + o.pName, spec, [](RastermapWave* pWave) { setCrossingSamples(pWave); }))
 			return false;
 
 		// Flat lines, as fractions and as spx.
 
-		auto flat = [](auto* pWave)
+		auto flat = [](RastermapWave* pWave)
 		{
 			setSamples(pWave, 0.2f);
 			pWave->setFlatTopLine(5, 30, 0.3f);
 			pWave->setFlatBottomLine(20, 55, spx(64 * 31 + 20));
 		};
 
-		if (!same(output, std::string("Flat lines, ") + o.pName, spec, flat))
+		if (!sound(output, std::string("Flat lines, ") + o.pName, spec, flat))
 			return false;
 	}
 
@@ -427,12 +481,72 @@ bool RastermapWaveTest::asEdgemapWaveTest(std::ostream& output)
 	WaveSpec odd;
 	odd.size = { 57 * 64 + 40, 33 * 64 + 10 };
 
-	return same(output, "Size rounded", odd, [](auto* pWave) { setSamples(pWave, 0.25f); });
+	if (!sound(output, "Size rounded", odd, [](RastermapWave* pWave) { setSamples(pWave, 0.25f); }))
+		return false;
+
+	WaveSpec bare;
+	bare.topOutline = 0;
+	bare.bottomOutline = 0;
+
+	const CoordSPX pos = { 20 * 64, 15 * 64 };
+
+	// The polygon between the lines, made into a rastermap by RastermapFigure, which has
+	// its edges go through rows where the wave has them go through columns.
+
+	{
+		auto pWave = makeWave(bare);
+		setSamples(pWave, 0.2f);
+
+		std::vector<CoordSPX> points;
+
+		for (int i = 0; i < c_nbSamples; i++)
+			points.push_back({ i * 64, waveTop(i, 0.2f) });
+
+		for (int i = c_nbSamples - 1; i >= 0; i--)
+			points.push_back({ i * 64, waveBottom(i) });
+
+		auto pFigure = RastermapFigure::create(WGBP(RastermapFigure, _.factory = SoftRastermapFactory::create(), _.tolerance = 1));
+		pFigure->addPolygon(int(points.size()), points.data(), bare.color);
+
+		auto byWave = render([&](GfxDevice* pDevice) { pWave->draw(pDevice, pos); }, true);
+		auto byFigure = render([&](GfxDevice* pDevice) { pFigure->draw(pDevice, pos); }, true);
+
+		TEST_ASSERT(isDrawn(byWave));
+
+		if (!compare(output, "Wave without outlines", byWave, "the wave", byFigure, "the polygon between its lines", 2))
+			return false;
+	}
+
+	// The edges of a wave whose lines cross.
+
+	{
+		auto pWave = makeWave(bare);
+		setCrossingSamples(pWave);
+		pWave->generate();
+
+		auto pMap = pWave->rastermap();
+
+		TEST_ASSERT(pMap != nullptr && pMap->layout() == Rastermap::Layout::Simple && pMap->rowEdges() == 2 && pMap->nbSamples() == c_nbSamples);
+
+		for (int i = 0; i < c_nbSamples; i++)
+		{
+			const spx top = crossingTop(i), bottom = crossingBottom(i);
+
+			if (pMap->samples(i)[0] != std::min(top, bottom) || pMap->samples(i)[1] != std::max(top, bottom))
+			{
+				output << "Crossing lines: the edges at sample " << i << " are at " << pMap->samples(i)[0] << " and " << pMap->samples(i)[1]
+					   << ", where the lines are at " << top << " and " << bottom << "." << std::endl;
+				return false;
+			}
+		}
+	}
+
+	return true;
 }
 
 //____ flipTest() _____________________________________________________________
-// Drawn with each flip it is the EdgemapWave made with that flip, with its top-left corner
-// where it is drawn. A Tint follows the wave as it is flipped.
+// Drawn with each flip it is what it is without flip, turned and mirrored as a blit is, with
+// its top-left corner where it is drawn. A Tint follows the wave as it is flipped.
 
 bool RastermapWaveTest::flipTest(std::ostream& output)
 {
@@ -448,7 +562,7 @@ bool RastermapWaveTest::flipTest(std::ostream& output)
 			if (tinted)
 				spec.tint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.1f, 0.f }, { 0.9f, 0.6f });
 
-			if (!same(output, std::string(tinted ? "Tinted, " : "") + toString(GfxFlip(i)), spec, [](auto* pWave) { setCrossingSamples(pWave); }))
+			if (!sound(output, std::string(tinted ? "Tinted, " : "") + toString(GfxFlip(i)), spec, [](RastermapWave* pWave) { setCrossingSamples(pWave); }, tinted ? 3 : 2))
 				return false;
 		}
 	}
@@ -458,7 +572,8 @@ bool RastermapWaveTest::flipTest(std::ostream& output)
 
 //____ tintTest() _____________________________________________________________
 // Tints of the fill and of the outlines, which are placed in the rectangle of the wave: along
-// x, along y, slanted, radial following the rectangle and as a circle, and a mix of two.
+// x, along y, slanted, radial following the rectangle and as a circle, and a mix of two. Each
+// is as the wave in white drawn with that Tint on the device, over its rectangle.
 // Set when made, set later and cleared.
 
 bool RastermapWaveTest::tintTest(std::ostream& output)
@@ -479,12 +594,12 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 		WaveSpec fill;
 		fill.tint = tint.second;
 
-		// Along the wave SoftBackend takes the colors of a Tint a little differently for a
-		// rastermap and an edgemap, see the top of the file.
+		// SoftBackend takes the colors of a Tint from a table, which has it up to 8 levels
+		// from ReferenceBackend where a radial one changes fast.
 
-		const int tolerance = (tint.second == tints[0].second) ? 5 : 1;
+		const int tolerance = 8;
 
-		if (!same(output, std::string("Fill tint ") + tint.first, fill, [](auto* pWave) { setSamples(pWave, 0.2f); }, tolerance))
+		if (!sound(output, std::string("Fill tint ") + tint.first, fill, [](RastermapWave* pWave) { setSamples(pWave, 0.2f); }, tolerance))
 			return false;
 
 		WaveSpec outline;
@@ -492,7 +607,13 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 		outline.topOutline = 8 * 64;
 		outline.bottomOutline = 6 * 64;
 
-		if (!same(output, std::string("Outline tint ") + tint.first, outline, [](auto* pWave) { setSamples(pWave, 0.2f); }, tolerance))
+		if (!sound(output, std::string("Outline tint ") + tint.first, outline, [](RastermapWave* pWave) { setSamples(pWave, 0.2f); }, tolerance))
+			return false;
+
+		if (!asDeviceTint(output, std::string("Fill tint ") + tint.first + ", as a tint of the device", tint.second, false))
+			return false;
+
+		if (!asDeviceTint(output, std::string("Outline tint ") + tint.first + ", as a tint of the device", tint.second, true))
 			return false;
 	}
 
@@ -500,7 +621,7 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 
 	const Tint_p pLater = tints[2].second;
 
-	auto setLater = [&](auto* pWave)
+	auto setLater = [&](RastermapWave* pWave)
 	{
 		setSamples(pWave, 0.2f);
 		pWave->generate();
@@ -508,14 +629,14 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 		pWave->setOutlineTint(pLater);
 	};
 
-	if (!same(output, "Tints set later", WaveSpec(), setLater))
+	if (!sound(output, "Tints set later", WaveSpec(), setLater, 4))
 		return false;
 
 	WaveSpec both;
 	both.tint = tints[0].second;
 	both.outlineTint = tints[1].second;
 
-	auto cleared = [&](auto* pWave)
+	auto cleared = [&](RastermapWave* pWave)
 	{
 		setSamples(pWave, 0.2f);
 		pWave->generate();
@@ -523,7 +644,7 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 		pWave->setOutlineColor(Color(300, 4096, 600, 4096));
 	};
 
-	if (!same(output, "Tint cleared", both, cleared))
+	if (!sound(output, "Tint cleared", both, cleared, 4))
 		return false;
 
 	// And that it is the color again: as a wave that never had the Tint.
@@ -542,11 +663,14 @@ bool RastermapWaveTest::tintTest(std::ostream& output)
 }
 
 //____ origoTest() ____________________________________________________________
-// Samples from each origo, as spx and as fractions.
+// Samples from each origo, as spx and as fractions: the wave is the one with the same lines
+// given from the top.
 
 bool RastermapWaveTest::origoTest(std::ostream& output)
 {
 	const SampleOrigo origos[4] = { SampleOrigo::Top, SampleOrigo::MiddleUp, SampleOrigo::MiddleDown, SampleOrigo::Bottom };
+
+	const spx height = c_waveSize.h;
 
 	for (SampleOrigo origo : origos)
 	{
@@ -555,35 +679,79 @@ bool RastermapWaveTest::origoTest(std::ostream& output)
 
 		const bool bMiddle = (origo == SampleOrigo::MiddleUp || origo == SampleOrigo::MiddleDown);
 
-		auto spxSamples = [&](auto* pWave)
+		// Where a sample from this origo is from the top. A fraction is of the height, or of
+		// half of it from the middle.
+
+		auto fromTop = [&](spx sample) -> spx
 		{
-			std::vector<spx> top(c_nbSamples), bottom(c_nbSamples);
+			switch (origo)
+			{
+				case SampleOrigo::MiddleUp:		return height / 2 - sample;
+				case SampleOrigo::MiddleDown:	return height / 2 + sample;
+				case SampleOrigo::Bottom:		return height - sample;
+				default:						return sample;
+			}
+		};
+
+		auto fractionFromTop = [&](float sample) -> spx
+		{
+			switch (origo)
+			{
+				case SampleOrigo::MiddleUp:		return spx(sample * -(height / 2) + height / 2);
+				case SampleOrigo::MiddleDown:	return spx(sample * (height / 2) + height / 2);
+				case SampleOrigo::Bottom:		return spx(sample * -height + height);
+				default:						return spx(sample * height);
+			}
+		};
+
+		{
+			std::vector<spx> top(c_nbSamples), bottom(c_nbSamples), topFromTop(c_nbSamples), bottomFromTop(c_nbSamples);
 			for (int i = 0; i < c_nbSamples; i++)
 			{
 				top[i] = spx((bMiddle ? -6 : 9) * 64 + 5 * 64 * std::sin(i * 0.2));
 				bottom[i] = spx((bMiddle ? 12 : 31) * 64 + i * 7);
+				topFromTop[i] = fromTop(top[i]);
+				bottomFromTop[i] = fromTop(bottom[i]);
 			}
+
+			const spx flat = spx(bMiddle ? 64 * 15 : 64 * 35);
+
+			auto pWave = makeWave(spec);
 			pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
-			pWave->setFlatBottomLine(40, 50, spx(bMiddle ? 64 * 15 : 64 * 35));
-		};
+			pWave->setFlatBottomLine(40, 50, flat);
 
-		if (!same(output, std::string("Spx samples from ") + toString(origo), spec, spxSamples))
-			return false;
+			auto pFromTop = makeWave(WaveSpec());
+			pFromTop->setSamples(0, c_nbSamples, topFromTop.data(), bottomFromTop.data());
+			pFromTop->setFlatBottomLine(40, 50, fromTop(flat));
 
-		auto floatSamples = [&](auto* pWave)
+			if (!sameWaves(output, std::string("Spx samples from ") + toString(origo), pWave, "from that origo", pFromTop, "from the top"))
+				return false;
+		}
+
 		{
 			std::vector<float> top(c_nbSamples), bottom(c_nbSamples);
+			std::vector<spx> topFromTop(c_nbSamples), bottomFromTop(c_nbSamples);
 			for (int i = 0; i < c_nbSamples; i++)
 			{
 				top[i] = (bMiddle ? -0.35f : 0.21f) + 0.13f * float(std::sin(i * 0.2));
 				bottom[i] = (bMiddle ? 0.55f : 0.83f) - i * 0.0017f;
+				topFromTop[i] = fractionFromTop(top[i]);
+				bottomFromTop[i] = fractionFromTop(bottom[i]);
 			}
-			pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
-			pWave->setFlatTopLine(8, 20, bMiddle ? -0.61f : 0.117f);
-		};
 
-		if (!same(output, std::string("Float samples from ") + toString(origo), spec, floatSamples))
-			return false;
+			const float flat = bMiddle ? -0.61f : 0.117f;
+
+			auto pWave = makeWave(spec);
+			pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
+			pWave->setFlatTopLine(8, 20, flat);
+
+			auto pFromTop = makeWave(WaveSpec());
+			pFromTop->setSamples(0, c_nbSamples, topFromTop.data(), bottomFromTop.data());
+			pFromTop->setFlatTopLine(8, 20, fractionFromTop(flat));
+
+			if (!sameWaves(output, std::string("Float samples from ") + toString(origo), pWave, "from that origo", pFromTop, "from the top"))
+				return false;
+		}
 	}
 
 	return true;
@@ -610,7 +778,7 @@ bool RastermapWaveTest::updateTest(std::ostream& output)
 		newBottom[i] = spx((14 + 10 * std::cos(i * 0.3)) * 64);
 	}
 
-	auto inPortions = [&](auto* pWave)
+	auto inPortions = [&](RastermapWave* pWave)
 	{
 		pWave->setSamples(0, c_nbSamples, top.data(), bottom.data());
 		pWave->generate();
@@ -625,7 +793,7 @@ bool RastermapWaveTest::updateTest(std::ostream& output)
 		pWave->setSamples(57, c_nbSamples, newTop.data() + 57, nullptr);
 	};
 
-	if (!same(output, "Samples in portions", spec, inPortions))
+	if (!sound(output, "Samples in portions", spec, inPortions))
 		return false;
 
 	// The same as a wave that got what those add up to at once.
@@ -667,7 +835,7 @@ bool RastermapWaveTest::updateTest(std::ostream& output)
 
 //____ areaChartTest() ________________________________________________________
 // An AreaChart draws its entries with RastermapWave, flipped as the chart is. It comes out as
-// the wave of each entry drawn by an EdgemapWave made with that flip, where the chart has it:
+// the wave of each entry drawn by a RastermapWave of the test with that flip, where the chart has it:
 // for each flip, with two entries over parts of the chart, one of them with a Tint.
 
 bool RastermapWaveTest::areaChartTest(std::ostream& output)
@@ -687,7 +855,6 @@ bool RastermapWaveTest::areaChartTest(std::ostream& output)
 							   { 0.45f, 1.f, Color(300, 4096, 800, 2500), Color(0, 0, 0, 4096), Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.6f }), 0, 2, 0.5f, 0.3f, 0.6f, 0.25f } };
 
 	auto pRastermapFactory = SoftRastermapFactory::create();
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
 
 	for (int i = 0; i < GfxFlip_size; i++)
 	{
@@ -765,15 +932,15 @@ bool RastermapWaveTest::areaChartTest(std::ostream& output)
 			pCanvas->freePixelBuffer(buffer);
 		}
 
-		// By edgemap waves, the last entry first as the chart draws them.
+		// By waves, the last entry first as the chart draws them.
 
 		auto byWaves = render([&](GfxDevice* pDevice)
 		{
 			for (int e = 1; e >= 0; e--)
 			{
-				auto pWave = EdgemapWave::create(WGBP(EdgemapWave, _.size = waves[e].rect.size(), _.color = entries[e].color, _.outlineColor = entries[e].outlineColor,
-													  _.topOutlineThickness = entries[e].topOutline * 64, _.bottomOutlineThickness = entries[e].bottomOutline * 64,
-													  _.tint = entries[e].tint, _.flip = flip, _.factory = pEdgemapFactory));
+				auto pWave = RastermapWave::create(WGBP(RastermapWave, _.size = waves[e].rect.size(), _.color = entries[e].color, _.outlineColor = entries[e].outlineColor,
+														_.topOutlineThickness = entries[e].topOutline * 64, _.bottomOutlineThickness = entries[e].bottomOutline * 64,
+														_.tint = entries[e].tint, _.factory = pRastermapFactory));
 
 				const int nSamples = int(waves[e].top.size());
 
@@ -786,15 +953,13 @@ bool RastermapWaveTest::areaChartTest(std::ostream& output)
 				}
 
 				pWave->setSamples(0, nSamples, top.data(), bottom.data());
-				pWave->draw(pDevice, wax::Util::roundToPixels(wax::Util::flipRect(waves[e].rect, flip, chartSize).pos()) * 64);
+				pWave->draw(pDevice, wax::Util::roundToPixels(wax::Util::flipRect(waves[e].rect, flip, chartSize).pos()) * 64, flip);
 			}
 		});
 
 		TEST_ASSERT(isDrawn(byWaves));
 
-		// A Tint along the wave is taken a little differently for a rastermap, see the top of the file.
-
-		if (!compare(output, std::string("AreaChart, ") + toString(flip), byChart, "the chart", byWaves, "edgemap waves", 5))
+		if (!compare(output, std::string("AreaChart, ") + toString(flip), byChart, "the chart", byWaves, "waves", 0))
 			return false;
 	}
 

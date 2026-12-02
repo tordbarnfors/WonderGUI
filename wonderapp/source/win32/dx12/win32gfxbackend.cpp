@@ -164,7 +164,6 @@ void initGfxBackend()
 	auto pGfxDevice = wg::GfxDeviceGen2::create(pBackend);
 	Base::setDefaultDevice(pGfxDevice);
 
-	Base::setDefaultEdgemapFactory(pBackend->edgemapFactory());
 	Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
 	Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 }

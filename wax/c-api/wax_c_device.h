@@ -100,8 +100,7 @@ extern "C" {
 	WAX_EXPORT wax_obj		wax_canvasLayers(wax_obj device);
 
 	WAX_EXPORT wax_obj		wax_surfaceFactory(wax_obj device);
-	WAX_EXPORT wax_obj		wax_edgemapFactory(wax_obj device);
-	WAX_EXPORT wax_obj		wax_rastermapFactory(wax_obj device);		// Null if the device draws no rastermaps.
+	WAX_EXPORT wax_obj		wax_rastermapFactory(wax_obj device);
 	WAX_EXPORT wax_obj		wax_warpmapFactory(wax_obj device);
 
 
@@ -217,13 +216,6 @@ extern "C" {
 	WAX_EXPORT void			wax_drawRoundedBox(wax_obj device, const wax_roundedBoxSpec* spec);
 	WAX_EXPORT void			wax_drawRing(wax_obj device, const wax_ringSpec* spec);
 
-	// Draw edgemap methods
-
-	WAX_EXPORT void			wax_drawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap);
-	WAX_EXPORT void			wax_flipDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj edgemap, wax_gfxFlip flip);
-	WAX_EXPORT void			wax_tileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_coordSPX shift);
-	WAX_EXPORT void			wax_flipTileEdgemap(wax_obj device, const wax_rectSPX* dest, wax_obj edgemap, wax_gfxFlip flip, wax_coordSPX shift);
-
 	// Draw rastermap methods
 
 	WAX_EXPORT void			wax_drawRastermap(wax_obj device, wax_coordSPX dest, wax_obj rastermap);
@@ -235,7 +227,6 @@ extern "C" {
 
 	WAX_EXPORT void			wax_warpBlit(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_coordSPX sourceOffset);
 	WAX_EXPORT void			wax_warpBlitRect(wax_obj device, wax_coordSPX dest, wax_obj warpmap, const wax_rectSPX* source, wax_coordSPX sourceOffset);
-	WAX_EXPORT void			wax_warpDrawEdgemap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj edgemap, wax_coordSPX sourceOffset);
 	WAX_EXPORT void			wax_warpDrawRastermap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj rastermap, wax_coordSPX sourceOffset);
 	WAX_EXPORT void			wax_flipWarpDrawRastermap(wax_obj device, wax_coordSPX dest, wax_obj warpmap, wax_obj rastermap, wax_gfxFlip flip, wax_coordSPX sourceOffset);
 

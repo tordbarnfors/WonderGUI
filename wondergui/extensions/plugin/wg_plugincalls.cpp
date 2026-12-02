@@ -37,8 +37,6 @@ namespace wg
 //	wg_streamreader_calls*		PluginCalls::streamReader	= nullptr;
 	wg_surface_calls*			PluginCalls::surface		= nullptr;
 	wg_surfacefactory_calls*	PluginCalls::surfaceFactory = nullptr;
-	wg_edgemap_calls*			PluginCalls::edgemap		= nullptr;
-	wg_edgemapfactory_calls*	PluginCalls::edgemapFactory = nullptr;
 	wg_hostbridge_calls*		PluginCalls::hostBridge		= nullptr;
 	wg_plugincapsule_calls*		PluginCalls::pluginCapsule	= nullptr;
 	wg_blurbrush_calls*			PluginCalls::blurbrush		= nullptr;
@@ -95,12 +93,6 @@ namespace wg
 		if (pCallsCollection->pSurfaceFactory->structSize < sizeof(wg_surfacefactory_calls))
 			goto	error_too_old_abi;
 
-		if (pCallsCollection->pEdgemap->structSize < sizeof(wg_edgemap_calls))
-			goto	error_too_old_abi;
-
-		if (pCallsCollection->pEdgemapFactory->structSize < sizeof(wg_edgemapfactory_calls))
-			goto	error_too_old_abi;
-
 		if (pCallsCollection->pHostBridge->structSize < sizeof(wg_hostbridge_calls))
 			goto	error_too_old_abi;
 
@@ -137,8 +129,6 @@ namespace wg
 //		streamPump		= pCallsCollection->pStreamPump;
 		surface			= pCallsCollection->pSurface;
 		surfaceFactory	= pCallsCollection->pSurfaceFactory;
-		edgemap			= pCallsCollection->pEdgemap;
-		edgemapFactory = pCallsCollection->pEdgemapFactory;
 		hostBridge		= pCallsCollection->pHostBridge;
 		pluginCapsule	= pCallsCollection->pPluginCapsule;
 		blurbrush		= pCallsCollection->pBlurbrush;

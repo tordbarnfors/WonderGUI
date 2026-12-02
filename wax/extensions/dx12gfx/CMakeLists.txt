@@ -6,10 +6,6 @@ set(SOURCES
 	wax_dx12backend.h
 	wax_dx12bufferpool.cpp
 	wax_dx12bufferpool.h
-	wax_dx12edgemap.cpp
-	wax_dx12edgemap.h
-	wax_dx12edgemapfactory.cpp
-	wax_dx12edgemapfactory.h
 	wax_dx12rastermap.cpp
 	wax_dx12rastermap.h
 	wax_dx12rastermapfactory.cpp
@@ -41,13 +37,13 @@ set(SHADERS
 	../hlsl/ps_fill_aa.hlsl
 	../hlsl/ps_line.hlsl
 	../hlsl/ps_mipmap.hlsl
-	../hlsl/ps_segments.hlsl
+	../hlsl/ps_rastermap.hlsl
 	../hlsl/ps_shape_box.hlsl
 	../hlsl/ps_shape_line.hlsl
 	../hlsl/ps_shape_ring.hlsl
 	../hlsl/ps_warp_blit.hlsl
 	../hlsl/ps_warp_blit_palette.hlsl
-	../hlsl/ps_warp_edgemap.hlsl
+	../hlsl/ps_warp_rastermap.hlsl
 	../hlsl/shape.hlsl
 	../hlsl/tint.hlsl
 	../hlsl/vs_blit.hlsl

@@ -12,7 +12,7 @@ private:
 
 	bool heldRastermapTest(std::ostream& output);
 	bool drawnTwiceTest(std::ostream& output);
-	bool asEdgemapWaveTest(std::ostream& output);
+	bool linesTest(std::ostream& output);
 	bool flipTest(std::ostream& output);
 	bool tintTest(std::ostream& output);
 	bool origoTest(std::ostream& output);

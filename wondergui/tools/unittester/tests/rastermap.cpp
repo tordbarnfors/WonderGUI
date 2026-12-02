@@ -7,7 +7,6 @@
 #include <wax_linearbackend.h>
 #include <wax_referencebackend.h>
 #include <wax_softsurface.h>
-#include <wax_softedgemap.h>
 #include <wax_softrastermap.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_circularwarp.h>
@@ -26,7 +25,6 @@
 #include <wg_pluginrastermap.h>
 #include <wg_pluginrastermapfactory.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_streambackend.h>
 #include <wax_streamplayer.h>
 #include <wax_streamencoder.h>
@@ -164,6 +162,30 @@ namespace
 			}
 		}
 		return true;
+	}
+
+	//____ compareSpecks() ____________________________________________________
+	// As compare(), but for single pixels: at most maxOver values may differ by more than
+	// tolerance.
+
+	bool compareSpecks(std::ostream& output, const char* pWhat, const Pixels& a, const char* pNameA, const Pixels& b, const char* pNameB, int tolerance, int maxOver)
+	{
+		int nOver = 0, worst = 0;
+
+		for (size_t i = 0; i < a.size(); i++)
+		{
+			const int diff = std::abs(int(a[i]) - int(b[i]));
+
+			worst = std::max(worst, diff);
+			if (diff > tolerance)
+				nOver++;
+		}
+
+		if (nOver <= maxOver)
+			return true;
+
+		output << pWhat << ": " << nOver << " values differ by more than " << tolerance << " between " << pNameA << " and " << pNameB << ", the most by " << worst << "." << std::endl;
+		return false;
 	}
 
 	//____ Polylines __________________________________________________________
@@ -312,10 +334,10 @@ RastermapTest::RastermapTest()
 	ADD_TEST(simpleTest);
 	ADD_TEST(importSamplesTest);
 	ADD_TEST(importOrderTest);
-	ADD_TEST(edgemapBoundsTest);
-	ADD_TEST(edgemapDrawTest);
+	ADD_TEST(boundsTest);
+	ADD_TEST(samplesDrawTest);
 	ADD_TEST(tintsTest);
-	ADD_TEST(edgemapTintsTest);
+	ADD_TEST(samplesTintsTest);
 	ADD_TEST(tileTest);
 	ADD_TEST(renderEdgesTest);
 	ADD_TEST(warpTest);
@@ -759,7 +781,7 @@ bool RastermapTest::simpleTest(std::ostream& output)
 }
 
 //____ importSamplesTest() ____________________________________________________
-// As the tests of Edgemap::importSamples(): part of the edges and samples, the source starting
+// Part of the edges and samples, the source starting
 // with sample sampleBegin of edge edgeBegin, as spx and as float, with and without pitches.
 // Samples outside the range are left as they were, but for edges that have to give way.
 
@@ -978,11 +1000,12 @@ bool RastermapTest::importOrderTest(std::ostream& output)
 	return true;
 }
 
-//____ edgemapBoundsTest() ____________________________________________________
-// Rastermap::exportBounds() gives what Edgemap::exportBounds() gives for the same samples,
-// with its rows for the columns of the edgemap.
+//____ boundsTest() ___________________________________________________________
+// Rastermap::exportBounds(): for each section the least position of one edge and the greatest
+// of another, among the samples from that at its first row to that at the end of its last.
+// A section before the first sample or beginning at the last has none.
 
-bool RastermapTest::edgemapBoundsTest(std::ostream& output)
+bool RastermapTest::boundsTest(std::ostream& output)
 {
 	const int c_length = 57, c_across = 30, c_edges = 4;
 	const int nSamples = c_length + 1;
@@ -993,12 +1016,9 @@ bool RastermapTest::edgemapBoundsTest(std::ostream& output)
 		for (int i = 0; i < nSamples; i++)
 			samples[e * nSamples + i] = spx(64 * 3 + e * 64 * 6 + std::sin(i * 0.37 + e) * 150 + ((i * 53) % 61));
 
-	const Color colors[c_edges + 1] = { Color::Transparent, Color::Red, Color::Green, Color::Blue, Color::Transparent };
-
-	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }), SampleOrigo::Top, samples.data(), c_edges);
 	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
-	TEST_ASSERT(pEdgemap && pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples));
+	TEST_ASSERT(pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples));
 
 	const int sections[6] = { 1, 3, 4, 7, 12, 20 };
 	const int widths[5] = { 1, 4, 5, 16, 80 };
@@ -1011,12 +1031,34 @@ bool RastermapTest::edgemapBoundsTest(std::ostream& output)
 				{
 					const int last = (first * 3 + 1) % c_edges;
 
-					std::vector<spx> a(nSections * 3, 12345), b(nSections * 3, 12345);
+					std::vector<spx> expected(nSections * 3, 12345), got(nSections * 3, 12345);
 
-					pEdgemap->exportBounds(a.data(), nSections, width, first, last, offset, 3);
-					pMap->exportBounds(b.data(), nSections, width, first, last, offset, 3);
+					for (int section = 0; section < nSections; section++)
+					{
+						const int begin = section * width - offset;
 
-					TEST_ASSERT(a == b);
+						spx least = INT_MAX, greatest = INT_MIN;
+
+						if (begin < c_length)
+						{
+							for (int i = std::max(begin, 0); i <= std::min(begin + width, c_length); i++)
+							{
+								least = std::min(least, pMap->samples(i)[first]);
+								greatest = std::max(greatest, pMap->samples(i)[last]);
+							}
+						}
+
+						expected[section * 3] = least;
+						expected[section * 3 + 1] = greatest;
+					}
+
+					pMap->exportBounds(got.data(), nSections, width, first, last, offset, 3);
+
+					if (got != expected)
+					{
+						output << "exportBounds() of " << nSections << " sections " << width << " wide, offset " << offset << ", edges " << first << " and " << last << " is not what the samples have." << std::endl;
+						return false;
+					}
 				}
 
 	// Not for other layouts, and not for edges there are not.
@@ -1031,15 +1073,13 @@ bool RastermapTest::edgemapBoundsTest(std::ostream& output)
 	return true;
 }
 
-//____ edgemapDrawTest() ______________________________________________________
-// A rastermap with Layout::Simple given the samples of an edgemap is drawn as that edgemap,
-// when turned so that its rows are the columns of the edgemap: SoftBackend draws the two
-// within 2 levels of each other and of ReferenceBackend, for each of the twelve flips of the
-// edgemap with the flip of the rastermap that goes with it. Also after new samples for some of
-// the edges and columns, imported into both in the same portions, and with a first segment
-// that has a color, which for the rastermap is an edge at its left side.
+//____ samplesDrawTest() ______________________________________________________
+// A rastermap with Layout::Simple given samples is drawn by SoftBackend within 2 levels of
+// ReferenceBackend, with each of the twelve flips. Also after new samples for some of the
+// edges and rows, imported in portions, with edges that cross, with edges that leave the
+// rastermap, where LinearBackend draws as SoftBackend, and with an edge at its left side.
 
-bool RastermapTest::edgemapDrawTest(std::ostream& output)
+bool RastermapTest::samplesDrawTest(std::ostream& output)
 {
 	const int c_length = 70, c_across = 50, c_edges = 4;
 	const int nSamples = c_length + 1;
@@ -1062,7 +1102,6 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 		return v;
 	};
 
-	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
 	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 	pMap->setColors(0, c_edges, colors + 1);
@@ -1070,74 +1109,30 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	for (int e = 0; e < c_edges; e++)
 	{
 		const std::vector<spx> v = makeSamples(0, e);
-		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, v.data(), e, e + 1, 0, nSamples) && pMap->importSamples(v.data(), e, e + 1, 0, nSamples));
+		TEST_ASSERT(pMap->importSamples(v.data(), e, e + 1, 0, nSamples));
 	}
 
 	const Color background = Color(800, 1500, 2600, 4096);
 	const CoordSPX dest = { 64 * 20, 64 * 30 };
 
-	// The flip of the rastermap for each flip of the edgemap.
+	// With a flip it is drawn as without it.
 
-	const GfxFlip flips[GfxFlip_size] = {
-		GfxFlip::Rot90FlipX,	// None
-		GfxFlip::Rot90,			// FlipX
-		GfxFlip::Rot270,		// FlipY
-		GfxFlip::FlipX,			// Rot90
-		GfxFlip::None,			// Rot90FlipX
-		GfxFlip::Rot180,		// Rot90FlipY
-		GfxFlip::Rot90FlipY,	// Rot180
-		GfxFlip::Rot270,		// Rot180FlipX
-		GfxFlip::Rot90,			// Rot180FlipY
-		GfxFlip::FlipY,			// Rot270
-		GfxFlip::Rot180,		// Rot270FlipX
-		GfxFlip::None			// Rot270FlipY
+	auto softAsReference = [&](const char* pWhat, Rastermap* p, GfxFlip flip)
+	{
+		auto draw = [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, p, flip); };
+
+		return compare(output, pWhat, render(TestBackend::Soft, background, draw), "SoftBackend", render(TestBackend::Reference, background, draw), "ReferenceBackend", 2);
 	};
 
 	for (int i = 0; i < GfxFlip_size; i++)
 	{
-		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawEdgemap(dest, pEdgemap, GfxFlip(i)); });
-
-		int found = -1;
-
-		for (int k = 0; k < GfxFlip_size && found < 0; k++)
-		{
-			auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip(k)); });
-
-			int worst = 0;
-			for (size_t at = 0; at < byMap.size(); at++)
-				worst = std::max(worst, std::abs(int(byMap[at]) - int(byEdgemap[at])));
-
-			if (worst <= 2)
-				found = k;
-		}
-
-		if (found < 0 || GfxFlip(found) != flips[i])
-		{
-			// One of the other flips that turn it the same way is as good, the table has the first.
-
-			auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, flips[i]); });
-
-			output << "Edgemap flip " << toString(GfxFlip(i)) << ": first rastermap flip that draws it is " << (found < 0 ? "none" : toString(GfxFlip(found))) << std::endl;
-
-			if (!compare(output, toString(GfxFlip(i)), byMap, "rastermap", byEdgemap, "edgemap", 2))
-				return false;
-		}
-
-		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, flips[i]); });
-
-		if (!compare(output, toString(GfxFlip(i)), byMap, "rastermap", render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pDevice->flipDrawEdgemap(dest, pEdgemap, GfxFlip(i)); }), "edgemap by ReferenceBackend", 2))
+		if (!softAsReference(toString(GfxFlip(i)), pMap, GfxFlip(i)))
 			return false;
 	}
 
-	// New samples for some edges and columns, in the portions a chart imports them in.
+	// New samples for some edges and rows, in the portions a chart imports them in.
 
-	auto drawBoth = [&](const char* pWhat)
-	{
-		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap); });
-		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
-
-		return compare(output, pWhat, byMap, "rastermap", byEdgemap, "edgemap", 2);
-	};
+	auto drawBoth = [&](const char* pWhat) { return softAsReference(pWhat, pMap, GfxFlip::Rot90FlipX); };
 
 	auto before = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
 
@@ -1154,12 +1149,12 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 			part.push_back(top[nSamples + i]);
 		}
 
-		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, part.data(), 0, 2, 20, 50, 1, 2) && pMap->importSamples(part.data(), 0, 2, 20, 50, 1, 2));
+		TEST_ASSERT(pMap->importSamples(part.data(), 0, 2, 20, 50, 1, 2));
 
 		// Edge 3, the last samples.
 
 		const std::vector<spx> bottom = makeSamples(1, 3);
-		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, bottom.data() + 40, 3, 4, 40, nSamples) && pMap->importSamples(bottom.data() + 40, 3, 4, 40, nSamples));
+		TEST_ASSERT(pMap->importSamples(bottom.data() + 40, 3, 4, 40, nSamples));
 	}
 
 	TEST_ASSERT(before != render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }));
@@ -1167,9 +1162,8 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	if (!drawBoth("New samples"))
 		return false;
 
-	// Edges that cross. In an edgemap an edge above the one before it is pushed down to it,
-	// when drawn. A rastermap does that when the edges are imported, among those that come
-	// together, so all of them in one call gives the edgemap.
+	// Edges that cross. An edge left of the one before it is moved to it when the edges are
+	// imported, among those that come together.
 
 	{
 		std::vector<spx> all;
@@ -1185,13 +1179,13 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 			all.insert(all.end(), v.begin(), v.end());
 		}
 
-		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, all.data(), 0, c_edges, 0, nSamples) && pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
+		TEST_ASSERT(pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
 
 		if (!drawBoth("Crossing edges"))
 			return false;
 	}
 
-	// Edges that leave the edgemap, above and below, between two samples and for a stretch.
+	// Edges that leave the rastermap, left and right, between two samples and for a stretch.
 
 	{
 		std::vector<spx> all;
@@ -1207,25 +1201,21 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 		}
 
 		TEST_ASSERT(*std::min_element(all.begin(), all.end()) < -64 * 5 && *std::max_element(all.begin(), all.end()) > 64 * (c_across + 5));
-		TEST_ASSERT(pEdgemap->importSamples(SampleOrigo::Top, all.data(), 0, c_edges, 0, nSamples) && pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
+		TEST_ASSERT(pMap->importSamples(all.data(), 0, c_edges, 0, nSamples));
 
 		if (!drawBoth("Edges leaving"))
 			return false;
 
 		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); });
 
-		if (!compare(output, "Edges leaving", byMap, "SoftBackend", render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }), "ReferenceBackend", 2))
-			return false;
-
 		if (!compare(output, "Edges leaving", render(TestBackend::Linear, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }), "LinearBackend", byMap, "SoftBackend", 0))
 			return false;
 	}
 
-	// A first segment with a color: an edge more, at the left side of the rastermap.
+	// A color from the left side: an edge more, at the left side of the rastermap.
 
 	const Color allColors[c_edges + 1] = { Color(2000, 2000, 300, 3000), colors[1], colors[2], colors[3], Color::Transparent };
 
-	auto pEdgemap2 = SoftEdgemap::create(WGBP(Edgemap, _.colors = allColors, _.segments = c_edges + 1, _.size = { c_length, c_across }));
 	auto pMap2 = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges, _.edges = c_edges + 1, _.layout = Rastermap::Layout::Simple));
 
 	pMap2->setColors(0, c_edges, allColors);
@@ -1236,13 +1226,10 @@ bool RastermapTest::edgemapDrawTest(std::ostream& output)
 	for (int e = 0; e < c_edges; e++)
 	{
 		const std::vector<spx> v = makeSamples(2, e);
-		TEST_ASSERT(pEdgemap2->importSamples(SampleOrigo::Top, v.data(), e, e + 1, 0, nSamples) && pMap2->importSamples(v.data(), e + 1, e + 2, 0, nSamples));
+		TEST_ASSERT(pMap2->importSamples(v.data(), e + 1, e + 2, 0, nSamples));
 	}
 
-	auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap2); });
-	auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap2, GfxFlip::Rot90FlipX); });
-
-	return compare(output, "First segment", byMap, "rastermap", byEdgemap, "edgemap", 2);
+	return softAsReference("Edge at the left side", pMap2, GfxFlip::Rot90FlipX);
 }
 
 //____ tintsTest() ___________________________________________________________
@@ -1390,13 +1377,12 @@ bool RastermapTest::tintsTest(std::ostream& output)
 	return true;
 }
 
-//____ edgemapTintsTest() _____________________________________________________
-// A rastermap with Layout::Simple and the tints of an edgemap, turned over as its rows are the
-// columns of the edgemap, is drawn as that edgemap: SoftBackend draws the two within 2 levels
-// of each other, with tints along the edgemap, across it and both ways, a segment with a flat
+//____ samplesTintsTest() _____________________________________________________
+// A rastermap with Layout::Simple whose colors are Tints is drawn by SoftBackend within 2
+// levels of ReferenceBackend, with Tints along its rows, across them and both ways, a flat
 // color among them, in four flips and with a tint on the device.
 
-bool RastermapTest::edgemapTintsTest(std::ostream& output)
+bool RastermapTest::samplesTintsTest(std::ostream& output)
 {
 	const int c_length = 70, c_across = 50, c_edges = 4;
 	const int nSamples = c_length + 1;
@@ -1413,30 +1399,22 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 			samples.push_back(spx(at[e] * 64));
 		}
 
-	// For the edgemap begin and end of a gradient, for the rastermap the same with x and y
-	// changing places.
-
-	auto tints = [&](CoordF begin, CoordF end, Tint_p* pForEdgemap, Tint_p* pForMap)
+	auto tints = [&](CoordF begin, CoordF end, Tint_p* pForMap)
 	{
 		const Color from[3] = { Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 4096), Color(600, 4096, 900, 4096) };
 		const Color to[3] = { Color(1000, 200, 200, 1000), Color(4096, 4096, 4096, 2500), Color(100, 100, 100, 4096) };
 
-		pForEdgemap[0] = nullptr;
-		pForEdgemap[4] = nullptr;
-
 		for (int i = 0; i < 3; i++)
 		{
-			pForEdgemap[i + 1] = (i == 1) ? nullptr : Tint::create(from[i], to[i], begin, end);
-			pForMap[i] = (i == 1) ? nullptr : Tint::create(from[i], to[i], { begin.y, begin.x }, { end.y, end.x });
+			pForMap[i] = (i == 1) ? nullptr : Tint::create(from[i], to[i], begin, end);
 		}
 	};
 
 	const Color colors[c_edges + 1] = { Color::Transparent, Color::Black, Color(300, 1900, 4096, 2500), Color::Black, Color::Transparent };
 
 	const CoordF directions[3][2] = { { { 0, 0 }, { 1, 0 } }, { { 0, 0 }, { 0, 1 } }, { { 0.1f, 0 }, { 0.8f, 1 } } };
-	const char* names[3] = { "along the edgemap", "across the edgemap", "both ways" };
+	const char* names[3] = { "along the rows", "across the rows", "both ways" };
 
-	const GfxFlip edgemapFlips[4] = { GfxFlip::None, GfxFlip::Rot90, GfxFlip::FlipY, GfxFlip::Rot270FlipX };
 	const GfxFlip mapFlips[4] = { GfxFlip::Rot90FlipX, GfxFlip::FlipX, GfxFlip::Rot270, GfxFlip::Rot180 };
 
 	const Tint_p deviceTint = Tint::create(Color(4096, 4096, 4096, 4096), Color(2000, 3000, 4096, 1500), { 0, 0 }, { 1, 1 });
@@ -1446,10 +1424,9 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 
 	for (int d = 0; d < 3; d++)
 	{
-		Tint_p forEdgemap[c_edges + 1], forMap[3];
-		tints(directions[d][0], directions[d][1], forEdgemap, forMap);
+		Tint_p forMap[3];
+		tints(directions[d][0], directions[d][1], forMap);
 
-		auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tints = forEdgemap), SampleOrigo::Top, samples.data(), c_edges);
 		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 3, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 		pMap->setColors(0, 3, colors + 1);
@@ -1459,29 +1436,25 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 		for (int f = 0; f < 4; f++)
 			for (int withDeviceTint = 0; withDeviceTint < 2; withDeviceTint++)
 			{
-				auto scene = [&](GfxDevice* pDevice, bool bEdgemap)
+				auto scene = [&](GfxDevice* pDevice)
 				{
 					if (withDeviceTint)
 						pDevice->setTint({ 64 * 10, 64 * 10, 64 * 100, 64 * 100 }, deviceTint);
 
-					if (bEdgemap)
-						pDevice->flipDrawEdgemap(dest, pEdgemap, edgemapFlips[f]);
-					else
-						pDevice->flipDrawRastermap(dest, pMap, mapFlips[f]);
+					pDevice->flipDrawRastermap(dest, pMap, mapFlips[f]);
 
 					if (withDeviceTint)
 						pDevice->clearTint();
 				};
 
 				char what[200];
-				snprintf(what, 200, "Edgemap tints %s, %s%s", names[d], toString(edgemapFlips[f]), withDeviceTint ? ", device tint" : "");
+				snprintf(what, 200, "Tints %s, %s%s", names[d], toString(mapFlips[f]), withDeviceTint ? ", device tint" : "");
 
-				auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
-				auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
+				auto byMap = render(TestBackend::Soft, background, scene);
 
 				TEST_ASSERT(byMap != render(TestBackend::Soft, background, [](GfxDevice*) {}));
 
-				if (!compare(output, what, byMap, "rastermap", byEdgemap, "edgemap", 2))
+				if (!compare(output, what, byMap, "SoftBackend", render(TestBackend::Reference, background, scene), "ReferenceBackend", 2))
 					return false;
 			}
 	}
@@ -1493,8 +1466,7 @@ bool RastermapTest::edgemapTintsTest(std::ostream& output)
 // A rastermap repeated over a rectangle: any rastermap, with flips and shifts either way,
 // drawn by SoftBackend within 2 levels of ReferenceBackend and by LinearBackend as SoftBackend.
 // A rastermap with Layout::Simple made as tiling has a sample for each row, its edges going on
-// from the last row into the first, and repeated it is the tiling edgemap with the same
-// samples, repeated.
+// from the last row into the first.
 
 bool RastermapTest::tileTest(std::ostream& output)
 {
@@ -1542,7 +1514,7 @@ bool RastermapTest::tileTest(std::ostream& output)
 			return false;
 	}
 
-	// A tiling simple rastermap and the tiling edgemap with its samples.
+	// A tiling simple rastermap.
 
 	const int c_length = 32, c_across = 20, c_edges = 3;
 
@@ -1559,10 +1531,9 @@ bool RastermapTest::tileTest(std::ostream& output)
 
 	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color::Transparent };
 
-	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tiling = true), SampleOrigo::Top, samples.data(), c_edges);
 	auto pSimple = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple, _.tiling = true));
 
-	TEST_ASSERT(pSimple->isTiling() && pSimple->nbSamples() == c_length && pEdgemap->samples() == c_length);
+	TEST_ASSERT(pSimple->isTiling() && pSimple->nbSamples() == c_length);
 
 	pSimple->setColors(0, 2, colors + 1);
 	pSimple->setEdgeColor(2, 0);
@@ -1576,20 +1547,22 @@ bool RastermapTest::tileTest(std::ostream& output)
 		TEST_ASSERT(pSimple->band(c_length - 1, 0).pBottom[e] == pSimple->samples(0)[e] && pSimple->samples(0)[e] == samples[e * c_length]);
 
 	const spx moved = samples[0] + 30;
-	TEST_ASSERT(pSimple->importSamples(&moved, 0, 1, 0, 1) && pEdgemap->importSamples(SampleOrigo::Top, &moved, 0, 1, 0, 1));
+	TEST_ASSERT(pSimple->importSamples(&moved, 0, 1, 0, 1));
 	TEST_ASSERT(pSimple->band(c_length - 1, 0).pBottom[0] == moved);
 
-	const GfxFlip edgemapFlips[3] = { GfxFlip::None, GfxFlip::Rot90, GfxFlip::FlipY };
 	const GfxFlip mapFlips[3] = { GfxFlip::Rot90FlipX, GfxFlip::FlipX, GfxFlip::Rot270 };
 
 	for (int i = 0; i < 3; i++)
 	{
 		const CoordSPX shift = shifts[i + 1];
 
-		auto byEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipTileEdgemap(area, pEdgemap, edgemapFlips[i], shift); });
-		auto byMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipTileRastermap(area, pSimple, mapFlips[i], shift); });
+		auto tile = [&](GfxDevice* pDevice) { pDevice->flipTileRastermap(area, pSimple, mapFlips[i], shift); };
 
-		if (!compare(output, "Tiling", byMap, "rastermap", byEdgemap, "edgemap", 2))
+		auto byMap = render(TestBackend::Soft, background, tile);
+
+		TEST_ASSERT(byMap != render(TestBackend::Soft, background, [](GfxDevice*) {}));
+
+		if (!compare(output, "Tiling", byMap, "SoftBackend", render(TestBackend::Reference, background, tile), "ReferenceBackend", 2))
 			return false;
 	}
 
@@ -1603,8 +1576,8 @@ bool RastermapTest::tileTest(std::ostream& output)
 
 //____ renderEdgesTest() _____________________________________________________
 // With fewer edges to draw than a band has, its first ones are drawn and the color right of
-// the last of them goes on to the right side, as the segments of an edgemap with fewer render
-// segments. The edges not drawn are kept and come back, and can be imported meanwhile.
+// the last of them goes on to the right side: it is the rastermap made with those edges only.
+// The edges not drawn are kept and come back, and can be imported meanwhile.
 
 bool RastermapTest::renderEdgesTest(std::ostream& output)
 {
@@ -1620,7 +1593,6 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 	const Color colors[c_edges + 1] = { Color::Transparent, Color(4096, 1500, 300, 4096), Color(300, 1900, 4096, 2500), Color(600, 4096, 900, 4096),
 										Color(4096, 4096, 300, 3000), Color(2000, 300, 4096, 4096), Color::Transparent };
 
-	auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }), SampleOrigo::Top, samples.data(), c_edges);
 	auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges - 1, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 	pMap->setColors(0, c_edges - 1, colors + 1);
@@ -1633,13 +1605,12 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 	const CoordSPX dest = { 64 * 20, 64 * 30 };
 
 	auto drawMap = [&](TestBackend backend) { return render(backend, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pMap, GfxFlip::Rot90FlipX); }); };
-	auto drawEdgemap = [&]() { return render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->drawEdgemap(dest, pEdgemap); }); };
 
 	const auto all = drawMap(TestBackend::Soft);
 
 	for (int n : { 3, 1, 5, 6, 2 })
 	{
-		TEST_ASSERT(pMap->setRenderEdges(n) && pEdgemap->setRenderSegments(n + 1));
+		TEST_ASSERT(pMap->setRenderEdges(n));
 		TEST_ASSERT(pMap->renderEdges() == n && pMap->band(7, 0).nEdges == n);
 
 		// The lists are as they were: the bottom of a row is the top of the next, all edges.
@@ -1653,7 +1624,14 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 		char what[40];
 		snprintf(what, 40, "%d edges", n);
 
-		if (!compare(output, what, soft, "rastermap", drawEdgemap(), "edgemap", 2))
+		// One with those edges only, its last color the one right of the last of them.
+
+		auto pFewer = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = c_edges - 1, _.edges = n, _.layout = Rastermap::Layout::Simple));
+
+		pFewer->setColors(0, c_edges - 1, colors + 1);
+		pFewer->importSamples(samples.data(), 0, n, 0, nSamples, nSamples);
+
+		if (!compare(output, what, soft, "edges left out", render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { pDevice->flipDrawRastermap(dest, pFewer, GfxFlip::Rot90FlipX); }), "made without them", 0))
 			return false;
 
 		if (!compare(output, what, soft, "SoftBackend", drawMap(TestBackend::Reference), "ReferenceBackend", 2))
@@ -1680,10 +1658,9 @@ bool RastermapTest::renderEdgesTest(std::ostream& output)
 }
 
 //____ warpTest() ____________________________________________________________
-// A rastermap drawn through a Warpmap. With Layout::Simple, the samples of an edgemap and the
-// flip that makes its rows the columns of the edgemap, it is that edgemap drawn through the
-// same Warpmap, by ReferenceBackend and by SoftBackend, with and without tints. And the bands
-// of a row are where they are stacked: a figure that begins and ends inside rows, magnified
+// A rastermap drawn through a Warpmap. With Layout::Simple, through a ring and a card in
+// perspective, SoftBackend draws it as ReferenceBackend does but for specks (at most 40
+// values more than 8 levels off), with and without tints. And the bands of a row are where they are stacked: a figure that begins and ends inside rows, magnified
 // four times through a Warpmap, is the same figure made four times as large. LinearBackend
 // draws all of it as SoftBackend.
 
@@ -1705,7 +1682,6 @@ bool RastermapTest::warpTest(std::ostream& output)
 
 	const Color colors[c_edges + 1] = { Color::Transparent, Color(400, 1800, 4000, 3500), Color(4000, 2000, 300, 4096), Color::Transparent };
 
-	const Tint_p edgemapTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 1.f, 0.3f });
 	const Tint_p mapTint = Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 0.3f, 1.f });
 
 	const SizeSPX sourceSize = { c_length * 64, c_across * 64 };
@@ -1713,9 +1689,6 @@ bool RastermapTest::warpTest(std::ostream& output)
 
 	for (int tinted = 0; tinted < 2; tinted++)
 	{
-		Tint_p forEdgemap[c_edges + 1] = { nullptr, tinted ? edgemapTint : nullptr, nullptr, nullptr };
-
-		auto pEdgemap = SoftEdgemap::create(WGBP(Edgemap, _.colors = colors, _.segments = c_edges + 1, _.size = { c_length, c_across }, _.tints = forEdgemap), SampleOrigo::Top, samples.data(), c_edges);
 		auto pMap = SoftRastermap::create(WGBP(Rastermap, _.size = { c_across, c_length }, _.colors = 2, _.edges = c_edges, _.layout = Rastermap::Layout::Simple));
 
 		pMap->setColors(0, 2, colors + 1);
@@ -1726,7 +1699,7 @@ bool RastermapTest::warpTest(std::ostream& output)
 
 		pMap->importSamples(samples.data(), 0, c_edges, 0, nSamples);
 
-		auto scene = [&](GfxDevice* pDevice, bool bEdgemap)
+		auto scene = [&](GfxDevice* pDevice)
 		{
 			auto pRing = CircularWarp::create(WGBP(CircularWarp, _.size = { 60, 60 }, _.sourceSize = sourceSize, _.topRadius = 28 * 64, _.bottomRadius = 12 * 64,
 												   _.startAngle = 20.f, _.sweep = 300.f), pDevice->warpmapFactory())->generate();
@@ -1734,36 +1707,24 @@ bool RastermapTest::warpTest(std::ostream& output)
 			auto pCard = PerspectiveWarp::create(WGBP(PerspectiveWarp, _.size = { 64, 60 }, _.sourceSize = sourceSize,
 													  _.corners = PerspectiveWarp::rotated({ 64 * 6, 64 * 8, 64 * 50, 64 * 40 }, 30.f, 40.f, 0.f, 64 * 120)), pDevice->warpmapFactory())->generate();
 
-			if (bEdgemap)
-			{
-				pDevice->warpDrawEdgemap({ 64 * 2, 64 * 2 }, pRing, pEdgemap);
-				pDevice->warpDrawEdgemap({ 64 * 62, 64 * 4 }, pCard, pEdgemap, { 64 * 5, 64 * 2 });
-			}
-			else
-			{
-				pDevice->flipWarpDrawRastermap({ 64 * 2, 64 * 2 }, pRing, pMap, GfxFlip::Rot90FlipX);
-				pDevice->flipWarpDrawRastermap({ 64 * 62, 64 * 4 }, pCard, pMap, GfxFlip::Rot90FlipX, { 64 * 5, 64 * 2 });
-			}
+			pDevice->flipWarpDrawRastermap({ 64 * 2, 64 * 2 }, pRing, pMap, GfxFlip::Rot90FlipX);
+			pDevice->flipWarpDrawRastermap({ 64 * 62, 64 * 4 }, pCard, pMap, GfxFlip::Rot90FlipX, { 64 * 5, 64 * 2 });
 		};
 
-		auto byEdgemap = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
-		auto byMap = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
+		auto byMap = render(TestBackend::Reference, background, scene);
 
 		TEST_ASSERT(byMap != render(TestBackend::Reference, background, [](GfxDevice*) {}));
 
-		if (!compare(output, tinted ? "Warp, tinted" : "Warp", byMap, "rastermap", byEdgemap, "edgemap", 1))
+		// SoftBackend works out what a pixel has of each color from the position of its
+		// center and how fast that changes, where ReferenceBackend samples the pixel, and
+		// LinearBackend draws as SoftBackend.
+
+		auto softByMap = render(TestBackend::Soft, background, scene);
+
+		if (!compareSpecks(output, tinted ? "Warp by SoftBackend, tinted" : "Warp by SoftBackend", softByMap, "SoftBackend", byMap, "ReferenceBackend", 8, 40))
 			return false;
 
-		// SoftBackend draws the two the same as well, by its own way of working out what a
-		// pixel has of each color, and LinearBackend draws as SoftBackend.
-
-		auto softByEdgemap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, true); });
-		auto softByMap = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { scene(pDevice, false); });
-
-		if (!compare(output, tinted ? "Warp by SoftBackend, tinted" : "Warp by SoftBackend", softByMap, "rastermap", softByEdgemap, "edgemap", 1))
-			return false;
-
-		if (!compare(output, tinted ? "Warp by LinearBackend, tinted" : "Warp by LinearBackend", render(TestBackend::Linear, background, [&](GfxDevice* pDevice) { scene(pDevice, false); }), "LinearBackend", softByMap, "SoftBackend", 0))
+		if (!compare(output, tinted ? "Warp by LinearBackend, tinted" : "Warp by LinearBackend", render(TestBackend::Linear, background, scene), "LinearBackend", softByMap, "SoftBackend", 0))
 			return false;
 	}
 
@@ -2518,7 +2479,7 @@ namespace
 			addDefaultSoftKernels(pBackend);
 			pBackend->defineCanvas(CanvasRef::Default, pCanvas);
 
-			pPlayer = StreamPlayer::create(pBackend, SoftSurfaceFactory::create(), SoftEdgemapFactory::create());
+			pPlayer = StreamPlayer::create(pBackend, SoftSurfaceFactory::create(), SoftRastermapFactory::create());
 			pEncoder = StreamEncoder::create({ pPlayer, pPlayer->input });
 
 			auto pStreamBackend = StreamBackend::create(pEncoder);

@@ -49,7 +49,6 @@ namespace wax
 	namespace softkernelset_detail
 	{
 		using ReadOp = SoftBackend::ReadOp;
-		using StripSource = SoftBackend::StripSource;
 
 		constexpr bool contains(uint32_t mask, int value) { return (mask & (uint32_t(1) << value)) != 0; }
 
@@ -264,11 +263,6 @@ namespace wax
 
 				pBackend->setLineKernel(B, D, _draw_line<B, TintMode::None, K>);
 				pBackend->setClipLineKernel(B, D, _clip_draw_line<B, TintMode::None, K>);
-
-				pBackend->setSegmentStripKernel(StripSource::Colors, B, D, _draw_segment_strip<StripSource::Colors, B, K>);
-
-				if constexpr (contains(spec.tintModes, TintMode::GradientX))
-					pBackend->setSegmentStripKernel(StripSource::Tintmaps, B, D, _draw_segment_strip<StripSource::Tintmaps, B, K>);
 
 				pBackend->setCoverageKernel(B, D, _draw_coverage_span<B, K>);
 				pBackend->setRastermapStripKernel(false, B, D, _draw_rastermap_strip<false, B, K>);

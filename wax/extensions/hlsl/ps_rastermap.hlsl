@@ -5,13 +5,12 @@
 // writeOutput() and premul() come from output.hlsl, the tint, tintColor() and the
 // colors buffer from tint.hlsl, which are put in front of this file.
 
-// The buffer of the rastermap, see GpuRastermap, where the buffer of an edgemap goes.
+// The buffer of the rastermap, see GpuRastermap.
 
 StructuredBuffer<float4> edgemap : register(t3);
 
 
-// As segmentsVS gives it, which is the vertex shader here too. A row of the
-// rastermap is what a column of an edgemap is to it.
+// As the vertex shader gives it, see vs_segments.hlsl.
 
 struct PS_INPUT
 {

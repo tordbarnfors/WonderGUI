@@ -79,29 +79,23 @@ namespace wax
 			CopySurface = 19,
 			DeleteSurface = 20,
 
-			CreateEdgemap = 21,
-			SetEdgemapRenderSegments = 22,
-			SetEdgemapColors = 23,
-			EdgemapUpdate = 24,
-			EdgemapSamples = 25,
-			DeleteEdgemap = 26,
+			// 21 to 26 and 29 were the chunks of edgemaps before 3.7, which were made of columns of segments.
 
 			SurfaceUpdate2 = 27,
 			Fence = 28,
-			SetEdgemapTint = 29,
 			SurfacePalette = 30,		// Palette of surface just created, split over chunks like SurfacePixels.
 
 			CreateWarpmap = 31,			// Since 3.4. Followed by WarpmapUpdate, WarpmapVertices and WarpmapTriangles with all its content.
 			WarpmapUpdate = 32,			// Flags (see WarpmapFlags), vertices and triangles that following WarpmapVertices and WarpmapTriangles chunks hold, and periods.
-			WarpmapVertices = 33,		// Vertices as sequences of all x, y, u, v, then w with WarpmapFlags::Weights and coverage with WarpmapFlags::Coverage, int32 each, split over chunks like EdgemapSamples. Compressed by MeshCompressor.
-			WarpmapTriangles = 34,		// Triangles as sequences of all a, b and c, int32 each, split over chunks like EdgemapSamples. Compressed by MeshCompressor.
+			WarpmapVertices = 33,		// Vertices as sequences of all x, y, u, v, then w with WarpmapFlags::Weights and coverage with WarpmapFlags::Coverage, int32 each, split over chunks like SurfacePixels. Compressed by MeshCompressor.
+			WarpmapTriangles = 34,		// Triangles as sequences of all a, b and c, int32 each, split over chunks like SurfacePixels. Compressed by MeshCompressor.
 			DeleteWarpmap = 35,
 
-			CreateRastermap = 36,			// Since 3.6. Size, number of colors, edges of a row, layout and whether it tiles: what its blueprint has.
+			CreateRastermap = 36,			// Size, number of colors, edges of a row, layout and whether it tiles: what its blueprint has.
 			SetRastermapColors = 37,		// Colors begin up to end, which makes them flat.
 			SetRastermapTint = 38,			// A Tint for one color, serialized by TintTools.
 			RastermapUpdate = 39,			// What the RastermapData chunks that follow hold, see RastermapUpdateKind.
-			RastermapData = 40,				// All of the content as it is kept, or samples, split over chunks like EdgemapSamples.
+			RastermapData = 40,				// All of the content as it is kept, or samples, split over chunks like SurfacePixels.
 			SetRastermapEdgeColors = 41,	// With Layout::Simple: what is right of each edge, a byte each.
 			SetRastermapRenderEdges = 42,
 			DeleteRastermap = 43

@@ -16,10 +16,10 @@ private:
 	bool simpleTest(std::ostream& output);
 	bool importSamplesTest(std::ostream& output);
 	bool importOrderTest(std::ostream& output);
-	bool edgemapBoundsTest(std::ostream& output);
-	bool edgemapDrawTest(std::ostream& output);
+	bool boundsTest(std::ostream& output);
+	bool samplesDrawTest(std::ostream& output);
 	bool tintsTest(std::ostream& output);
-	bool edgemapTintsTest(std::ostream& output);
+	bool samplesTintsTest(std::ostream& output);
 	bool tileTest(std::ostream& output);
 	bool renderEdgesTest(std::ostream& output);
 	bool warpTest(std::ostream& output);

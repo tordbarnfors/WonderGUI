@@ -1,20 +1,20 @@
 #include "testsuite.h"
 
+#include <wax_rastermap.h>
 #include <wax_tint.h>
-#include <wax_rastermappolyline.h>
 
 #include <cmath>
-#include <initializer_list>
-#include <map>
 #include <vector>
 
-// Rastermaps of polylines, see RastermapPolyline. The polylines are in transparent colors, so
-// that pixels blended twice would show as darker spots and background showing through between
-// two segments as lighter ones, also where they cross themselves and turn back on themselves.
+// Rastermaps with Layout::Simple, made from samples: waves lying down, drawn with the flip that
+// has their rows be columns, and turned and mirrored from there, with Tints, with a tint on
+// the device and tiled.
 //
-// The polylines of a test are made the first time it is drawn and kept, as a widget would keep
-// them. ReferenceBackend draws the same rastermaps, so the tests tell if a backend draws what a
-// rastermap holds, not if RastermapPolyline made it right, which the unit tests do.
+// A Tint of a color is over the rastermap, so it is turned over as the rastermap is: x and y
+// of where its gradient begins and ends change places.
+//
+// A rastermap has no color left of its first edge. These have one there, so they have an
+// edge at their left side.
 
 class RastermapTests : public TestSuite
 {
@@ -23,445 +23,228 @@ public:
 	{
 		name = "RastermapTests";
 
-		addTest("Wires", &RastermapTests::wires);
-		addTest("Angles", &RastermapTests::angles);
-		addTest("Thin angles", &RastermapTests::thinAngles);
-		addTest("Thick angles", &RastermapTests::thickAngles);
-		addTest("Caps", &RastermapTests::caps);
-		addTest("Zigzags", &RastermapTests::zigzags);
-		addTest("Curves", &RastermapTests::curves);
-		addTest("Short segments", &RastermapTests::shortSegments);
-		addTest("Crossing itself", &RastermapTests::crossing);
-		addTest("Tight turns", &RastermapTests::tightTurns);
-		addTest("Clipped", &RastermapTests::clipped);
-		addTest("Tinted", &RastermapTests::setTint, &RastermapTests::angles, &RastermapTests::clearTint);
-		addTest("BlendModes", &RastermapTests::blendModes);
+		addTest("Edgemap SPX topdown", &RastermapTests::spxTopDown);
+		addTest("Edgemap SPX topdown rot90", &RastermapTests::spxTopDown90);
+
+		addTest("Edgemap SPX gradients X", &RastermapTests::gradientsX);
+		addTest("Edgemap SPX gradients Y", &RastermapTests::gradientsY);
+		addTest("Edgemap SPX gradients XY", &RastermapTests::gradientsXY);
+
+		addTest("Edgemap grad X rot90", &RastermapTests::gradientsX90);
+		addTest("Edgemap grad Y rot90", &RastermapTests::gradientsY90);
+		addTest("Edgemap grad XY rot90", &RastermapTests::gradientsXY90);
+
+		addTest("Edgemap grad XY flipX", &RastermapTests::gradientsXYFlipX);
+		addTest("Edgemap grad XY flipY", &RastermapTests::gradientsXYFlipY);
+
+		addTest("Edgemap grad XY rot90 flipX", &RastermapTests::gradientsXYRot90FlipX);
+		addTest("Edgemap grad XY rot90 flipY", &RastermapTests::gradientsXYRot90FlipY);
+
+		addTest("Edgemap global tint", &RastermapTests::globalTint);
+		addTest("Edgemap global flat tint", &RastermapTests::globalFlatTint);
+
+		addTest("Edgemap tile", &RastermapTests::tile);
+		addTest("Edgemap tile rot90 shifted", &RastermapTests::tileRot90Shifted);
+		addTest("Edgemap tile gradients XY", &RastermapTests::tileGradientsXY);
+		addTest("Edgemap tile global tint", &RastermapTests::tileGlobalTint);
 	}
 
-	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
+	bool init(GfxDevice * pDevice, const RectI& canvas, wapp::API * pAppAPI)
 	{
-		m_pFactory = pDevice->rastermapFactory();
+		// Seven waves, each with a sample for each row.
 
-		if (!m_pFactory)
-			return false;						// The backend draws no rastermaps.
+		std::vector<spx> samples(7 * c_samples);
 
-		m_pTint = Tint::create( { {0.f, Color(4096, 1000, 1000, 4096)}, {0.5f, Color(4096, 4096, 1000, 4096)}, {1.f, Color(1000, 1000, 4096, 2500)} }, {0.f, 0.f}, {1.f, 1.f} );
+		int ofs = 20;
+
+		for (int wave = 0; wave < 7; wave++)
+		{
+			ofs += (wave + 1) * 12;
+
+			for (int spl = 0; spl < c_samples; spl++)
+				samples[wave * c_samples + spl] = (int)((ofs + sin(spl / 10.0) * (wave + 1) * 10) * 64);
+		}
+
+		const std::vector<spx> leftSide(c_samples, 0);
+
+		const SizeI size = canvas.size() / 64;
+
+		auto pFactory = pDevice->rastermapFactory();
+
+		if (!pFactory)
+			return false;
+
+		m_pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
+		m_pMap->setColors(0, 8, m_rainbowColors);
+		m_pMap->importSamples(leftSide.data(), 0, 1, 0, size.w + 1);
+		m_pMap->importSamples(samples.data(), 1, 8, 0, size.w + 1, c_samples);
+
+		// The Tints of the colors: from each color to black, along the waves, across them and
+		// both ways.
+
+		const CoordF ends[3] = { { 0, 1 }, { 1, 0 }, { 1, 1 } };
+
+		for (int i = 0; i < 3; i++)
+		{
+			Tint_p tints[8];
+
+			for (int k = 0; k < 8; k++)
+				tints[k] = Tint::create(m_rainbowColors[k], Color::Black, { 0, 0 }, ends[i]);
+
+			m_pGradientMaps[i] = pFactory->createRastermap(WGBP(Rastermap, _.size = { size.h, size.w }, _.colors = 8, _.edges = 8, _.layout = Rastermap::Layout::Simple));
+			m_pGradientMaps[i]->setTints(0, 8, tints);
+			m_pGradientMaps[i]->importSamples(leftSide.data(), 0, 1, 0, size.w + 1);
+			m_pGradientMaps[i]->importSamples(samples.data(), 1, 8, 0, size.w + 1, c_samples);
+		}
+
+		m_pGlobalTint = Tint::create(Color::TransparentWhite, Color::White, { 0, 0 }, { 0, 1 });
+
+		// The tiling ones: a sample for each of their 64 rows.
+
+		const int tileW = 64;
+		const int tileH = 40;
+
+		std::vector<spx> tileSamples(3 * tileW);
+
+		for (int spl = 0; spl < tileW; spl++)
+		{
+			double a = spl * 2 * 3.14159265 / tileW;
+			tileSamples[spl] = (int)((6 + sin(a) * 4) * 64);
+			tileSamples[tileW + spl] = (int)((20 + sin(a * 2) * 8) * 64);
+			tileSamples[tileW * 2 + spl] = (int)((32 + cos(a * 3) * 5) * 64);
+		}
+
+		Tint_p tileTints[4];
+
+		for (int k = 0; k < 4; k++)
+			tileTints[k] = Tint::create(m_rainbowColors[k], Color::Black, { 0, 0 }, { 1, 1 });
+
+		for (int i = 0; i < 2; i++)
+		{
+			auto pMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { tileH, tileW }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple, _.tiling = true));
+
+			if (i == 0)
+				pMap->setColors(0, 4, m_rainbowColors);
+			else
+				pMap->setTints(0, 4, tileTints);
+
+			pMap->importSamples(leftSide.data(), 0, 1, 0, tileW);
+			pMap->importSamples(tileSamples.data(), 1, 4, 0, tileW);
+
+			(i == 0 ? m_pTilingMap : m_pTilingGradientMap) = pMap;
+		}
+
+		m_pSmallMap = pFactory->createRastermap(WGBP(Rastermap, _.size = { 50, 100 }, _.colors = 4, _.edges = 4, _.layout = Rastermap::Layout::Simple));
+		m_pSmallMap->setColors(0, 4, m_rainbowColors);
+		m_pSmallMap->importSamples(leftSide.data(), 0, 1, 0, 101);
+		m_pSmallMap->importSamples(samples.data(), 1, 4, 0, 101, c_samples);
+
 		return true;
 	}
 
-	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
+	bool exit(GfxDevice * pDevice, const RectI& canvas)
 	{
-		m_pFactory = nullptr;
-		m_pTint = nullptr;
-		m_sets.clear();
+		m_pMap = nullptr;
+		m_pSmallMap = nullptr;
+		m_pGlobalTint = nullptr;
+		m_pTilingMap = nullptr;
+		m_pTilingGradientMap = nullptr;
+
+		for (auto& pMap : m_pGradientMaps)
+			pMap = nullptr;
+
 		return true;
 	}
 
-	bool setTint(GfxDevice * pDevice, const RectSPX& canvas)
+	// The waves lying down, as their names have them. The names are for the flip from there.
+
+	bool spxTopDown(GfxDevice * pDevice, const RectI& canvas)
 	{
-		pDevice->setTint(canvas, m_pTint);
-		pDevice->setTintColor(Color(4096, 4096, 4096, 3500));
+		pDevice->flipDrawRastermap(canvas.pos(), m_pMap, GfxFlip::Rot90FlipX);
 		return true;
 	}
 
-	bool clearTint(GfxDevice * pDevice, const RectSPX& canvas)
+	bool spxTopDown90(GfxDevice * pDevice, const RectI& canvas)
 	{
+		pDevice->flipDrawRastermap(canvas.pos(), m_pMap, GfxFlip::FlipX);
+		return true;
+	}
+
+	bool gradientsX(GfxDevice * pDevice, const RectI& canvas)				{ return draw(pDevice, canvas, 0, GfxFlip::Rot90FlipX); }
+	bool gradientsY(GfxDevice * pDevice, const RectI& canvas)				{ return draw(pDevice, canvas, 1, GfxFlip::Rot90FlipX); }
+	bool gradientsXY(GfxDevice * pDevice, const RectI& canvas)				{ return draw(pDevice, canvas, 2, GfxFlip::Rot90FlipX); }
+
+	bool gradientsX90(GfxDevice * pDevice, const RectI& canvas)				{ return draw(pDevice, canvas, 0, GfxFlip::FlipX); }
+	bool gradientsY90(GfxDevice * pDevice, const RectI& canvas)				{ return draw(pDevice, canvas, 1, GfxFlip::FlipX); }
+	bool gradientsXY90(GfxDevice * pDevice, const RectI& canvas)			{ return draw(pDevice, canvas, 2, GfxFlip::FlipX); }
+
+	bool gradientsXYFlipX(GfxDevice * pDevice, const RectI& canvas)			{ return draw(pDevice, canvas, 2, GfxFlip::Rot90); }
+	bool gradientsXYFlipY(GfxDevice * pDevice, const RectI& canvas)			{ return draw(pDevice, canvas, 2, GfxFlip::Rot270); }
+
+	bool gradientsXYRot90FlipX(GfxDevice * pDevice, const RectI& canvas)	{ return draw(pDevice, canvas, 2, GfxFlip::None); }
+	bool gradientsXYRot90FlipY(GfxDevice * pDevice, const RectI& canvas)	{ return draw(pDevice, canvas, 2, GfxFlip::Rot180); }
+
+	bool globalTint(GfxDevice * pDevice, const RectI& canvas)
+	{
+		pDevice->setTint(RectSPX(100, 50, 250, 100) * 64, m_pGlobalTint);
+		pDevice->flipDrawRastermap(CoordSPX(100, 50) * 64, m_pSmallMap, GfxFlip::FlipY);
 		pDevice->clearTint();
-		pDevice->setTintColor(Color::White);
 		return true;
 	}
 
-	// Wires between nodes: along x and y with a stub at each end, at positions between pixels,
-	// and some straight across.
+	// The tiling tests: as they are, Rot90 with a shift, with tints and a shift, and FlipY
+	// with a tint on the device.
 
-	bool wires(GfxDevice * pDevice, const RectSPX& canvas)
+	bool tile(GfxDevice * pDevice, const RectI& canvas)
 	{
-		Set& set = m_sets[0];
-
-		if (set.empty())
-		{
-			for (int i = 0; i < 12; i++)
-			{
-				double thickness = 1.0 + (i % 6) * 0.9;
-				double x1 = 20 + i * 3.37, y1 = 20 + i * 40.21;
-				double x2 = 480 - i * 5.13, y2 = 480 - i * 36.4;
-				double mid = 120 + i * 24.6;
-
-				Color color = (i & 1) ? Color(4096, 3200, 800, 2400) : Color(1000, 3000, 4096, 2800);
-
-				add(set, { x1, y1,  x1 + 12, y1,  mid, y1,  mid, y2,  x2 - 12, y2,  x2, y2 }, thickness, LineCap::Flat, color);
-			}
-
-			for (int i = 0; i < 6; i++)
-			{
-				double y = 30 + i * 80.3;
-				add(set, { 40.2, y,  60.2, y,  440.7, 500 - y,  460.7, 500 - y }, 2.0 + i * 0.5, LineCap::Round, Color(3000, 4096, 2000, 2000));
-			}
-		}
-
-		draw(pDevice, set);
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::Rot90FlipX);
 		return true;
 	}
 
-	// Two segments at every angle to each other, in eight directions.
-
-	bool angles(GfxDevice * pDevice, const RectSPX& canvas)
+	bool tileRot90Shifted(GfxDevice * pDevice, const RectI& canvas)
 	{
-		angleGrid(pDevice, m_sets[1], 7.0, 24.0);
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::FlipX, CoordSPX(13, -7) * 64);
 		return true;
 	}
 
-	bool thinAngles(GfxDevice * pDevice, const RectSPX& canvas)
+	bool tileGradientsXY(GfxDevice * pDevice, const RectI& canvas)
 	{
-		angleGrid(pDevice, m_sets[2], 1.3, 26.0);
+		pDevice->flipTileRastermap(canvas, m_pTilingGradientMap, GfxFlip::Rot90FlipX, CoordSPX(-20, 15) * 64);
 		return true;
 	}
 
-	bool thickAngles(GfxDevice * pDevice, const RectSPX& canvas)
+	bool tileGlobalTint(GfxDevice * pDevice, const RectI& canvas)
 	{
-		angleGrid(pDevice, m_sets[3], 13.0, 22.0);
+		pDevice->setTint(canvas, m_pGlobalTint);
+		pDevice->flipTileRastermap(canvas, m_pTilingMap, GfxFlip::Rot270);
+		pDevice->clearTint();
 		return true;
 	}
 
-	// Each cap at the ends of polylines of three segments, turning both ways.
-
-	bool caps(GfxDevice * pDevice, const RectSPX& canvas)
+	bool globalFlatTint(GfxDevice * pDevice, const RectI& canvas)
 	{
-		Set& set = m_sets[4];
-
-		if (set.empty())
-		{
-			const LineCap capList[8] = { LineCap::None, LineCap::Flat, LineCap::Square, LineCap::Round, LineCap::Vertical,
-										 LineCap::Horizontal, LineCap::Spear(50), LineCap::Spear(300) };
-
-			for (int c = 0; c < 8; c++)
-			{
-				for (int r = 0; r < 8; r++)
-				{
-					double cx = c * 64 + 32.3;
-					double cy = r * 64 + 32.6;
-					double angle = (r * 45 + 11) * c_pi / 180;
-					double ux = std::cos(angle), uy = std::sin(angle);
-
-					add(set, { cx - ux * 22 + uy * 8, cy - uy * 22 - ux * 8,  cx - ux * 6, cy - uy * 6,
-							   cx + ux * 6 - uy * 9, cy + uy * 6 + ux * 9,  cx + ux * 22 - uy * 4, cy + uy * 22 + ux * 4 },
-						6.0, LineCaps(capList[c], capList[(c + r) % 8]), Color(4096, 3000, 1200, 3000));
-				}
-			}
-		}
-
-		// Vertical and horizontal cuts reach far beyond the end of a segment that nearly follows
-		// them, so each polyline is clipped to its cell.
-
-		for (int i = 0; i < 64; i++)
-		{
-			RectSPX cell = { (i / 8) * 64 * 64, (i % 8) * 64 * 64, 64 * 64, 64 * 64 };
-			pDevice->pushClipList(1, &cell);
-			set[i]->draw(pDevice, { 0, 0 });
-			pDevice->popClipList();
-		}
-		return true;
-	}
-
-	// Many segments, long compared to the thickness.
-
-	bool zigzags(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[5];
-
-		if (set.empty())
-		{
-			for (int row = 0; row < 6; row++)
-			{
-				std::vector<double> points;
-
-				double y = 40 + row * 80;
-				double step = 14 + row * 9;
-				double height = 10 + row * 9;
-
-				for (int i = 0; 20 + i * step < 492; i++)
-				{
-					points.push_back(20 + i * step + row * 0.21);
-					points.push_back(y + ((i & 1) ? height : -height) * (1.0 - i * 0.02));
-				}
-
-				add(set, points, 1.5 + row * 1.1, LineCaps(LineCap::Round, LineCap::Spear(200)), Color(4096, 2500, 1000, 2600));
-			}
-		}
-
-		draw(pDevice, set);
-		return true;
-	}
-
-	// Curves as many short segments.
-
-	bool curves(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[6];
-
-		if (set.empty())
-		{
-			for (int i = 0; i < 5; i++)
-			{
-				std::vector<double> points;
-
-				double radius = 30 + i * 42;
-
-				for (int k = 0; k <= 48; k++)
-				{
-					double angle = (20 + k * 5.5 + i * 9) * c_pi / 180;
-					points.push_back(256.3 + std::cos(angle) * radius);
-					points.push_back(256.6 + std::sin(angle) * radius * 0.9);
-				}
-
-				add(set, points, 1.5 + i * 2.6, LineCaps(LineCap::Flat, LineCap::Round), Color(1200, 3600, 4096, 2800));
-			}
-
-			for (int i = 0; i < 3; i++)
-			{
-				std::vector<double> points;
-
-				for (int k = 0; k <= 120; k++)
-				{
-					points.push_back(16.2 + k * 4.0);
-					points.push_back(60 + i * 190 + std::sin(k * 0.21 + i) * (18 + i * 8) * std::cos(k * 0.013));
-				}
-
-				add(set, points, 2.0 + i * 3.0, LineCap::Round, Color(4096, 1500, 3000, 2400));
-			}
-		}
-
-		draw(pDevice, set);
-		return true;
-	}
-
-	// Segments shorter than the polyline is thick, and shorter than a pixel.
-
-	bool shortSegments(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[7];
-
-		if (set.empty())
-		{
-			for (int row = 0; row < 8; row++)
-			{
-				std::vector<double> points;
-
-				double length = 0.4 + row * 0.9;
-				double x = 20.3, y = 34.6 + row * 60;
-
-				while (x < 490)
-				{
-					points.push_back(x);
-					points.push_back(y);
-
-					double angle = std::sin(x * 0.05 + row) * 0.5;
-					x += std::cos(angle) * length;
-					y += std::sin(angle) * length;
-				}
-
-				add(set, points, 3.0 + row * 1.7, LineCaps(LineCap::Square, LineCap::Flat), Color(3200, 4096, 1500, 2500));
-			}
-		}
-
-		draw(pDevice, set);
-		return true;
-	}
-
-	// Stars, crossing themselves.
-
-	bool crossing(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[8];
-
-		if (set.empty())
-		{
-			for (int i = 0; i < 4; i++)
-			{
-				std::vector<double> points;
-
-				double cx = 130.4 + (i & 1) * 250, cy = 130.7 + (i >> 1) * 250;
-				int nTips = 5 + i * 2;
-
-				for (int k = 0; k <= nTips; k++)
-				{
-					double angle = k * 2 * c_pi * ((nTips - 1) / 2) / nTips;
-					points.push_back(cx + std::sin(angle) * 110);
-					points.push_back(cy - std::cos(angle) * 110);
-				}
-
-				add(set, points, 3.0 + i * 3.0, LineCap::Round, Color(4096, 3000 - i * 600, 800 + i * 900, 2600));
-			}
-		}
-
-		draw(pDevice, set);
-		return true;
-	}
-
-	// Turning back within less than the thickness: zigzags closing in, and a spiral.
-
-	bool tightTurns(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[9];
-
-		if (set.empty())
-		{
-			for (int row = 0; row < 4; row++)
-			{
-				std::vector<double> points;
-
-				for (int i = 0; i < 40; i++)
-				{
-					points.push_back(20.3 + i * (12 - row * 2.5) * (1.0 - i * 0.012));
-					points.push_back(40.6 + row * 70 + ((i & 1) ? 24 : -24));
-				}
-
-				add(set, points, 4.0 + row * 4.0, LineCap::Flat, Color(1000 + row * 900, 3500, 4096, 2600));
-			}
-
-			std::vector<double> points;
-
-			for (int k = 0; k < 200; k++)
-			{
-				double angle = k * 0.35;
-				double radius = 2 + k * 0.45;
-				points.push_back(256.2 + std::cos(angle) * radius);
-				points.push_back(400.4 + std::sin(angle) * radius);
-			}
-
-			add(set, points, 14.0, LineCap::Round, Color(4096, 2000, 2000, 2600));
-		}
-
-		draw(pDevice, set);
-		return true;
-	}
-
-	// Through a clip list of separate rectangles, and partly outside the canvas.
-
-	bool clipped(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[10];
-
-		if (set.empty())
-		{
-			add(set, { 12.3, 20.2,  480.4, 60.1,  30.6, 150.7,  470.2, 240.3,  40.8, 330.9,  490.1, 420.2,  20.5, 500.4 },
-				22.0, LineCap::Round, Color(4096, 2200, 1200, 2800));
-
-			add(set, { 250.3, 4.4,  250.3, 180.2,  330.7, 180.2,  330.7, 400.6,  120.2, 400.6,  120.2, 506.1 },
-				9.0, LineCap::Flat, Color(1200, 2200, 4096, 2800));
-		}
-
-		std::vector<RectSPX> clip;
-
-		for (int y = 0; y < 5; y++)
-			for (int x = 0; x < 5; x++)
-				clip.push_back(RectSPX(spx(10 + x * 100) * 64, spx(14 + y * 100) * 64, spx(70 + x * 5) * 64, spx(60 + y * 6) * 64));
-
-		pDevice->pushClipList(int(clip.size()), clip.data());
-		draw(pDevice, set);
-		set[0]->draw(pDevice, { -64 * 40, 64 * 30 });
-		pDevice->popClipList();
-		return true;
-	}
-
-	bool blendModes(GfxDevice * pDevice, const RectSPX& canvas)
-	{
-		Set& set = m_sets[11];
-
-		const BlendMode modes[9] = { BlendMode::Replace, BlendMode::Blend, BlendMode::Add, BlendMode::Subtract, BlendMode::Multiply,
-									 BlendMode::Invert, BlendMode::Min, BlendMode::Max, BlendMode::Morph };
-
-		if (set.empty())
-		{
-			for (int m = 0; m < 9; m++)
-			{
-				double y = 30 + m * 54;
-				add(set, { 30.3, y,  90.3, y + 20,  150.3, y - 4,  230.3, y + 14 }, 12.0, LineCap::Round, Color(4096, 2000, 1000, 3000));
-				add(set, { 280.6, y + 14,  330.6, y + 14,  330.6, y - 6,  420.6, y - 6,  480.6, y + 18 }, 5.0,
-					LineCaps(LineCap::Square, LineCap::Spear(300)), Color(1000, 4096, 2000, 3000));
-			}
-		}
-
-		// Stripes to blend onto.
-
-		for (int i = 0; i < 8; i++)
-			pDevice->fill(RectSPX(0, i * 64 * 64, canvas.w, 32 * 64), Color(i * 500, 2000, 4096 - i * 500, 4096));
-
-		pDevice->setMorphFactor(0.4f);
-
-		for (int m = 0; m < 9; m++)
-		{
-			pDevice->setBlendMode(modes[m]);
-			set[m * 2]->draw(pDevice, { 0, 0 });
-			set[m * 2 + 1]->draw(pDevice, { 0, 0 });
-		}
-
-		pDevice->setBlendMode(BlendMode::Blend);
-		pDevice->setMorphFactor(0.5f);
+		pDevice->setTintColor(Color{ 4096, 4096, 4096, 1024 });
+		pDevice->flipDrawRastermap(CoordSPX(100, 50) * 64, m_pSmallMap, GfxFlip::Rot90FlipX);
+		pDevice->clearTintColor();
 		return true;
 	}
 
 private:
 
-	static constexpr double c_pi = 3.14159265358979323846;
-
-	using Set = std::vector<RastermapPolyline_p>;
-
-	void add(Set& set, const std::vector<double>& coords, double thickness, LineCaps caps, Color color)
+	bool draw(GfxDevice * pDevice, const RectI& canvas, int map, GfxFlip flip)
 	{
-		std::vector<CoordSPX> points;
-
-		for (size_t i = 0; i + 1 < coords.size(); i += 2)
-			points.push_back({ spx(std::lround(coords[i] * 64)), spx(std::lround(coords[i + 1] * 64)) });
-
-		auto pPolyline = RastermapPolyline::create({ .caps = caps, .color = color, .factory = m_pFactory, .thickness = spx(std::lround(thickness * 64)) });
-		pPolyline->setPoints(int(points.size()), points.data());
-		set.push_back(pPolyline);
+		pDevice->flipDrawRastermap(canvas.pos(), m_pGradientMaps[map], flip);
+		return true;
 	}
 
-	void add(Set& set, std::initializer_list<double> coords, double thickness, LineCaps caps, Color color)
-	{
-		add(set, std::vector<double>(coords), thickness, caps, color);
-	}
+	static constexpr int c_samples = 512 + 1;
 
-	void draw(GfxDevice * pDevice, Set& set)
-	{
-		for (auto& pPolyline : set)
-			pPolyline->draw(pDevice, { 0, 0 });
-	}
+	Rastermap_p	m_pMap;
+	Rastermap_p	m_pSmallMap;
+	Rastermap_p	m_pTilingMap;
+	Rastermap_p	m_pTilingGradientMap;
+	Rastermap_p	m_pGradientMaps[3];				// Tints along the waves, across them and both ways.
+	Tint_p		m_pGlobalTint;
 
-	// A first segment in each of eight directions (rows), a second turning from it by eight
-	// angles (columns), half of them to each side, up to nearly straight back.
-
-	void angleGrid(GfxDevice * pDevice, Set& set, double thickness, double length)
-	{
-		if (set.empty())
-		{
-			const double turns[8] = { 8, -25, 45, -72, 90, -118, 145, -168 };
-
-			for (int c = 0; c < 8; c++)
-			{
-				for (int r = 0; r < 8; r++)
-				{
-					double cx = c * 64 + 32.3;
-					double cy = r * 64 + 32.6;
-
-					double first = (r * 45 + 7) * c_pi / 180;
-					double second = first + turns[c] * c_pi / 180;
-
-					double ax = -std::cos(first) * length, ay = -std::sin(first) * length;
-					double bx = std::cos(second) * length, by = std::sin(second) * length;
-					double jx = cx - (ax + bx) / 3, jy = cy - (ay + by) / 3;
-
-					add(set, { jx + ax, jy + ay,  jx, jy,  jx + bx, jy + by }, thickness, LineCap::Flat, Color(4096, 3000, 1200, 3000));
-				}
-			}
-		}
-
-		draw(pDevice, set);
-	}
-
-	Tint_p				m_pTint;
-	RastermapFactory_p	m_pFactory;					// That of the device the suite is for.
-	std::map<int, Set>	m_sets;
+	Color	m_rainbowColors[8] = { Color::Red, Color::Orange, Color::Yellow, Color::Green, Color::Blue, Color::Indigo, Color::Violet, Color8(255, 255, 255, 128) };
 };

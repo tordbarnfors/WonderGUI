@@ -40,7 +40,7 @@ namespace wax
 	 * sweep of it (1.0 being all of it, negative going counter clockwise). Its height goes from
 	 * topDistance (top of the source) to bottomDistance (bottom of the source), which are distances
 	 * from the outline, positive outwards, negative inwards. With a sweep of 1.0 the source wraps
-	 * around and an edgemap or surface that is tiling joins seamlessly.
+	 * around and a rastermap or surface that is tiling joins seamlessly.
 	 *
 	 * Positions along the outline are those of the nearest point on it, so the source keeps its
 	 * width along the straight sides and is spread or squeezed around the corners, more the further
@@ -72,7 +72,7 @@ namespace wax
 			float				precision = 1.f;				// Higher gives more triangles. Positions within WarpGenerator::c_tolerance / precision pixels, curved outlines within at most WarpGenerator::c_outlineTolerance.
 			RectSPX				rect;							// Mandatory. The outline, relative to the top-left corner of the Warpmap.
 			SizeI				size;							// Mandatory. Size of the Warpmap in pixels.
-			SizeSPX				sourceSize;						// Mandatory. Size of the source (edgemap or source rectangle) in spx.
+			SizeSPX				sourceSize;						// Mandatory. Size of the source (rastermap or source rectangle) in spx.
 			float				start = 0.f;					// Where the left side of the source is placed, as a part of the outline from the middle of the top side.
 			float				sweep = 1.f;					// Part of the outline covered by the width of the source. Negative goes counter clockwise.
 			spx					topDistance = 0;				// Distance from the outline of the top of the source, positive outwards.

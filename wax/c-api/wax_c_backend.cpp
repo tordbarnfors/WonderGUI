@@ -100,11 +100,6 @@ wax_obj wax_backendSurfaceFactory(wax_obj backend)
 	return getPtr(backend)->surfaceFactory().rawPtr();
 }
 
-wax_obj wax_backendEdgemapFactory(wax_obj backend)
-{
-	return getPtr(backend)->edgemapFactory().rawPtr();
-}
-
 wax_obj wax_backendRastermapFactory(wax_obj backend)
 {
 	return static_cast<Object*>(getPtr(backend)->rastermapFactory().rawPtr());

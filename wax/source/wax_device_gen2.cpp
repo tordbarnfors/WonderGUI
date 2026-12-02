@@ -150,13 +150,6 @@ SurfaceFactory_p DeviceGen2::surfaceFactory()
 	return m_pBackend ? m_pBackend->surfaceFactory() : nullptr;
 }
 
-//____ edgemapFactory() _______________________________________________________
-
-EdgemapFactory_p DeviceGen2::edgemapFactory()
-{
-	return m_pBackend ? m_pBackend->edgemapFactory() : nullptr;
-}
-
 //____ rastermapFactory() _____________________________________________________
 
 RastermapFactory_p DeviceGen2::rastermapFactory()
@@ -2978,135 +2971,6 @@ void DeviceGen2::blitNinePatch(const RectSPX& dstRect, const BorderSPX& dstFrame
 	}
 }
 
-//____ drawEdgemap() ___________________________________________________________
-
-void DeviceGen2::drawEdgemap(CoordSPX dest, Edgemap* pEdgemap)
-{
-	flipDrawEdgemap(dest, pEdgemap, GfxFlip::None);
-}
-
-//____ flipDrawEdgemap() _______________________________________________________
-
-void DeviceGen2::flipDrawEdgemap(CoordSPX dest, Edgemap* pEdgemap, GfxFlip flip)
-{
-	if(!pEdgemap)
-	{
-		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null edgemap pointer passed to drawEdgemap.",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-		return;
-	}
-
-	if (!m_pActiveCanvas)
-	{
-		Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "No active canvas to draw edgemap to.",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-		return;
-	}
-
-	SizeSPX edgemapSize = pEdgemap->pixelSize() * 64;
-	const int(&transform)[2][2] = s_blitFlipTransforms[(int)flip];
-
-	RectSPX rect;
-
-	rect.x = dest.x;
-	rect.y = dest.y;
-	rect.w = edgemapSize.w * abs(transform[0][0]) + edgemapSize.h * abs(transform[1][0]);
-	rect.h = edgemapSize.w * abs(transform[0][1]) + edgemapSize.h * abs(transform[1][1]);
-
-	_encodeEdgemapDraw(rect, dest, pEdgemap, flip, Command::DrawEdgemap);
-}
-
-//____ tileEdgemap() ___________________________________________________________
-
-void DeviceGen2::tileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, CoordSPX shift)
-{
-	flipTileEdgemap(dest, pEdgemap, GfxFlip::None, shift);
-}
-
-//____ flipTileEdgemap() _______________________________________________________
-/**
- * @brief Fill a rectangle with an edgemap, repeated horizontally and vertically.
- *
- * The edgemap is flipped/rotated before it is repeated. The top-left corner of
- * one copy of the flipped edgemap is placed at dest.pos() - shift, so shift is given
- * in canvas space and moves the pattern the opposite way, like scrolling.
- *
- * The edgemap needs to be tiling, see Edgemap::Blueprint::tiling.
- */
-
-void DeviceGen2::flipTileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, GfxFlip flip, CoordSPX shift)
-{
-	if(!pEdgemap)
-	{
-		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null edgemap pointer passed to tileEdgemap.",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-		return;
-	}
-
-	if (!m_pActiveCanvas)
-	{
-		Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "No active canvas to tile edgemap to.",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-		return;
-	}
-
-	if (!pEdgemap->isTiling())
-	{
-		Base::throwError(ErrorLevel::SilentError, ErrorCode::FailedPrerequisite, "Tile method called on non-tiling edgemap",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-		return;
-	}
-
-	_encodeEdgemapDraw(dest, dest.pos() - shift, pEdgemap, flip, Command::TileEdgemap);
-}
-
-//____ _encodeEdgemapDraw() ____________________________________________________
-/*
-	Encodes a DrawEdgemap or TileEdgemap command for the parts of area that are
-	within the clip rectangles. Origo is the top-left corner of the (flipped)
-	edgemap, or of one of the copies when tiling.
-*/
-
-void DeviceGen2::_encodeEdgemapDraw(const RectSPX& area, CoordSPX origo, Edgemap* pEdgemap, GfxFlip flip, Command cmd)
-{
-	int nRects = 0;
-	auto& rects = m_pActiveLayer->rects;
-
-	for (int i = 0; i < m_pActiveClipList->nRects; i++)
-	{
-		RectSPX clipped = RectSPX::overlap(m_pActiveClipList->pRects[i], area);
-
-		if (!clipped.isEmpty())
-		{
-			rects.emplace_back(clipped);
-			nRects++;
-		}
-	}
-
-	if (nRects > 0)
-	{
-		if (m_stateChanges != 0)
-			_encodeStateChanges();
-
-		m_pActiveLayer->latestCommand = cmd;
-
-		uint32_t edgemapIndex = _objectIndex(pEdgemap);
-
-		m_pActiveLayer->commands.secureSpace(20);
-
-		m_pActiveLayer->commands.pushUnchecked(uint16_t(cmd));
-		m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
-		m_pActiveLayer->commands.pushUnchecked(uint16_t(flip));
-		m_pActiveLayer->commands.pushUnchecked(uint16_t(0));									// padding
-		m_pActiveLayer->commands.pushUnchecked(edgemapIndex);
-		m_pActiveLayer->commands.pushUnchecked(origo);
-
-		m_pActiveCanvas->sessionInfo.nEdgemapDraws++;
-	}
-}
-
 //____ drawRastermap() _______________________________________________________
 
 void DeviceGen2::drawRastermap(CoordSPX dest, Rastermap* pRastermap)
@@ -3177,7 +3041,7 @@ void DeviceGen2::flipDrawRastermap(CoordSPX dest, Rastermap* pRastermap, GfxFlip
 	m_pActiveLayer->commands.pushUnchecked(index);
 	m_pActiveLayer->commands.pushUnchecked(dest);
 
-	m_pActiveCanvas->sessionInfo.nEdgemapDraws++;			// What a backend needs for it is what it needs for an edgemap.
+	m_pActiveCanvas->sessionInfo.nEdgemapDraws++;
 }
 
 //____ tileRastermap() ______________________________________________________
@@ -3275,21 +3139,7 @@ void DeviceGen2::warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& sourc
 	if (source.w <= 0 || source.h <= 0)
 		return;
 
-	_encodeWarp(dest, pWarpmap, nullptr, &source, sourceOffset);
-}
-
-//____ warpDrawEdgemap() _____________________________________________________
-
-void DeviceGen2::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset)
-{
-	if (!pEdgemap)
-	{
-		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Null edgemap pointer passed to warpDrawEdgemap.",
-			this, &TYPEINFO, __func__, __FILE__, __LINE__);
-		return;
-	}
-
-	_encodeWarp(dest, pWarpmap, pEdgemap, nullptr, sourceOffset);
+	_encodeWarp(dest, pWarpmap, &source, sourceOffset);
 }
 
 //____ warpDrawRastermap() ____________________________________________________
@@ -3310,17 +3160,17 @@ void DeviceGen2::flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rasterm
 		return;
 	}
 
-	_encodeWarp(dest, pWarpmap, nullptr, nullptr, sourceOffset, pRastermap, flip);
+	_encodeWarp(dest, pWarpmap, nullptr, sourceOffset, pRastermap, flip);
 }
 
 //____ _encodeWarp() __________________________________________________________
 /*
-	Encodes a WarpBlit (pSource set) or WarpDrawEdgemap (pEdgemap set) command for the parts of
+	Encodes a WarpBlit (pSource set) or WarpDrawRastermap (pRastermap set) command for the parts of
 	the rectangle of the Warpmap that are within the clip rectangles. The Warpmap is placed on
 	whole pixels.
 */
 
-void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap, GfxFlip flip)
+void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap, GfxFlip flip)
 {
 	if (!pWarpmap)
 	{
@@ -3358,21 +3208,17 @@ void DeviceGen2::_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap
 	if (m_stateChanges != 0)
 		_encodeStateChanges();
 
-	Command cmd = pRastermap ? Command::WarpDrawRastermap : pEdgemap ? Command::WarpDrawEdgemap : Command::WarpBlit;
+	Command cmd = pRastermap ? Command::WarpDrawRastermap : Command::WarpBlit;
 
 	m_pActiveLayer->latestCommand = cmd;
 
 	uint32_t warpmapIndex = _objectIndex(pWarpmap);
-	uint32_t edgemapIndex = pEdgemap ? _objectIndex(pEdgemap) : 0;
 
 	m_pActiveLayer->commands.secureSpace(pSource ? 40 : 32);
 
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(cmd));
 	m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
 	m_pActiveLayer->commands.pushUnchecked(warpmapIndex);
-
-	if (pEdgemap)
-		m_pActiveLayer->commands.pushUnchecked(edgemapIndex);
 
 	if (pRastermap)
 	{

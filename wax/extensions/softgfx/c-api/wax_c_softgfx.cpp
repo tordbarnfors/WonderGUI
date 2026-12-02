@@ -25,8 +25,8 @@
 #include <wax_softbackend.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemap.h>
-#include <wax_softedgemapfactory.h>
+#include <wax_softrastermap.h>
+#include <wax_softrastermapfactory.h>
 #include <wax_softwarpmapfactory.h>
 
 using namespace wax;
@@ -96,16 +96,12 @@ wax_obj wax_createSoftSurfaceFactory()
 }
 
 
-wax_obj wax_createSoftEdgemap( const wax_edgemapBP* blueprint )
+wax_obj wax_createSoftRastermap( const wax_rastermapBP* blueprint )
 {
-	Edgemap::Blueprint	bp;
+	Rastermap::Blueprint	bp;
+	convertRastermapBlueprint(&bp, blueprint);
 
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto p = SoftEdgemap::create(bp);
+	auto p = SoftRastermap::create(bp);
 	if( !p )
 		return nullptr;
 
@@ -113,43 +109,9 @@ wax_obj wax_createSoftEdgemap( const wax_edgemapBP* blueprint )
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
 
-wax_obj wax_createSoftEdgemapFromFloats( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch)
+wax_obj wax_createSoftRastermapFactory(void)
 {
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto p = SoftEdgemap::create(bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
-	if( !p )
-		return nullptr;
-
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createSoftEdgemapFromSpx( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx * pSamples, int edges, int edgePitch, int samplePitch)
-{
-	Edgemap::Blueprint	bp;
-
-	assert(blueprint->segments <= 32);
-	Tint_p	tintArea[32];
-
-	convertEdgemapBlueprint(&bp, blueprint, tintArea);
-
-	auto p = SoftEdgemap::create(bp, (SampleOrigo) origo, pSamples, edges, edgePitch, samplePitch);
-	if( !p )
-		return nullptr;
-
-	p->retain();
-	return (wax_obj) static_cast<Object*>(p.rawPtr());
-}
-
-wax_obj wax_createSoftEdgemapFactory(void)
-{
-	auto p = SoftEdgemapFactory::create();
+	auto p = SoftRastermapFactory::create();
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

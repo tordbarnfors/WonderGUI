@@ -50,7 +50,7 @@ namespace wax
 	 *   Edge strips, one for each edge of each band: where the edge begins in pixels along the
 	 *   row, how much coverage it gains for each pixel, and what the first and the last pixel
 	 *   it passes through add. Worked out from where the edge is at the top and at the bottom
-	 *   of its band, as GpuEdgemap has them for the edges of a column. They are not shared
+	 *   of its band. They are not shared
 	 *   between bands as the lists of positions are, each being made from two of those.
 	 *   Positions, one for each edge of each band, as far after the strips as there are strips:
 	 *   where the edge is at the top and at the bottom of its band, in pixels, for warps.

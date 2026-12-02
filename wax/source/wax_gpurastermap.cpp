@@ -217,8 +217,7 @@ namespace wax
 	}
 
 	//____ _writeStrips() ________________________________________________________
-	// The strip of each edge of a band, from where the edges are at its top and at its bottom,
-	// as GpuEdgemap makes them from where an edge is at the left and at the right of a column.
+	// The strip of each edge of a band, from where the edges are at its top and at its bottom.
 
 	void GpuRastermap::_writeStrips(float* pOut, const spx* pTop, const spx* pBottom, int nEdges)
 	{

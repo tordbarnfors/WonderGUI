@@ -27,7 +27,6 @@
 
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
 #include <wax_freetypefont.h>
@@ -138,7 +137,6 @@ namespace workbench
 
 		wg::Base::setDefaultDevice(GfxDeviceGen2::create(pBackend));
 		wg::Base::setDefaultSurfaceFactory(SoftSurfaceFactory::create());
-		wg::Base::setDefaultEdgemapFactory(SoftEdgemapFactory::create());
 		wg::Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
 		wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 

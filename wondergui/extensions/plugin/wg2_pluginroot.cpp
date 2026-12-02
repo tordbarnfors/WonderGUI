@@ -265,10 +265,10 @@ void WgPluginRoot::_render(wax_obj device, const RectSPX& _canvas, const RectSPX
 
 
 	wax_obj hSurfFactory = PluginCalls::gfxDevice->surfaceFactory(device);
-	wax_obj hWaveFactory = PluginCalls::gfxDevice->edgemapFactory(device);
+	wax_obj hWaveFactory = PluginCalls::gfxDevice->rastermapFactory(device);
 
 	auto pSurfFactory = PluginSurfaceFactory::create(hSurfFactory);
-	auto pWaveFactory = PluginEdgemapFactory::create(hWaveFactory);
+	auto pWaveFactory = PluginRastermapFactory::create(hWaveFactory);
 	auto pDevice = PluginGfxDevice::create(device, pSurfFactory, pWaveFactory);
 
 	WgPatches patches;

@@ -57,7 +57,7 @@ bool MyApp::init(wapp::API* pAPI)
 	wg_populatePluginInterface(&c_calls);
 
 	if( !m_pInitClient(&c_calls, wg::Base::hostBridge(), m_pPluginCapsule,
-				  wg::Base::defaultDevice(), wg::Base::defaultSurfaceFactory(), wg::Base::defaultEdgemapFactory()) )
+				  wg::Base::defaultDevice(), wg::Base::defaultSurfaceFactory(), wg::Base::defaultRastermapFactory()) )
 	{
 		printf("ERROR: Plugin failed to initialize!\n");
 		return false;

@@ -69,7 +69,7 @@ namespace wax
 			float				precision = 1.f;				// Higher gives more triangles. Positions within WarpGenerator::c_tolerance / precision pixels, curved outlines within at most WarpGenerator::c_outlineTolerance.
 			float				roll = 0.f;						// Degrees the axis of the ball is turned clockwise on screen.
 			SizeI				size;							// Mandatory. Size of the Warpmap in pixels, which the ball is centered in.
-			SizeSPX				sourceSize;						// Mandatory. Size of the map (edgemap or source rectangle) in spx.
+			SizeSPX				sourceSize;						// Mandatory. Size of the map (rastermap or source rectangle) in spx.
 			float				tilt = 0.f;						// Degrees the north pole leans towards the viewer, -90 to 90.
 		};
 

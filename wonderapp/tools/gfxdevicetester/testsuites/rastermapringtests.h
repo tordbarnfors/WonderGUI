@@ -2,7 +2,7 @@
 
 #include <wax_rastermapring.h>
 
-// The tests of EdgemapRingTests, by RastermapRing: the same shapes, to be compared with those.
+// Rings made into rastermaps by RastermapRing.
 
 class RastermapRingTests : public TestSuite
 {

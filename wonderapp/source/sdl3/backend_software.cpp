@@ -23,7 +23,6 @@
 
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
@@ -63,8 +62,6 @@ bool backend_specific_init()
 	auto pSurfaceFactory = SoftSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	wg::Base::setDefaultRastermapFactory(SoftRastermapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());

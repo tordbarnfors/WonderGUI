@@ -9,10 +9,6 @@ set(SOURCES
 	wax_vulkansurface.h
 	wax_vulkansurfacefactory.cpp
 	wax_vulkansurfacefactory.h
-	wax_vulkanedgemap.cpp
-	wax_vulkanedgemap.h
-	wax_vulkanedgemapfactory.cpp
-	wax_vulkanedgemapfactory.h
 	wax_vulkanrastermap.cpp
 	wax_vulkanrastermap.h
 	wax_vulkanrastermapfactory.cpp

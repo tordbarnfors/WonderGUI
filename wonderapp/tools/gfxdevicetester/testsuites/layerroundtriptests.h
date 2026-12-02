@@ -60,11 +60,17 @@ public:
 
 		Color colors[4] = { Color::Transparent, Color(4096, 0, 0, 1536), Color(0, 4096, 0, 3072), Color(0, 0, 4096, 1024) };
 
-		m_pEdgemap = pDevice->edgemapFactory()->createEdgemap(WGBP(Edgemap,
-			_.size = { c_edgemapWidth, c_edgemapHeight },
-			_.segments = 4,
-			_.colors = colors),
-			SampleOrigo::Top, samples[0], nEdges, c_edgemapWidth + 1);
+		// The samples are for the columns of what is drawn, so the rastermap is that turned
+		// over, with a row for each column, and is drawn turned back.
+
+		m_pEdgemap = pDevice->rastermapFactory()->createRastermap(WGBP(Rastermap,
+			_.colors = nEdges,
+			_.edges = nEdges,
+			_.layout = Rastermap::Layout::Simple,
+			_.size = { c_edgemapHeight, c_edgemapWidth }));
+
+		m_pEdgemap->setColors(0, nEdges, colors + 1);
+		m_pEdgemap->importSamples(samples[0], 0, nEdges, 0, c_edgemapWidth + 1);
 
 		// Tint going from opaque to transparent.
 
@@ -165,7 +171,7 @@ private:
 
 		// Edgemap with semi-transparent segments.
 
-		pDevice->drawEdgemap(ofs + CoordSPX(10, 250) * 64, m_pEdgemap);
+		pDevice->flipDrawRastermap(ofs + CoordSPX(10, 250) * 64, m_pEdgemap, GfxFlip::Rot90FlipX);
 
 		// Blits with alpha: an image with anti-aliased edges, a soft shadow and a tinted copy.
 
@@ -199,6 +205,6 @@ private:
 	Surface_p		m_pLayerSurface;
 	Surface_p		m_pLayeredCanvas;
 	CanvasLayers_p	m_pCanvasLayers;
-	Edgemap_p		m_pEdgemap;
+	Rastermap_p		m_pEdgemap;
 	Tint_p			m_pTint;
 };

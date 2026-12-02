@@ -18,24 +18,19 @@ set( SOURCES
 	testsuites/canvasformattests.h
 	testsuites/canvaslayertests.h
 	testsuites/colortests.h
-	testsuites/edgemaptests.h
 	testsuites/edgemaptinttests.h
 	testsuites/roundedboxtests.h
 	testsuites/ringtests.h
 	testsuites/warptests.h
 	testsuites/linecaptests.h
-	testsuites/rastermaptests.h
+	testsuites/rastermappolylinetests.h
 	testsuites/rastermapfiguretests.h
 	testsuites/rastermapshapetests.h
-	testsuites/edgemapcomparetests.h
-	testsuites/rastermapedgemaptests.h
+	testsuites/rastermaptests.h
 	testsuites/rastermapboxtests.h
 	testsuites/rastermapringtests.h
 	testsuites/rastermapwarptests.h
 	testsuites/rastermapwavetests.h
-	testsuites/edgemapboxtests.h
-	testsuites/edgemapringtests.h
-	testsuites/edgemapwavetests.h
 	testsuites/filltests.h
 	testsuites/flattenlayerstests.h
 	testsuites/layerroundtriptests.h

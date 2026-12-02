@@ -237,7 +237,6 @@ namespace wax
 	}
 
 	//____ exportBounds() _____________________________________________________
-	// As Edgemap::exportBounds(), with rows for its columns.
 
 	void Rastermap::exportBounds(spx* pMinMaxOutput, int nSections, int sectionWidth, int firstEdge, int lastEdge, int mapOffset, int minMaxPitch) const
 	{

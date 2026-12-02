@@ -77,7 +77,6 @@ namespace wax
 		std::function<void(Error&)>	pErrorHandler = nullptr;
 
 		SurfaceFactory_p	pDefaultSurfaceFactory;
-		EdgemapFactory_p	pDefaultEdgemapFactory;
 		RastermapFactory_p	pDefaultRastermapFactory;
 		WarpmapFactory_p	pDefaultWarpmapFactory;
 		DeviceFactory_p	pDefaultDeviceFactory;
@@ -127,8 +126,6 @@ namespace wax
 		static void					setDefaultSurfaceFactory( SurfaceFactory * pFactory );
 		static inline SurfaceFactory_p	defaultSurfaceFactory() { return s_pContext->pDefaultSurfaceFactory; };
 
-		static void					setDefaultEdgemapFactory(EdgemapFactory* pFactory);
-		static inline EdgemapFactory_p	defaultEdgemapFactory() { return s_pContext->pDefaultEdgemapFactory; };
 
 		static void					setDefaultRastermapFactory(RastermapFactory* pFactory);
 		static inline RastermapFactory_p	defaultRastermapFactory() { return s_pContext->pDefaultRastermapFactory; };

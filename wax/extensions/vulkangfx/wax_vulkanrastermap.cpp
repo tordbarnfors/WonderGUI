@@ -72,7 +72,7 @@ namespace wax
 	//____ _allocBuffer() ________________________________________________________
 	//
 	//TODO: There is one buffer and two frames in flight, so importing samples can change what
-	// the GPU is still reading for the previous frame, as for VulkanEdgemap.
+	// the GPU is still reading for the previous frame.
 
 	float * VulkanRastermap::_allocBuffer( size_t bytes )
 	{

@@ -37,8 +37,6 @@
 #include <wax_c_object.h>
 #include <wax_c_surface.h>
 #include <wax_c_surfacefactory.h>
-#include <wax_c_edgemap.h>
-#include <wax_c_edgemapfactory.h>
 #include <wax_c_rastermap.h>
 #include <wax_c_rastermapfactory.h>
 #include <wax_c_warpmap.h>
@@ -83,8 +81,6 @@ struct wg_c_calls_body
 */
 	wg_surface_calls			surface;
 	wg_surfacefactory_calls		surfaceFactory;
-	wg_edgemap_calls			edgemap;
-	wg_edgemapfactory_calls		edgemapFactory;
 	wg_hostbridge_calls			hostBridge;
 	wg_plugincapsule_calls		pluginCapsule;
 	wg_blurbrush_calls			blurbrush;
@@ -157,7 +153,6 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->gfxDevice.getCanvasRef			= LOCKED(wax_getCanvasRef);
 	pBody->gfxDevice.canvasLayers			= LOCKED(wax_canvasLayers);
 	pBody->gfxDevice.surfaceFactory			= LOCKED(wax_surfaceFactory);
-	pBody->gfxDevice.edgemapFactory			= LOCKED(wax_edgemapFactory);
 	pBody->gfxDevice.maxSegments			= LOCKED(wax_maxSegments);
 	pBody->gfxDevice.canvasSize				= LOCKED(wax_canvasSize);
 	pBody->gfxDevice.setClipList			= LOCKED(wax_setClipList);
@@ -214,10 +209,6 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->gfxDevice.flipTile				= LOCKED(wax_flipTile);
 	pBody->gfxDevice.scaleTile				= LOCKED(wax_scaleTile);
 	pBody->gfxDevice.scaleFlipTile			= LOCKED(wax_scaleFlipTile);
-	pBody->gfxDevice.drawEdgemap			= LOCKED(wax_drawEdgemap);
-	pBody->gfxDevice.flipDrawEdgemap		= LOCKED(wax_flipDrawEdgemap);
-	pBody->gfxDevice.tileEdgemap			= LOCKED(wax_tileEdgemap);
-	pBody->gfxDevice.flipTileEdgemap		= LOCKED(wax_flipTileEdgemap);
 	pBody->gfxDevice.blitNinePatch			= LOCKED(wax_blitNinePatch);
 
 	pBody->gfxDevice.setBlurMatrices		= LOCKED(wax_setBlurMatrices);
@@ -238,7 +229,6 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->gfxDevice.warpmapFactory			= LOCKED(wax_warpmapFactory);
 	pBody->gfxDevice.warpBlit				= LOCKED(wax_warpBlit);
 	pBody->gfxDevice.warpBlitRect			= LOCKED(wax_warpBlitRect);
-	pBody->gfxDevice.warpDrawEdgemap		= LOCKED(wax_warpDrawEdgemap);
 	pBody->gfxDevice.drawLineWithCaps		= LOCKED(wax_drawLineWithCaps);
 	pBody->gfxDevice.drawStraightLineWithCaps = LOCKED(wax_drawStraightLineWithCaps);
 	pBody->gfxDevice.rastermapFactory		= LOCKED(wax_rastermapFactory);
@@ -350,31 +340,11 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->surfaceFactory.createSurfaceFromBitmap = LOCKED(wax_createSurfaceFromBitmap);
 	pBody->surfaceFactory.createSurfaceFromRawData = LOCKED(wax_createSurfaceFromRawData);
 
-	pBody->edgemap.structSize				= sizeof(wg_edgemap_calls);
-	pBody->edgemap.edgemapPixelSize			= LOCKED(wax_edgemapPixelSize);
-	pBody->edgemap.setRenderSegments		= LOCKED(wax_setRenderSegments);
-	pBody->edgemap.getRenderSegments		= LOCKED(wax_getRenderSegments);
-
-	pBody->edgemap.setEdgemapColors			= LOCKED(wax_setEdgemapColors);
-	pBody->edgemap.setEdgemapTints			= LOCKED(wax_setEdgemapTints);
 
 
-	pBody->edgemap.edgemapFlatColors		= LOCKED(wax_edgemapFlatColors);
-	pBody->edgemap.edgemapTint				= LOCKED(wax_edgemapTint);
 
-	pBody->edgemap.edgemapSegments			= LOCKED(wax_edgemapSegments);
-	pBody->edgemap.edgemapSamples			= LOCKED(wax_edgemapSamples);
-	pBody->edgemap.edgemapIsTiling			= LOCKED(wax_edgemapIsTiling);
-	pBody->edgemap.importSpxSamples			= LOCKED(wax_importSpxSamples);
-	pBody->edgemap.importFloatSamples		= LOCKED(wax_importFloatSamples);
-	pBody->edgemap.exportSpxSamples			= LOCKED(wax_exportSpxSamples);
-	pBody->edgemap.exportFloatSamples		= LOCKED(wax_exportFloatSamples);
-	pBody->edgemap.exportBounds				= LOCKED(wax_exportBounds);
 
-	pBody->edgemapFactory.structSize		= sizeof(wg_edgemapfactory_calls);
-	pBody->edgemapFactory.createEdgemap		= LOCKED(wax_createEdgemap);
-	pBody->edgemapFactory.createEdgemapFromFloats = LOCKED(wax_createEdgemapFromFloats);
-	pBody->edgemapFactory.createEdgemapFromSpx = LOCKED(wax_createEdgemapFromSpx);
+
 
 	pBody->warpmap.structSize				= sizeof(wg_warpmap_calls);
 	pBody->warpmap.warpmapPixelSize			= LOCKED(wax_warpmapPixelSize);
@@ -474,8 +444,6 @@ void wg_populatePluginInterface(wg_plugin_interface * pHeader)
 */
 	pHeader->pSurface			= &pBody->surface;
 	pHeader->pSurfaceFactory	= &pBody->surfaceFactory;
-	pHeader->pEdgemap			= &pBody->edgemap;
-	pHeader->pEdgemapFactory	= &pBody->edgemapFactory;
 	pHeader->pWarpmap			= &pBody->warpmap;
 	pHeader->pWarpmapFactory	= &pBody->warpmapFactory;
 	pHeader->pRastermap			= &pBody->rastermap;

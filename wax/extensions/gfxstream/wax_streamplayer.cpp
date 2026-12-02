@@ -36,18 +36,18 @@ namespace wax
 
 	//____ create() ___________________________________________________________
 
-	StreamPlayer_p StreamPlayer::create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory )
+	StreamPlayer_p StreamPlayer::create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory )
 	{
-		return new StreamPlayer(pBackend, pSurfaceFactory, pEdgemapFactory);
+		return new StreamPlayer(pBackend, pSurfaceFactory, pRastermapFactory);
 	}
 
 	//____ constructor _____________________________________________________________
 
-	StreamPlayer::StreamPlayer(Backend * pBackend, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory) : input(this)
+	StreamPlayer::StreamPlayer(Backend * pBackend, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory) : input(this)
 	{
 		m_pBackend = pBackend;
 		m_pSurfaceFactory = pSurfaceFactory;
-		m_pEdgemapFactory = pEdgemapFactory;
+		m_pRastermapFactory = pRastermapFactory;
 
 		m_pDecoder = StreamDecoder::create();
 	}
@@ -103,7 +103,6 @@ namespace wax
 		m_vObjects.clear();
 
 		m_surfaceDataBuffers.clear();
-		m_edgemapDataBuffers.clear();
 		m_pendingSurfaces.clear();
 		m_warpmapDataBuffers.clear();
 
@@ -942,198 +941,6 @@ namespace wax
 		}
 
 
-		case GfxStream::ChunkId::CreateEdgemap:
-		{
-			uint16_t	objectId;
-			SizeI		size;
-			uint16_t	nbSegments;
-			uint16_t	tiling;
-
-			decoder >> objectId;
-			decoder >> size;
-			decoder >> nbSegments;
-			decoder >> tiling;
-
-			if (objectId >= m_vObjects.size() )
-				m_vObjects.resize(objectId + 16, nullptr);
-			else if( m_vObjects[objectId] != nullptr )
-			{
-				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "CreateEdgemap with objectId that already is in use. The old object will be replaced.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-			}
-
-			Edgemap::Blueprint		bp;
-			
-			bp.size = size;
-			bp.segments = nbSegments;
-			bp.tiling = (tiling != 0);
-			
-			m_vObjects[objectId] = m_pEdgemapFactory->createEdgemap(bp);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapRenderSegments:
-		{
-			uint16_t	objectId;
-			uint16_t	nbSegments;
-
-			decoder >> objectId;
-			decoder >> nbSegments;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapRenderSegments with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			static_cast<Edgemap*>(m_vObjects[objectId].rawPtr())->setRenderSegments(nbSegments);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapColors:
-		{
-			uint16_t	objectId;
-			int			begin;
-			int			end;
-			
-			decoder >> objectId;
-			decoder >> begin;
-			decoder >> end;
-
-			int nColors = end - begin;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapColors with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-				m_pDecoder->skip(sizeof(Color)*nColors);
-				break;
-			}
-
-			int memAllocated = sizeof(Color)*nColors;
-			auto * pColors = (Color*) Base::memStackAlloc(memAllocated);
-			
-			for( int i = 0 ; i < nColors ; i++ )
-				decoder >> pColors[i];
-
-			static_cast<Edgemap*>(m_vObjects[objectId].rawPtr())->setColors(begin, end, pColors);
-
-			Base::memStackFree(memAllocated);
-			break;
-		}
-
-		case GfxStream::ChunkId::SetEdgemapTint:
-		{
-			uint16_t	objectId;
-			uint16_t	segment;
-
-			decoder >> objectId;
-			decoder >> segment;
-
-			int nBytes = header.size - 4;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || nBytes <= 0 || nBytes > TintTools::c_maxSerializedTintBytes )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "SetEdgemapTint with invalid objectId or size", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-
-				if( nBytes > 0 )
-					m_pDecoder->skip(nBytes);
-				break;
-			}
-
-			uint8_t buffer[TintTools::c_maxSerializedTintBytes];
-			decoder >> GfxStream::ReadBytes{ nBytes, buffer };
-
-			int bytesRead;
-			Tint_p pTint = TintTools::deserializeTint(buffer, bytesRead);
-
-			auto pEdgemap = static_cast<Edgemap*>(m_vObjects[objectId].rawPtr());
-			if( segment < pEdgemap->segments() )
-				pEdgemap->setColors(segment, segment+1, &pTint);
-			break;
-		}
-				
-		case GfxStream::ChunkId::EdgemapUpdate:
-		{
-			uint16_t	objectId;
-			uint8_t		edgeBegin;
-			uint8_t		edgeEnd;
-			uint16_t	sampleBegin;
-			uint16_t	sampleEnd;
-
-			decoder >> objectId;
-			decoder >> edgeBegin;
-			decoder >> edgeEnd;
-			decoder >> sampleBegin;
-			decoder >> sampleEnd;
-
-			int nSamples = sampleEnd - sampleBegin;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapUpdate with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			m_edgemapDataBuffers.emplace_back(wax_static_cast<Edgemap_p>(m_vObjects[objectId]), edgeBegin, edgeEnd, sampleBegin, sampleEnd);
-
-			m_updateObject = objectId;
-			break;
-		}
-				
-		case GfxStream::ChunkId::EdgemapSamples:
-		{
-			GfxStream::DataInfo dataInfo;
-			decoder >> dataInfo;
-
-			int objectId = dataInfo.objectId > 0 ? dataInfo.objectId : m_updateObject;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapSamples with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				m_pDecoder->skip(header.size - dataInfo.encodedSize);
-				break;
-			}
-
-			auto pEdgemap = wax_static_cast<Edgemap_p>(m_vObjects[objectId]);
-
-			auto it = m_edgemapDataBuffers.begin();
-			while( it != m_edgemapDataBuffers.end() && it->pEdgemap != pEdgemap )
-				it++;
-
-			if( it == m_edgemapDataBuffers.end() )
-			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapSamples chunk, but edgemap has not been prepared by preceeding EdgemapUpdate chunk", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				m_pDecoder->skip(header.size - dataInfo.encodedSize);
-				break;
-			}
-
-			_loadIntoDataBuffer( dataInfo, it->buffer, header.size - dataInfo.encodedSize);
-
-			if (it->buffer.size > 0)
-			{
-				pEdgemap->importSamples(SampleOrigo::Top, (spx*) it->buffer.pBuffer, it->edgeBegin, it->edgeEnd, it->sampleBegin, it->sampleEnd, 1, (it->edgeEnd - it->edgeBegin));
-				m_edgemapDataBuffers.erase(it);
-			}
-
-			break;
-		}
-
-		case GfxStream::ChunkId::DeleteEdgemap:
-		{
-			uint16_t	objectId;
-
-			decoder >> objectId;
-
-			if( objectId >= m_vObjects.size() || m_vObjects[objectId] == nullptr || !m_vObjects[objectId]->isInstanceOf(Edgemap::TYPEINFO) )
-			{
-				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "DeleteEdgemap with invalid objectId", this, &TYPEINFO, __func__, __FILE__, __LINE__);
-				break;
-			}
-
-			m_vObjects[objectId] = nullptr;
-			break;
-		}
-
 		case GfxStream::ChunkId::CreateWarpmap:
 		{
 			uint16_t	objectId;
@@ -1307,11 +1114,11 @@ namespace wax
 			auto it = std::remove_if(m_rastermapDataBuffers.begin(), m_rastermapDataBuffers.end(), [objectId](const RastermapDataBuffer& b) { return b.objectId == objectId; });
 			m_rastermapDataBuffers.erase(it, m_rastermapDataBuffers.end());
 
-			RastermapFactory_p pFactory = m_pBackend->rastermapFactory();
+			RastermapFactory_p pFactory = m_pRastermapFactory;
 
 			if (!pFactory)
 			{
-				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "CreateRastermap, but backend has no RastermapFactory.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "CreateRastermap, but the StreamPlayer was given no RastermapFactory.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
 				break;
 			}
 

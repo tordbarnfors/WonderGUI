@@ -32,7 +32,6 @@
 
 namespace wax
 {
-	class GpuEdgemap;
 	class GpuRastermap;
 	class Warpmap;
 
@@ -54,7 +53,7 @@ namespace wax
 	 * What the shaders get, see wax/extensions/hlsl:
 	 *
 	 *   Vertices		Position on the canvas in pixels, offsets into the color and extras
-	 *					buffers, and u, v for edgemaps. See Vertex.
+	 *					buffers, and u, v for rastermaps. See Vertex.
 	 *   Colors			Linear, premultiplied by nothing, multiplied by the tint color. Tint
 	 *					blocks of TintTools::writeGpuTintBlock() are stored here too.
 	 *   Extras			Four floats per entry, what each kind of draw needs besides.
@@ -111,14 +110,12 @@ namespace wax
 			PaletteBlit,		// Blit and blur from a palette based source,
 			PaletteBlur,		// which has to be looked up before it is filtered.
 			Line,
-			Segments,			// Edgemaps.
 			ShapeBox,			// Shapes, coverage worked out per pixel, see GpuShapes. A pixel
 			ShapeRing,			// shader for each kind, see ../extensions/hlsl/shape.hlsl.
 			ShapeLine,			// Lines with caps.
-			WarpEdgemap,		// Warps, coverage worked out per pixel, see warp.hlsl.
-			WarpBlit,
+			WarpBlit,			// Warps, coverage worked out per pixel, see warp.hlsl.
 			WarpPaletteBlit,
-			Rastermap,			// Rastermaps, the vertex shader of Segments.
+			Rastermap,			// Rastermaps.
 			WarpRastermap,		// Rastermaps through Warpmaps.
 
 			Size
@@ -161,7 +158,7 @@ namespace wax
 			float		textureSize[2];		// Size of the blit source, in pixels.
 			uint32_t	flags;				// Blit source, see _bindBlitSamplerAndFlags().
 			uint32_t	blurOfs;			// Blur brush in the extras buffer.
-			uint32_t	edgemapEdges;		// Edges to draw of the edgemap being drawn.
+			uint32_t	edgemapEdges;		// The most edges to draw of a band of the rastermap being drawn.
 			uint32_t	edgemapPitch;		// Edges per column of the edgemap being drawn.
 		};
 
@@ -254,18 +251,11 @@ namespace wax
 
 		virtual bool		_isRecording() const = 0;
 
-		// Whether an object is a surface, edgemap or Warpmap of the subclass. Edgemaps are
-		// GpuEdgemaps.
+		// Whether an object is a surface, rastermap or Warpmap of the subclass. Rastermaps are
+		// GpuRastermaps.
 
 		virtual bool		_isNativeSurface( const Object * pObject ) const = 0;
-		virtual bool		_isNativeEdgemap( const Object * pObject ) const = 0;
-
-		// Rastermaps of the subclass, which are GpuRastermaps. False where the subclass has
-		// none yet, as is false from _bindRastermap(), which binds the buffer of a rastermap
-		// where that of an edgemap goes.
-
-		virtual bool		_isNativeRastermap( const Object * pObject ) const { return false; }
-		virtual bool		_bindRastermap( GpuRastermap * pRastermap ) { return false; }
+		virtual bool		_isNativeRastermap( const Object * pObject ) const = 0;
 		virtual bool		_isNativeWarpmap( const Object * pObject ) const = 0;
 
 		// Called by beginSession() and endSession() while recording, before and after everything
@@ -321,9 +311,9 @@ namespace wax
 
 		virtual void		_bindBlitSampler( Surface * pSurface, bool bClip ) = 0;
 
-		// Binds the buffer of an edgemap, where the palette of a blit source also goes.
+		// Binds the buffer of a rastermap, where the palette of a blit source also goes.
 
-		virtual bool		_bindEdgemap( GpuEdgemap * pEdgemap ) = 0;
+		virtual bool		_bindRastermap( GpuRastermap * pRastermap ) = 0;
 
 		// Draws the triangles of a Warpmap once per patch, with the patch as scissor, and puts the
 		// scissor back. m_warpConstants are set.
@@ -367,11 +357,10 @@ namespace wax
 		void				_drawLines( const uint16_t*& pCmd, const RectSPX*& pRects, const Color*& pColors, int nClipRects, int nLines );
 		void				_drawCappedLines( const RectSPX * pClipRects, int nClipRects );
 		void				_drawScissored( const RectSPX * pClipRects, int nClipRects, int firstVertex, int nVertices );
-		void				_drawEdgemap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
 		void				_drawRastermap( const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile );
 		void				_drawWarpRastermap( const WarpParams& params, const RectSPX* pRects );
 		void				_drawShape( ShapeKind kind, const uint16_t * pPayload, const RectSPX * pRects, int nRects, const Color * pColors );
-		void				_drawWarp( Command cmd, const WarpParams& params, const RectSPX * pRects );
+		void				_drawWarp( const WarpParams& params, const RectSPX * pRects );
 
 		// What we tell the error handler of once for each backend, as it would come again with
 		// every frame otherwise.
@@ -379,7 +368,6 @@ namespace wax
 		enum class Report
 		{
 			UnknownCommand,
-			BadEdgemap,
 			BadRastermap,
 			BadWarp,
 			BuffersShort,
@@ -392,10 +380,9 @@ namespace wax
 			TintsDropped,
 			BlitsDropped,
 			BlursDropped,
-			EdgemapsDropped,
+			RastermapsDropped,
 			ShapesDropped,
-			WarpsDropped,
-			RastermapsDropped
+			WarpsDropped
 		};
 
 		bool				_firstReport( Report what );								// True the first time it is called for what.

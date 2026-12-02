@@ -40,8 +40,6 @@ set( SOURCES
 	source/wax_gputools.h
 	source/wax_gpubackend.cpp
 	source/wax_gpubackend.h
-	source/wax_gpuedgemap.cpp
-	source/wax_gpuedgemap.h
 	source/wax_gpurastermap.cpp
 	source/wax_gpurastermap.h
 	source/wax_gpusurface.cpp
@@ -88,18 +86,6 @@ set( SOURCES
 	source/compression/wax_rlecompression.h
 	source/compression/wax_spxcompression.cpp
 	source/compression/wax_spxcompression.h
-	source/edgemap/wax_edgemap.cpp
-	source/edgemap/wax_edgemap.h
-	source/edgemap/wax_edgemapfactory.cpp
-	source/edgemap/wax_edgemapfactory.h
-	source/edgemap/wax_edgemapbox.cpp
-	source/edgemap/wax_edgemapbox.h
-	source/edgemap/wax_edgemapring.cpp
-	source/edgemap/wax_edgemapring.h
-	source/edgemap/wax_edgemapshape.cpp
-	source/edgemap/wax_edgemapshape.h
-	source/edgemap/wax_edgemapwave.cpp
-	source/edgemap/wax_edgemapwave.h
 	source/font/wax_bitmapcache.cpp
 	source/font/wax_bitmapcache.h
 	source/font/wax_bitmapfont.cpp
@@ -190,10 +176,6 @@ set( SOURCES
 	c-api/wax_c_roundedrectwarp.h
 	c-api/wax_c_color.cpp
 	c-api/wax_c_color.h
-	c-api/wax_c_edgemap.cpp
-	c-api/wax_c_edgemap.h
-	c-api/wax_c_edgemapfactory.cpp
-	c-api/wax_c_edgemapfactory.h
 	c-api/wax_c_font.cpp
 	c-api/wax_c_font.h
 	c-api/wax_c_geo.cpp
@@ -241,7 +223,6 @@ set( SOURCES
 set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}/source
 	${CMAKE_CURRENT_LIST_DIR}/source/compression
-	${CMAKE_CURRENT_LIST_DIR}/source/edgemap
 	${CMAKE_CURRENT_LIST_DIR}/source/rastermap
 	${CMAKE_CURRENT_LIST_DIR}/source/font
 	${CMAKE_CURRENT_LIST_DIR}/source/surface

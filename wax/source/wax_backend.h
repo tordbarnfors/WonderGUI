@@ -32,13 +32,11 @@
 #include <wax_pointers.h>
 #include <wax_types.h>
 #include <wax_color.h>
-#include <wax_edgemap.h>
 
 
 #include <wax_geo.h>
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
-#include <wax_edgemapfactory.h>
 #include <wax_rastermapfactory.h>
 #include <wax_canvaslayers.h>
 
@@ -70,8 +68,8 @@ namespace wax
 			int		nFill;
 			int		nBlit;				// Includes Blit, ClipBlit och Tile.
 			int		nBlur;
-			int		nEdgemapDraws;		// Includes DrawEdgemap and TileEdgemap, and DrawRastermap and TileRastermap.
-			int		nWarpDraws;			// WarpBlit, WarpDrawEdgemap and WarpDrawRastermap.
+			int		nEdgemapDraws;		// DrawRastermap and TileRastermap.
+			int		nWarpDraws;			// WarpBlit and WarpDrawRastermap.
 			int		nLineCoords;		// Total number of coordinates for line commands (=total lines in line commands *2)
 
 			// Total content of coord buffers
@@ -102,11 +100,8 @@ namespace wax
 			ClipBlit,					// Might be blitting from outside source surface.
 			Tile,
 			Blur,
-			DrawEdgemap,
-			TileEdgemap,				// Same parameters as DrawEdgemap, but edgemap is repeated over the rects.
 			DrawShape,					// See below.
 			WarpBlit,					// See below.
-			WarpDrawEdgemap,			// See below.
 			DrawRastermap,				// See below.
 			TileRastermap,				// Same parameters as DrawRastermap, but the rastermap is repeated over the rects.
 			WarpDrawRastermap			// See below.
@@ -124,25 +119,14 @@ namespace wax
 			32-bit aligned, see readObjectIndex(). They are found in:
 
 			  StateChange		First in the payload, when BlitSource is among the states changed.
-			  DrawEdgemap		After the flip and padding word, see below.
-			  DrawRastermap		As DrawEdgemap.
-			  TileEdgemap		Same as DrawEdgemap.
+			  DrawRastermap		After the flip and padding word, see below.
+			  TileRastermap		Same as DrawRastermap.
 			  WarpBlit			See below.
-			  WarpDrawEdgemap	See below.
-
-			DrawEdgemap and TileEdgemap. Layout, in 16-bit words:
-
-			  uint16	Command::DrawEdgemap or Command::TileEdgemap
-			  uint16	nRects			Clip rectangles in rect buffer.
-			  uint16	flip			GfxFlip.
-			  uint16	padding
-			  uint32	edgemap			Index of the edgemap in the object table.
-			  int32		origo x, y		spx.
+			  WarpDrawRastermap	See below.
 		*/
 
 		/*
-			DrawRastermap draws a Rastermap, see there for how. Layout, in 16-bit words, as
-			DrawEdgemap:
+			DrawRastermap draws a Rastermap, see there for how. Layout, in 16-bit words:
 
 			  uint16	Command::DrawRastermap
 			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the rastermap.
@@ -153,8 +137,6 @@ namespace wax
 
 			TileRastermap is the same, with dest the top-left corner of one of the copies and the
 			clip rectangles anywhere.
-
-			Backends that don't draw rastermaps step over it.
 		*/
 
 		/*
@@ -175,21 +157,20 @@ namespace wax
 		*/
 
 		/*
-			WarpBlit and WarpDrawEdgemap draw the blit source or an edgemap through a Warpmap, see
-			Warpmap for how. Layout, in 16-bit words:
+			WarpBlit draws the blit source through a Warpmap, see Warpmap for how. Layout, in
+			16-bit words:
 
-			  uint16	Command::WarpBlit or Command::WarpDrawEdgemap
+			  uint16	Command::WarpBlit
 			  uint16	nRects			Clip rectangles in rect buffer, within the rectangle of the Warpmap.
 			  uint32	warpmap			Index of the Warpmap in the object table.
-			  uint32	edgemap			WarpDrawEdgemap only. Index of the edgemap in the object table.
 			  int32		dest x, y		Top-left corner of the Warpmap, spx. Rounded to nearest pixel.
 			  int32		offset x, y		Source offset, spx.
-			  int32		source x, y, w, h	WarpBlit only. Source rectangle of the blit source, spx.
+			  int32		source x, y, w, h	Source rectangle of the blit source, spx.
 		*/
 
 		/*
-			WarpDrawRastermap draws a rastermap through a Warpmap, as WarpDrawEdgemap draws an
-			edgemap. What the Warpmap has positions in is the rastermap as flipped. Layout, in
+			WarpDrawRastermap draws a rastermap through a Warpmap, as WarpBlit draws the blit
+			source. What the Warpmap has positions in is the rastermap as flipped. Layout, in
 			16-bit words:
 
 			  uint16	Command::WarpDrawRastermap
@@ -325,13 +306,12 @@ namespace wax
 		static RoundedBoxPayload	decodeRoundedBox(const uint16_t* pPayload);
 		static RingPayload			decodeRing(const uint16_t* pPayload);
 
-		// Decoded WarpBlit, WarpDrawEdgemap and WarpDrawRastermap commands, see decodeWarp().
+		// Decoded WarpBlit and WarpDrawRastermap commands, see decodeWarp().
 
 		struct WarpParams
 		{
 			int				nRects;
 			uint32_t		warpmap;				// Index in object table.
-			uint32_t		edgemap;				// Index in object table, WarpDrawEdgemap only.
 			uint32_t		rastermap;				// Index in object table, WarpDrawRastermap only.
 			GfxFlip			flip;					// WarpDrawRastermap only, otherwise GfxFlip::None.
 			CoordSPX		dest;
@@ -339,7 +319,7 @@ namespace wax
 			RectSPX			source;					// WarpBlit only.
 		};
 
-		// Decodes a WarpBlit, WarpDrawEdgemap or WarpDrawRastermap command. p points at the word after the command,
+		// Decodes a WarpBlit or WarpDrawRastermap command. p points at the word after the command,
 		// the returned pointer at the word after its parameters.
 
 		static const uint16_t*		decodeWarp(Command cmd, const uint16_t* p, WarpParams& params);
@@ -397,12 +377,9 @@ namespace wax
 		virtual const CanvasInfo *	canvasInfo(CanvasRef ref) const = 0;
 
 		virtual SurfaceFactory_p	surfaceFactory() = 0;
-		virtual EdgemapFactory_p	edgemapFactory() = 0;
+		// The factory of the rastermaps this backend draws.
 
-		// The factory of the rastermaps this backend draws, null if it draws none: so far only
-		// the software backends do.
-
-		virtual RastermapFactory_p	rastermapFactory() { return nullptr; }
+		virtual RastermapFactory_p	rastermapFactory() = 0;
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
 		virtual int		maxEdges() const = 0;

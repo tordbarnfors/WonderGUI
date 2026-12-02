@@ -35,12 +35,12 @@ namespace wax
 
 	//____ Warpmap _____________________________________________________________
 	/**
-	 * @brief Bends a surface or an edgemap into another shape when drawn.
+	 * @brief Bends a surface or a rastermap into another shape when drawn.
 	 *
 	 * A Warpmap covers a rectangle of size.w * size.h pixels with a mesh of triangles. Each vertex
 	 * has a position in the Warpmap (x, y in spx from its top-left corner), the position in the
 	 * source that is drawn there (u along the width of the source and v along its height, in spx of
-	 * the source: 64 per pixel of the surface or edgemap, relative to the source rectangle for blits)
+	 * the source: 64 per pixel of the surface or rastermap, relative to the source rectangle for blits)
 	 * and a weight w for perspective. Positions within a triangle are interpolated from its corners.
 	 * Where a position falls outside the source nothing is drawn, and nothing is drawn outside the
 	 * triangles.
@@ -82,8 +82,8 @@ namespace wax
 	 * An axis can be periodic (uPeriod/vPeriod > 0, in spx of the source), as when u is the angle of
 	 * a ring. Positions are then read modulo the period, after interpolation, so vertices of a
 	 * triangle keep values that are close to each other also where they go past the period. With a
-	 * period of the size of the source it wraps around, which for an edgemap is seamless if it is
-	 * tiling. A longer period leaves a gap, such as a 270 degree arc of a source w spx wide having
+	 * period of the size of the source it wraps around, which for a rastermap is seamless along
+	 * its rows if it is tiling. A longer period leaves a gap, such as a 270 degree arc of a source w spx wide having
 	 * uPeriod = w * 360 / 270.
 	 *
 	 * When drawn, a source offset (in spx of the source) is added to the position before reading,
@@ -101,7 +101,7 @@ namespace wax
 	 *
 	 * How a Warpmap is drawn, which all backends follow:
 	 *
-	 * - The Warpmap is placed on whole pixels (dest is rounded to nearest pixel), like edgemaps.
+	 * - The Warpmap is placed on whole pixels (dest is rounded to nearest pixel), like rastermaps.
 	 *   Nothing is drawn outside of its rectangle.
 	 *
 	 * - A pixel is drawn by the triangle that its center (32 spx into the pixel along x and y) is
@@ -122,8 +122,9 @@ namespace wax
 	 *   wrapped into 0 -> period.
 	 *
 	 * - The part of a pixel that is covered is the part of its area whose position is inside the
-	 *   source: 0 -> width and 0 -> height. For an edgemap, the part covered by each segment is the
-	 *   part whose position is in that segment. Coverage is then applied as for any anti-aliased edge,
+	 *   source: 0 -> width and 0 -> height. For a rastermap, the part covered by each color is the
+	 *   part whose position is in that color, and the pixel is blended once with the colors by
+	 *   their parts. Coverage is then applied as for any anti-aliased edge,
 	 *   see "Blending and transparency" in the guide. ReferenceBackend measures coverage by sampling
 	 *   the pixel at many points, other backends estimate it from the distance to the border or edge
 	 *   and how fast the position changes over the pixel.
@@ -134,8 +135,8 @@ namespace wax
 	 *
 	 * - Colors are taken at the position of the center of the pixel: the surface is sampled there
 	 *   by its sample method, as if the edge pixels of the source rectangle continued outside it
-	 *   (like stretchBlit() reads it), or wrapping around the surface if it is tiling. The tints of
-	 *   edgemap segments are evaluated there (in pixels of the edgemap). A center in the gap between
+	 *   (like stretchBlit() reads it), or wrapping around the surface if it is tiling. The Tints of
+	 *   the colors of a rastermap are evaluated there (in pixels of the rastermap). A center in the gap between
 	 *   copies on a periodic axis is taken in the nearest copy, before its start or after its end, so
 	 *   colors don't jump where copies meet. The device tint is applied in canvas space as usual.
 	 *

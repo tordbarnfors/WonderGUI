@@ -23,8 +23,6 @@
 #include <wax_sdlgpubackend.h>
 #include <wax_sdlgpusurface.h>
 #include <wax_sdlgpusurfacefactory.h>
-#include <wax_sdlgpuedgemap.h>
-#include <wax_sdlgpuedgemapfactory.h>
 #include <wax_sdlgpurastermap.h>
 #include <wax_sdlgpurastermapfactory.h>
 #include <wax_sdlgpuwarpmap.h>
@@ -90,7 +88,6 @@ namespace wax
 	SdlGpuBackend::SdlGpuBackend()
 	{
 		m_pSurfaceFactory = SdlGpuSurfaceFactory::create();
-		m_pEdgemapFactory = SdlGpuEdgemapFactory::create();
 		m_pRastermapFactory = SdlGpuRastermapFactory::create();
 		m_pWarpmapFactory = SdlGpuWarpmapFactory::create();
 
@@ -251,13 +248,6 @@ namespace wax
 	bool SdlGpuBackend::_isNativeSurface( const Object * pObject ) const
 	{
 		return pObject && _isOfType(pObject->typeInfo(), SdlGpuSurface::TYPEINFO);
-	}
-
-	//____ _isNativeEdgemap() ____________________________________________________
-
-	bool SdlGpuBackend::_isNativeEdgemap( const Object * pObject ) const
-	{
-		return pObject && _isOfType(pObject->typeInfo(), SdlGpuEdgemap::TYPEINFO);
 	}
 
 	//____ _isNativeRastermap() __________________________________________________
@@ -795,20 +785,6 @@ namespace wax
 		_record(Op::BindSampler, (pSurface->isTiling() ? 2 : 0) + (bBilinear ? 1 : 0));
 	}
 
-	//____ _bindEdgemap() ________________________________________________________
-
-	bool SdlGpuBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
-	{
-		auto pSdlEdgemap = static_cast<SdlGpuEdgemap*>(pEdgemap);
-
-		if (!m_bTargetBound || !pSdlEdgemap->_buffer())
-			return false;
-
-		_holdForSession(pSdlEdgemap);
-		_record(Op::BindEdgemap, 0, 0, pSdlEdgemap);
-		return true;
-	}
-
 	//____ _bindRastermap() ______________________________________________________
 
 	bool SdlGpuBackend::_bindRastermap( GpuRastermap * pRastermap )
@@ -970,11 +946,6 @@ namespace wax
 					m_bBindingsChanged = true;
 					break;
 
-				case Op::BindEdgemap:
-					m_execBuffers[int(Resource::EdgemapOrPalette)] = static_cast<SdlGpuEdgemap*>(op.pObject)->_buffer();
-					m_bBindingsChanged = true;
-					break;
-
 				case Op::BindRastermap:
 					m_execBuffers[int(Resource::EdgemapOrPalette)] = static_cast<SdlGpuRastermap*>(op.pObject)->_buffer();
 					m_bBindingsChanged = true;
@@ -1081,8 +1052,6 @@ namespace wax
 				if (pSurface->_hasUploads())
 					pSurface->_recordUploads(pCopyPass, uploads);
 			}
-			else if (_isOfType(type, SdlGpuEdgemap::TYPEINFO))
-				static_cast<SdlGpuEdgemap*>(pObject.rawPtr())->_recordUpload(uploads);
 			else if (_isOfType(type, SdlGpuRastermap::TYPEINFO))
 				static_cast<SdlGpuRastermap*>(pObject.rawPtr())->_recordUpload(uploads);
 			else if (_isOfType(type, SdlGpuWarpmap::TYPEINFO))
@@ -1315,13 +1284,6 @@ namespace wax
 	SurfaceFactory_p SdlGpuBackend::surfaceFactory()
 	{
 		return m_pSurfaceFactory;
-	}
-
-	//____ edgemapFactory() ______________________________________________________
-
-	EdgemapFactory_p SdlGpuBackend::edgemapFactory()
-	{
-		return m_pEdgemapFactory;
 	}
 
 	//____ rastermapFactory() ____________________________________________________

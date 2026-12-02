@@ -218,16 +218,6 @@ namespace wax
 		return m_pBackend->surfaceFactory();
 	}
 
-	//____ edgemapFactory() ______________________________________________________
-
-	EdgemapFactory_p StreamTrimBackend::edgemapFactory()
-	{
-		if( !m_pBackend)
-			return nullptr;
-
-		return m_pBackend->edgemapFactory();
-	}
-
 	//____ rastermapFactory() ____________________________________________________
 
 	RastermapFactory_p StreamTrimBackend::rastermapFactory()

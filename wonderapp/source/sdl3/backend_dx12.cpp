@@ -24,7 +24,6 @@
 #include <dx12_wrapper.h>
 
 #include <wax_dx12surfacefactory.h>
-#include <wax_dx12edgemapfactory.h>
 #include <wax_dx12backend.h>
 
 #include <vector>
@@ -130,7 +129,6 @@ bool backend_specific_init()
 	auto pSurfaceFactory = DX12SurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	wg::Base::setDefaultEdgemapFactory(pBackend->edgemapFactory());
 	wg::Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 

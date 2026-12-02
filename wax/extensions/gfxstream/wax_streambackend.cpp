@@ -25,9 +25,7 @@
 #include <wax_streambackend.h>
 #include <wax_remotesurface.h>
 #include <wax_mirrorsurface.h>
-#include <wax_streamedgemap.h>
 #include <wax_remotesurfacefactory.h>
-#include <wax_streamedgemapfactory.h>
 #include <wax_streamwarpmap.h>
 #include <wax_streamwarpmapfactory.h>
 #include <wax_streamrastermap.h>
@@ -63,7 +61,7 @@ namespace wax
 		m_maxEdges = maxEdges;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0306;		// 3.6: Rastermaps. 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 	StreamBackend::StreamBackend(const Blueprint& bp)
@@ -78,7 +76,7 @@ namespace wax
 		m_pColorCompressor		= bp.colorCompressor;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0306;		// 3.6: Rastermaps. 3.5: Commands refer to objects by index in the object table.
+		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 
@@ -196,8 +194,6 @@ namespace wax
 				* it++ = static_cast<RemoteSurface*>(pObj)->inStreamId();
 			else if (pObj->typeInfo() == MirrorSurface::TYPEINFO)
 				*it++ = static_cast<MirrorSurface*>(pObj)->inStreamId();
-			else if( pObj->typeInfo() == StreamEdgemap::TYPEINFO )
-				* it++ = static_cast<StreamEdgemap*>(pObj)->inStreamId();
 			else if( pObj->typeInfo() == StreamWarpmap::TYPEINFO )
 				* it++ = static_cast<StreamWarpmap*>(pObj)->inStreamId();
 			else if( pObj->typeInfo() == StreamRastermap::TYPEINFO )
@@ -349,16 +345,6 @@ namespace wax
 			m_pSurfaceFactory = RemoteSurfaceFactory::create(m_pEncoder);
 
 		return m_pSurfaceFactory;
-	}
-
-	//____ edgemapFactory() ______________________________________________________
-
-	EdgemapFactory_p StreamBackend::edgemapFactory()
-	{
-		if( !m_pEdgemapFactory )
-			m_pEdgemapFactory = StreamEdgemapFactory::create(m_pEncoder);
-
-		return m_pEdgemapFactory;
 	}
 
 	//____ rastermapFactory() ____________________________________________________

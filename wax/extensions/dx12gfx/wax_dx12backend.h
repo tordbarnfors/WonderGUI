@@ -204,7 +204,6 @@ namespace wax
 		const CanvasInfo* canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		EdgemapFactory_p	edgemapFactory() override;
 		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
@@ -241,7 +240,6 @@ namespace wax
 		bool		_isRecording() const override;
 
 		bool		_isNativeSurface(const Object* pObject) const override;
-		bool		_isNativeEdgemap(const Object* pObject) const override;
 		bool		_isNativeRastermap(const Object* pObject) const override;
 		bool		_isNativeWarpmap(const Object* pObject) const override;
 
@@ -260,7 +258,6 @@ namespace wax
 		void		_prepareBlitSource(Surface* pSurface) override;
 		bool		_bindBlitTexture(Surface* pSurface) override;
 		void		_bindBlitSampler(Surface* pSurface, bool bClip) override;
-		bool		_bindEdgemap(GpuEdgemap* pEdgemap) override;
 		bool		_bindRastermap(GpuRastermap* pRastermap) override;
 		void		_drawWarpmap(Warpmap* pWarpmap, const RectI* pPatches, int nPatches) override;
 
@@ -333,7 +330,6 @@ namespace wax
 
 
 		SurfaceFactory_p	m_pSurfaceFactory;	
-		EdgemapFactory_p	m_pEdgemapFactory;
 		RastermapFactory_p	m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 

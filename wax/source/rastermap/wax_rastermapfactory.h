@@ -38,7 +38,7 @@ namespace wax
 	 *
 	 * RastermapFactory is the base class of the rastermap factories. A backend draws the
 	 * rastermaps made by its own factory, see Backend::rastermapFactory(), as it does
-	 * surfaces and edgemaps. What makes rastermaps as part of what it does, such as
+	 * surfaces. What makes rastermaps as part of what it does, such as
 	 * RastermapPolyline and RastermapFigure, is given a factory to make them with.
 	 */
 

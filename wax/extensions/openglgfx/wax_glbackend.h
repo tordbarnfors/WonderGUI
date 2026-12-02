@@ -99,7 +99,6 @@ namespace wax
 		const CanvasInfo* canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		EdgemapFactory_p	edgemapFactory() override;
 		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
@@ -126,7 +125,6 @@ namespace wax
 		bool	_isRecording() const override;
 
 		bool	_isNativeSurface( const Object * pObject ) const override;
-		bool	_isNativeEdgemap( const Object * pObject ) const override;
 		bool	_isNativeRastermap( const Object * pObject ) const override;
 		bool	_isNativeWarpmap( const Object * pObject ) const override;
 
@@ -145,7 +143,6 @@ namespace wax
 		void	_prepareBlitSource( Surface * pSurface ) override;
 		bool	_bindBlitTexture( Surface * pSurface ) override;
 		void	_bindBlitSampler( Surface * pSurface, bool bClip ) override;
-		bool	_bindEdgemap( GpuEdgemap * pEdgemap ) override;
 		bool	_bindRastermap( GpuRastermap * pRastermap ) override;
 		void	_drawWarpmap( Warpmap * pWarpmap, const RectI * pPatches, int nPatches ) override;
 
@@ -158,7 +155,7 @@ namespace wax
 			BlitSourceUnit = 0,				// waxBlitSource, sampler2D or usampler2D.
 			ColorsUnit = 1,					// waxBuffer0, register t0.
 			ExtrasUnit = 2,					// waxBuffer1, register t1.
-			EdgemapOrPaletteUnit = 3		// waxBuffer3, register t3: the edgemap drawn or the palette of the blit source.
+			EdgemapOrPaletteUnit = 3		// waxBuffer3, register t3: the rastermap drawn or the palette of the blit source.
 		};
 
 		// The constants as the shaders have them, the three blocks of GpuBackend one after the other,
@@ -184,8 +181,7 @@ namespace wax
 			SetScissor,				// rect, in canvas pixels from the top.
 			BindBlitTexture,		// pObject: the surface.
 			BindSampler,			// a: index in m_samplers.
-			BindEdgemap,			// pObject: the edgemap.
-			BindRastermap,			// pObject: the rastermap, bound where an edgemap goes.
+			BindRastermap,			// pObject: the rastermap.
 			DrawWarpmap				// pObject: the Warpmap, a: first patch in m_patches, b: patches.
 		};
 
@@ -215,7 +211,6 @@ namespace wax
 		static const char *	_shaderSource( const char * pName );
 
 		SurfaceFactory_p	m_pSurfaceFactory;
-		EdgemapFactory_p	m_pEdgemapFactory;
 		RastermapFactory_p	m_pRastermapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 

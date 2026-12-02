@@ -29,7 +29,6 @@
 #include <wax_c_device.h>
 #include <wg_types.h>
 #include <wg_pluginsurfacefactory.h>
-#include <wg_pluginedgemapfactory.h>
 #include <wg_pluginwarpmapfactory.h>
 #include <wg_pluginrastermapfactory.h>
 
@@ -50,7 +49,7 @@ namespace wg
 
 		//.____ Creation __________________________________________
 
-		static PluginGfxDevice_p	create( wax_obj hDevice, PluginSurfaceFactory * pSurfaceFactory, PluginEdgemapFactory * pEdgemapFactory );
+		static PluginGfxDevice_p	create( wax_obj hDevice, PluginSurfaceFactory * pSurfaceFactory, PluginRastermapFactory * pRastermapFactory );
 
 		//.____ Identification __________________________________________
 
@@ -65,7 +64,6 @@ namespace wg
 		CanvasLayers_p		canvasLayers() const override { return m_pCanvasLayers; }
 
 		SurfaceFactory_p surfaceFactory() override;
-        EdgemapFactory_p edgemapFactory() override;
         WarpmapFactory_p warpmapFactory() override;
         RastermapFactory_p rastermapFactory() override;
 
@@ -178,17 +176,11 @@ namespace wg
 		void	rotScaleBlur(const RectSPX& dest, float rotationDegrees, float scale, CoordF srcCenter = { 0.5f, 0.5f }, CoordF destCenter = { 0.5f,0.5f }) override;
 
 		
-        // Edgemap methods
 
-        void	drawEdgemap(CoordSPX dest, Edgemap* pEdgemap) override;
-        void	flipDrawEdgemap(CoordSPX dest, Edgemap* pEdgemap, GfxFlip flip) override;
 
-        void	tileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, CoordSPX shift = { 0,0 }) override;
-        void	flipTileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) override;
 
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) override;
-        void	warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset = { 0,0 }) override;
         void	warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset = { 0,0 }) override;
         void	flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) override;
 
@@ -198,7 +190,7 @@ namespace wg
 
  
 	protected:
-		PluginGfxDevice( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginEdgemapFactory * pEdgemapFactory );
+		PluginGfxDevice( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginRastermapFactory * pRastermapFactory );
 		~PluginGfxDevice();
 
         bool    _beginCanvasUpdate( CanvasRef canvasRef, Surface * pCanvas, int nUpdateRects, const RectSPX* pUpdateRects, CanvasLayers * pLayers, int startLayer);
@@ -215,7 +207,6 @@ namespace wg
 		
 		wax_obj	m_hostBlurbrush = nullptr;
 		PluginSurfaceFactory_p	m_pSurfaceFactory;
-        PluginEdgemapFactory_p	m_pEdgemapFactory;
         PluginWarpmapFactory_p	m_pWarpmapFactory;
         PluginRastermapFactory_p	m_pRastermapFactory;
 

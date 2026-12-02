@@ -2,7 +2,7 @@
 
 #include <wax_rastermapbox.h>
 
-// The tests of EdgemapBoxTests, by RastermapBox: the same shapes, to be compared with those.
+// Rounded boxes made into rastermaps by RastermapBox.
 
 class RastermapBoxTests : public TestSuite
 {

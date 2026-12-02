@@ -34,10 +34,6 @@
 #include "testsuites/tiletests.h"
 #include "testsuites/tintblittests.h"
 #include "testsuites/tinttests.h"
-#include "testsuites/edgemaptests.h"
-#include "testsuites/edgemapboxtests.h"
-#include "testsuites/edgemapringtests.h"
-#include "testsuites/edgemapwavetests.h"
 #include "testsuites/samplingtests.h"
 #include "testsuites/palettecapacitytests.h"
 #include "testsuites/blursourcetests.h"
@@ -51,11 +47,10 @@
 #include "testsuites/warptests.h"
 #include "testsuites/flattenlayerstests.h"
 #include "testsuites/linecaptests.h"
-#include "testsuites/rastermaptests.h"
+#include "testsuites/rastermappolylinetests.h"
 #include "testsuites/rastermapfiguretests.h"
 #include "testsuites/rastermapshapetests.h"
-#include "testsuites/edgemapcomparetests.h"
-#include "testsuites/rastermapedgemaptests.h"
+#include "testsuites/rastermaptests.h"
 #include "testsuites/rastermapwarptests.h"
 #include "testsuites/rastermapwavetests.h"
 #include "testsuites/rastermapringtests.h"
@@ -252,10 +247,6 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new TileTests(); });
 	add([]() { return new CanvasLayerTests(); });
 	add([]() { return new BlendFixedColorTests(); });
-	add([]() { return new EdgemapTests(); });
-	add([]() { return new EdgemapBoxTests(); });
-	add([]() { return new EdgemapRingTests(); });
-	add([]() { return new EdgemapWaveTests(); });
 	add([]() { return new ColorTests(); });
 	add([]() { return new SamplingTests(); });
 	add([]() { return new PaletteCapacityTests(); });
@@ -270,11 +261,10 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new WarpTests(); });
 	add([]() { return new FlattenLayersTests(); });
 	add([]() { return new LineCapTests(); });
-	add([]() { return new RastermapTests(); });
+	add([]() { return new RastermapPolylineTests(); });
 	add([]() { return new RastermapFigureTests(); });
 	add([]() { return new RastermapShapeTests(); });
-	add([]() { return new EdgemapCompareTests(); });
-	add([]() { return new RastermapEdgemapTests(); });
+	add([]() { return new RastermapTests(); });
 	add([]() { return new RastermapWarpTests(); });
 	add([]() { return new RastermapWaveTests(); });
 	add([]() { return new RastermapRingTests(); });

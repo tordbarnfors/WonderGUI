@@ -10,7 +10,7 @@
 #include <wax_softkernels_default.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
+#include <wax_softrastermapfactory.h>
 #include <wax_device_gen2.h>
 
 #include <wax_c.h>
@@ -348,7 +348,7 @@ bool StreamPlayer::_setupStreamPlaying()
 	addDefaultSoftKernels(m_pBackend);
 
 	auto pSurfaceFactory = SoftSurfaceFactory::create();
-	auto pEdgemapFactory = SoftEdgemapFactory::create();
+	auto pRastermapFactory = SoftRastermapFactory::create();
 
 	// We use the C-interface here just to try it! B-)
 
@@ -362,12 +362,12 @@ bool StreamPlayer::_setupStreamPlaying()
 
 	wax_obj	backend = static_cast<Object*>(m_pBackend.rawPtr());
 	wax_obj	surfaceFactory = static_cast<Object*>(pSurfaceFactory.rawPtr());
-	wax_obj	edgemapFactory = static_cast<Object*>(pEdgemapFactory.rawPtr());
+	wax_obj	rastermapFactory = static_cast<Object*>(pRastermapFactory.rawPtr());
 
 	wax_defineSoftBackendCanvas(backend, WAX_CANVAS_1, m_streamFrontCanvas);
 
 	m_wrapper = wax_createStreamWrapper(m_pStreamBlob->begin(), m_pStreamBlob->end());
-	m_player = wax_createStreamPlayer(backend, surfaceFactory, edgemapFactory );
+	m_player = wax_createStreamPlayer(backend, surfaceFactory, rastermapFactory );
 
 	wax_component tap = wax_getStreamWrapperOutput(m_wrapper);
 	wax_component sink =wax_getStreamPlayerInput(m_player);

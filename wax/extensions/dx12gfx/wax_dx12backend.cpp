@@ -25,8 +25,6 @@
 #include <wax_dx12backend.h>
 #include <wax_dx12surface.h>
 #include <wax_dx12surfacefactory.h>
-#include <wax_dx12edgemap.h>
-#include <wax_dx12edgemapfactory.h>
 #include <wax_dx12rastermap.h>
 #include <wax_dx12rastermapfactory.h>
 #include <wax_dx12warpmap.h>
@@ -195,7 +193,6 @@ namespace wax
 			// wait for what is still recorded.
 
 			DX12Surface::evacuateAll();
-			DX12Edgemap::_evacuateAll();
 			DX12Rastermap::_evacuateAll();
 
 			for (auto pBackend : s_backends)
@@ -238,7 +235,6 @@ namespace wax
 				pBackend->_createDeviceObjects(pDX12Device, pDX12CommandQueue);
 
 			DX12Surface::migrateAll();
-			DX12Edgemap::_migrateAll();
 			DX12Rastermap::_migrateAll();
 		}
 
@@ -532,7 +528,6 @@ namespace wax
 	DX12Backend::DX12Backend(ID3D12Device* pDX12Device, ID3D12CommandQueue* pDX12CommandQueue)
 	{
 		m_pSurfaceFactory = DX12SurfaceFactory::create();
-		m_pEdgemapFactory = DX12EdgemapFactory::create();
 		m_pRastermapFactory = DX12RastermapFactory::create();
 
 		s_backends.push_back(this);
@@ -1038,13 +1033,6 @@ namespace wax
 	bool DX12Backend::_isNativeSurface(const Object* pObject) const
 	{
 		return pObject && _isOfType(pObject->typeInfo(), DX12Surface::TYPEINFO);
-	}
-
-	//____ _isNativeEdgemap() ____________________________________________________
-
-	bool DX12Backend::_isNativeEdgemap(const Object* pObject) const
-	{
-		return pObject && _isOfType(pObject->typeInfo(), DX12Edgemap::TYPEINFO);
 	}
 
 	//____ _isNativeRastermap() __________________________________________________
@@ -1854,27 +1842,8 @@ namespace wax
 			entry = SRVSlot();
 	}
 
-	//____ _bindEdgemap() _____________________________________________________
-
-	bool DX12Backend::_bindEdgemap(GpuEdgemap* pEdgemap)
-	{
-		auto pDX12Edgemap = static_cast<DX12Edgemap*>(pEdgemap);
-
-		if (!m_bCommandListOpen || pDX12Edgemap->_gpuAddress() == 0)
-			return false;
-
-		// The command list mentions the edgemap's buffer but keeps no reference to
-		// it, and DeviceGen2 lets go of the edgemap when the session ends. A
-		// waveform drawn from a temporary is still safe: DX12BufferPool doesn't hand
-		// out the memory of a buffer again until the GPU is done with what we record.
-
-		m_commandList->SetGraphicsRootShaderResourceView(5, pDX12Edgemap->_gpuAddress());
-		return true;
-	}
-
 	//____ _bindRastermap() ___________________________________________________
-	// Where the buffer of an edgemap goes, and kept by DX12BufferPool as that is until the
-	// GPU is done with what is recorded.
+	// Kept by DX12BufferPool until the GPU is done with what is recorded.
 
 	bool DX12Backend::_bindRastermap(GpuRastermap* pRastermap)
 	{
@@ -2082,13 +2051,6 @@ namespace wax
 	SurfaceFactory_p DX12Backend::surfaceFactory()
 	{
 		return m_pSurfaceFactory;
-	}
-
-	//____ edgemapFactory() ____________________________________________________
-
-	EdgemapFactory_p DX12Backend::edgemapFactory()
-	{
-		return m_pEdgemapFactory;
 	}
 
 	//____ rastermapFactory() ____________________________________________________

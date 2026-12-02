@@ -25,7 +25,7 @@
 
 #include <wax_c_types.h>
 #include <wax_c_surface.h>
-#include <wax_c_edgemap.h>
+#include <wax_c_rastermap.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,11 +45,9 @@ WAX_EXPORT wax_obj	wax_createSoftSurfaceFromRawData(wax_obj factory, const wax_s
 WAX_EXPORT wax_obj	wax_createSoftSurfaceFactory(void);
 
 
-WAX_EXPORT wax_obj	wax_createSoftEdgemap( const wax_edgemapBP* blueprint );
-WAX_EXPORT wax_obj	wax_createSoftEdgemapFromFloats( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const float * pSamples, int edges, int edgePitch, int samplePitch);
-WAX_EXPORT wax_obj	wax_createSoftEdgemapFromSpx( const wax_edgemapBP* blueprint, wax_sampleOrigo origo, const wax_spx * pSamples, int edges, int edgePitch, int samplePitch);
+WAX_EXPORT wax_obj	wax_createSoftRastermap( const wax_rastermapBP* blueprint );
 
-WAX_EXPORT wax_obj	wax_createSoftEdgemapFactory(void);
+WAX_EXPORT wax_obj	wax_createSoftRastermapFactory(void);
 WAX_EXPORT wax_obj	wax_createSoftWarpmapFactory(void);
 
 

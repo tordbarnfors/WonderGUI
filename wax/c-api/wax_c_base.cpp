@@ -80,18 +80,6 @@ wax_obj wax_defaultSurfaceFactory()
 	return (wax_obj) static_cast<Object*>(pFactory);
 }
 
-void wax_setDefaultEdgemapFactory( wax_obj factory )
-{
-	EdgemapFactory* pFactory = static_cast<EdgemapFactory*>(reinterpret_cast<Object*>(factory));
-	return Base::setDefaultEdgemapFactory(pFactory);
-}
-
-wax_obj wax_defaultEdgemapFactory()
-{
-	EdgemapFactory * pFactory = Base::defaultEdgemapFactory();
-	return (wax_obj) static_cast<Object*>(pFactory);
-}
-
 void wax_setDefaultRastermapFactory( wax_obj factory )
 {
 	RastermapFactory* pFactory = static_cast<RastermapFactory*>(reinterpret_cast<Object*>(factory));

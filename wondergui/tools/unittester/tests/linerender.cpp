@@ -11,7 +11,7 @@
 #include <wax_referencebackend.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
+#include <wax_softrastermapfactory.h>
 #include <wax_softkernels_default.h>
 #include <wax_softshapes.h>
 #include <wax_streambackend.h>
@@ -586,7 +586,7 @@ bool LineRenderTest::streamTest(std::ostream& output)
 	addDefaultSoftKernels(pBackend);
 	pBackend->defineCanvas(CanvasRef::Default, pCanvas);
 
-	auto pStreamPlayer = StreamPlayer::create(pBackend, SoftSurfaceFactory::create(), SoftEdgemapFactory::create());
+	auto pStreamPlayer = StreamPlayer::create(pBackend, SoftSurfaceFactory::create(), SoftRastermapFactory::create());
 	auto pStreamEncoder = StreamEncoder::create({ pStreamPlayer, pStreamPlayer->input });
 	auto pStreamBackend = StreamBackend::create(pStreamEncoder);
 	pStreamBackend->defineCanvas(CanvasRef::Default, c_canvasSize, PixelFormat::ARGB_8, 64, ColorSpace::Linear);

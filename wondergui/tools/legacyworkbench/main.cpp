@@ -32,7 +32,6 @@
 
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softedgemapfactory.h>
 #include <wax_softrastermapfactory.h>
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
@@ -95,7 +94,6 @@ wg::StreamSurfaceFactory_p  g_pStreamSurfaceFactory;
  */
 wax::SoftSurfaceFactory_p    g_pSoftSurfaceFactory;
 wg::SurfaceFactory_p	    g_pSurfaceFactory;
-wg::EdgemapFactory_p	    g_pEdgemapFactory;
 wg::GfxDevice_p		        g_pGfxDevice;
 wg::Surface_p               g_pCanvas;
 //wg::SurfaceFactory_p g_pModernSurfaceFactory = nullptr;
@@ -232,7 +230,6 @@ int main ( int argc, char** argv )
 #ifdef USE_OPEN_GL
 	g_pGfxDevice = new WgGlGfxDevice( WgSize(width,height) );
 	g_pSurfaceFactory = new WgGlSurfaceFactory();
-	g_pEdgemapFactory = new WgGlEdgemapFactory();
 	
 //    g_pModernSurfaceFactory = wax::GlSurfaceFactory::create();
 #else
@@ -263,13 +260,11 @@ int main ( int argc, char** argv )
 	
 	g_pSoftSurfaceFactory = wax::SoftSurfaceFactory::create();
 	g_pSurfaceFactory = g_pSoftSurfaceFactory;
-	g_pEdgemapFactory = wax::SoftEdgemapFactory::create();
 
 #endif
 	
 	WgBase::setDefaultDevice(g_pGfxDevice);
 	WgBase::setDefaultSurfaceFactory(g_pSurfaceFactory);
-	WgBase::setDefaultEdgemapFactory(g_pEdgemapFactory);
 
 #ifndef USE_OPEN_GL
 	WgBase::setDefaultRastermapFactory(wax::SoftRastermapFactory::create());			// The charts draw with rastermaps.

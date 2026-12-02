@@ -64,7 +64,7 @@ namespace wg
 			bool			selectable = false;
 			Skin_p			skin;
 			bool			stickyFocus = false;
-			Edgemap_p		edgemap;
+			Rastermap_p		edgemap;
 			Placement		edgemapPlacement = Placement::Center;
 			bool			tabLock = false;
 			std::string			tooltip;
@@ -82,8 +82,8 @@ namespace wg
 
 		//.____ Appearance ____________________________________________________
 
-		void		setEdgemap(Edgemap * pEdgemap);
-		Edgemap_p	edgemap() const { return m_pEdgemap; }
+		void		setEdgemap(Rastermap * pEdgemap);
+		Rastermap_p	edgemap() const { return m_pEdgemap; }
 
 		void		setEdgemapPlacement(Placement placement);
 		Placement	edgemapPlacement() const { return m_placement;  }
@@ -115,7 +115,7 @@ namespace wg
 		void			_render(GfxDevice * pDevice, const RectSPX& _canvas, const RectSPX& _window) override;
 		bool			_alphaTest(const CoordSPX& ofs) override;
 
-		Edgemap_p		m_pEdgemap;
+		Rastermap_p		m_pEdgemap;
 		Placement		m_placement = Placement::Center;
 	};
 

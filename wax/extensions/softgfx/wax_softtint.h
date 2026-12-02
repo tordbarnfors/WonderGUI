@@ -35,7 +35,7 @@ namespace wax
 	 *
 	 * Holds lookup tables and geometry for a decoded Tint and generates lines
 	 * of tint colors from them. Used by SoftBackend for the device tint and by
-	 * SoftEdgemap for segment tints.
+	 * SoftRastermap for the Tints of its colors.
 	 *
 	 * Generating colors and building the lookup tables is integer math only, since
 	 * SoftBackend runs on CPUs without FPU. Floating point is limited to converting

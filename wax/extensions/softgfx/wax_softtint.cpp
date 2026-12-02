@@ -151,7 +151,7 @@ namespace wax
 			c_radialChunk pixels so that rounding of the steps adds up to at most 1/2048 entry.
 
 			The first index of a span takes a square root, unless it is close to where the last
-			span started or ended (hints), which is common for rows and edgemap columns.
+			span started or ended (hints), which is common for rows.
 
 			Spans too far from the center for that (2^15 entries), or that step more than
 			c_radialMaxFastStep entries per pixel (radius below 1/8 pixel), take a slow path

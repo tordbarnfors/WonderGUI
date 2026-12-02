@@ -55,7 +55,7 @@ namespace wax
 		{
 			std::function<void(const CanvasInfo * pBegin, const CanvasInfo * pEnd)> canvasInfoCallback;
 			Backend_p				backend;
-			EdgemapFactory_p			edgemapFactory;
+			RastermapFactory_p			rastermapFactory;
 			Finalizer_p					finalizer = nullptr;
 			int							maxDirtyRects = 64;
 			bool						storeDirtyRects = false;
@@ -64,7 +64,7 @@ namespace wax
 */
 		//.____ Creation ____________________________________________________________
 
-		static StreamPlayer_p	create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory);
+		static StreamPlayer_p	create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory);
 
 		//.____ Components __________________________________________________________
 
@@ -91,7 +91,7 @@ namespace wax
 		const std::vector<Object_p>& objects() const { return m_vObjects; }
 
 	protected:
-		StreamPlayer(Backend * pDevice, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory);
+		StreamPlayer(Backend * pDevice, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory);
 		~StreamPlayer();
 
 		void	_processStreamChunks(const uint8_t* pBegin, const uint8_t* pEnd) override;
@@ -146,9 +146,9 @@ namespace wax
 		StreamDecoder_p		m_pDecoder;
 		Backend_p		m_pBackend;
 		SurfaceFactory_p	m_pSurfaceFactory;
-		EdgemapFactory_p	m_pEdgemapFactory;
+		RastermapFactory_p	m_pRastermapFactory;
 
-		std::vector<Object_p>	m_vObjects;		// Surfaces and Edgemaps.
+		std::vector<Object_p>	m_vObjects;		// Surfaces, rastermaps and Warpmaps.
 
 		std::vector<Object*>	m_vActionObjects;
 
@@ -158,7 +158,7 @@ namespace wax
 		DataBuffer				m_colorsDataBuffer;
 		DataBuffer				m_commandsDataBuffer;
 
-		uint16_t				m_updateObject = 0;						// ObjectID from latest SurfaceUpdate, SurfaceUpdate2 and EdgemapUpdate. Needed for pixels when stream has old-format DataInfo.
+		uint16_t				m_updateObject = 0;						// ObjectID from latest SurfaceUpdate and SurfaceUpdate2. Needed for pixels when stream has old-format DataInfo.
 		CanvasRef				m_updateCanvasRef = CanvasRef::None;	// Used when doing SurfaceUpdate against a canvasRef.
 
 		struct SurfaceDataBuffer
@@ -177,25 +177,6 @@ namespace wax
 			bool				bigEndian = false;
 		};
 
-		struct EdgemapDataBuffer
-		{
-			EdgemapDataBuffer(const Edgemap_p& pEdgemap, int edgeBegin, int edgeEnd, int sampleBegin, int sampleEnd)
-			  :	pEdgemap(pEdgemap),
-				edgeBegin(edgeBegin),
-				edgeEnd(edgeEnd),
-				sampleBegin(sampleBegin),
-				sampleEnd(sampleEnd) {}
-
-			Edgemap_p			pEdgemap;
-
-			int					edgeBegin;
-			int					edgeEnd;
-			int					sampleBegin;
-			int					sampleEnd;
-
-			DataBuffer			buffer;
-		};
-
 		std::vector<SurfaceDataBuffer>	m_surfaceDataBuffers;
 
 		// Surfaces with a palette are created once their SurfacePalette chunks have arrived.
@@ -208,7 +189,6 @@ namespace wax
 		};
 
 		std::vector<PendingSurface>		m_pendingSurfaces;
-		std::vector<EdgemapDataBuffer>	m_edgemapDataBuffers;
 
 		// An update of a Warpmap is applied once all its vertices and triangles have arrived. A
 		// Warpmap is created then, with its content, so CreateWarpmap only leaves its blueprint here.
@@ -280,7 +260,7 @@ namespace wax
 		int		m_streamMajorVersion = 0;
 		int		m_streamMinorVersion = 0;
 
-		static const int	c_minProtocolVersion = 0x0305;				// 3.5: Commands refer to objects by index in the object table. Older streams are refused.
+		static const int	c_minProtocolVersion = 0x0307;				// 3.7: Edgemaps made of rows of bands, and no chunks or commands of those before them. Older streams are refused.
 
 		bool				m_bStoreDirtyRects = false;
 		int					m_maxDirtyRects = 64;

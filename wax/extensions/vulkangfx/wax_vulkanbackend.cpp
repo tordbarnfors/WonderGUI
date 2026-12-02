@@ -23,8 +23,6 @@
 #include <wax_vulkanbackend.h>
 #include <wax_vulkansurface.h>
 #include <wax_vulkansurfacefactory.h>
-#include <wax_vulkanedgemap.h>
-#include <wax_vulkanedgemapfactory.h>
 #include <wax_vulkanrastermap.h>
 #include <wax_vulkanrastermapfactory.h>
 #include <wax_vulkanwarpmap.h>
@@ -124,7 +122,6 @@ namespace wax
 	VulkanBackend::VulkanBackend()
 	{
 		m_pSurfaceFactory = VulkanSurfaceFactory::create();
-		m_pEdgemapFactory = VulkanEdgemapFactory::create();
 		m_pRastermapFactory = VulkanRastermapFactory::create();
 		m_pWarpmapFactory = VulkanWarpmapFactory::create();
 
@@ -602,13 +599,6 @@ namespace wax
 	bool VulkanBackend::_isNativeSurface( const Object * pObject ) const
 	{
 		return pObject && _isOfType(pObject->typeInfo(), VulkanSurface::TYPEINFO);
-	}
-
-	//____ _isNativeEdgemap() ____________________________________________________
-
-	bool VulkanBackend::_isNativeEdgemap( const Object * pObject ) const
-	{
-		return pObject && _isOfType(pObject->typeInfo(), VulkanEdgemap::TYPEINFO);
 	}
 
 	//____ _isNativeRastermap() __________________________________________________
@@ -1173,21 +1163,7 @@ namespace wax
 		_pushSampler(Binding::Sampler, m_samplers[index]);
 	}
 
-	//____ _bindEdgemap() ________________________________________________________
-
-	bool VulkanBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
-	{
-		auto pVulkanEdgemap = static_cast<VulkanEdgemap*>(pEdgemap);
-
-		if (!m_bRecording || !pVulkanEdgemap->_buffer())
-			return false;
-
-		_pushBuffer(Binding::EdgemapOrPalette, pVulkanEdgemap->_buffer());
-		return true;
-	}
-
 	//____ _bindRastermap() ______________________________________________________
-	// Where the buffer of an edgemap goes.
 
 	bool VulkanBackend::_bindRastermap( GpuRastermap * pRastermap )
 	{
@@ -1320,13 +1296,6 @@ namespace wax
 	SurfaceFactory_p VulkanBackend::surfaceFactory()
 	{
 		return m_pSurfaceFactory;
-	}
-
-	//____ edgemapFactory() ______________________________________________________
-
-	EdgemapFactory_p VulkanBackend::edgemapFactory()
-	{
-		return m_pEdgemapFactory;
 	}
 
 	//____ rastermapFactory() ____________________________________________________

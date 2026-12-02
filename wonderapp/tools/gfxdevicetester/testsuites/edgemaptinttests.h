@@ -1,8 +1,8 @@
 #include "testsuite.h"
 
-// Tinted edgemaps in all twelve flips. Segment tints that vary in different directions,
-// device tints on top of them and Replace mode, with a transparent first segment whose
-// edge is blended with the segment below it.
+// Tinted rastermaps in all twelve flips. Tints of their colors that vary in different
+// directions, device tints on top of them and Replace mode, with nothing left of the first
+// edge.
 
 class EdgemapTintTests : public TestSuite
 {
@@ -33,30 +33,28 @@ public:
 		m_colC = Color8(255, 80, 80, 255);
 		m_colD = Color8(80, 255, 120, 160);
 
-		Color colors[c_nbSegments] = { Color::Transparent, m_colA, m_colB, m_colC };
+		Color colors[c_nbEdges] = { m_colA, m_colB, m_colC };
 
-		float samples[c_nbEdges * (c_width + 1)];
+		float samples[c_nbEdges * (c_height + 1)];
 		for (int e = 0; e < c_nbEdges; e++)
-			for (int x = 0; x <= c_width; x++)
-				samples[e * (c_width + 1) + x] = 0.2f + 0.25f * e + 0.1f * sinf(x * 0.08f + e);
+			for (int y = 0; y <= c_height; y++)
+				samples[e * (c_height + 1) + y] = 0.2f + 0.25f * e + 0.1f * sinf(y * 0.08f + e);
 
-		auto pFactory = pDevice->edgemapFactory();
+		auto pFactory = pDevice->rastermapFactory();
 
 		for (int k = 0; k < c_nbKinds; k++)
 		{
-			Tint_p tints[c_nbSegments];
-			bool bTints = false;
+			m_pEdgemaps[k] = pFactory->createRastermap(WGBP(Rastermap, _.colors = c_nbEdges, _.edges = c_nbEdges, _.layout = Rastermap::Layout::Simple, _.size = { c_width, c_height }));
+			m_pEdgemaps[k]->setColors(0, c_nbEdges, colors);
+			m_pEdgemaps[k]->importSamples(samples, 0, c_nbEdges, 0, c_height + 1);
 
-			for (int seg = 0; seg < c_nbSegments; seg++)
+			for (int i = 0; i < c_nbEdges; i++)
 			{
-				tints[seg] = _segmentTint(k, seg);
-				bTints |= (tints[seg] != nullptr);
-			}
+				Tint_p pTint = _segmentTint(k, i + 1);
 
-			m_pEdgemaps[k] = pFactory->createEdgemap(WGBP(Edgemap, _.size = { c_width, c_height }, _.segments = c_nbSegments, _.colors = colors),
-													 SampleOrigo::Top, samples, c_nbEdges);
-			if (bTints)
-				m_pEdgemaps[k]->setColors(0, c_nbSegments, tints);
+				if (pTint)
+					m_pEdgemaps[k]->setTint(i, pTint);
+			}
 		}
 
 		m_pVertical = _linear({ 0, 0 }, { 0, 1 });
@@ -156,7 +154,7 @@ private:
 		for (int flip = 0; flip < 12; flip++)
 		{
 			CoordSPX pos = { 64 * (8 + (flip % 4) * 126), 64 * (8 + (flip / 4) * 168) };
-			pDevice->flipDrawEdgemap(pos, m_pEdgemaps[kind], GfxFlip(flip));
+			pDevice->flipDrawRastermap(pos, m_pEdgemaps[kind], GfxFlip(flip));
 		}
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -166,12 +164,11 @@ private:
 	static const int c_width = 110;
 	static const int c_height = 80;
 	static const int c_nbEdges = 3;
-	static const int c_nbSegments = c_nbEdges + 1;
 	static const int c_nbKinds = 7;
 
 	Color		m_colA, m_colB, m_colC, m_colD;
 
-	Edgemap_p	m_pEdgemaps[c_nbKinds];
+	Rastermap_p	m_pEdgemaps[c_nbKinds];
 	Tint_p		m_pVertical;
 	Tint_p		m_pHorizontal;
 	Tint_p		m_pRadial;

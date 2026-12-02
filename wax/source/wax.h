@@ -49,12 +49,6 @@
 #include <wax_color.h>
 #include <wax_compression.h>
 #include <wax_dummyfont.h>
-#include <wax_edgemap.h>
-#include <wax_edgemapfactory.h>
-#include <wax_edgemapbox.h>
-#include <wax_edgemapring.h>
-#include <wax_edgemapshape.h>
-#include <wax_edgemapwave.h>
 #include <wax_rastermap.h>
 #include <wax_rastermapfactory.h>
 #include <wax_rastermapfigure.h>
@@ -89,7 +83,6 @@
 #include <wax_gpushapes.h>
 #include <wax_gputools.h>
 #include <wax_gpubackend.h>
-#include <wax_gpuedgemap.h>
 #include <wax_gpusurface.h>
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>

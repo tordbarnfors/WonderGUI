@@ -7,7 +7,7 @@
 // the rastermap as flipped, and the first entry has the size of that.
 //
 // The part of the pixel that is inside the source along the rows of the rastermap, from
-// its first row to its last, is worked out as for an edgemap. What that part has of
+// its first row to its last, is worked out as for a blit. What that part has of
 // each color is worked out in the rastermap, around the position at the center of the
 // pixel: the bands the pixel reaches, each by how much of the pixel is at its height,
 // and in each band its edges, with what is between two of them belonging to the color
@@ -206,7 +206,7 @@ PS_OUTPUT main(PS_INPUT input)
 
         // A rastermap with Layout::Simple has one band in each row, and each of its edges
         // goes on where it ended in the row above. So the row of the center is taken to be
-        // all the pixel has, with its edges going on as they are: as an edgemap is drawn.
+        // all the pixel has, with its edges going on as they are.
 
         if (bSimple)
         {

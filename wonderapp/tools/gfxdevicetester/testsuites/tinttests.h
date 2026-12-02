@@ -2,7 +2,7 @@
 
 // Tints beyond straight two-color gradients: radial shapes, spread modes,
 // hard edges, sRGB interpolation, mixes and tints on top of tint colors.
-// Covers fills, subpixel fills, blits and edgemap segment tints.
+// Covers fills, subpixel fills, blits and the Tints of the colors of a rastermap.
 
 class TintTests : public TestSuite
 {
@@ -76,7 +76,7 @@ public:
 
 		m_pMix = Tint::mix( Tint::create(red, blue, {0,0}, {1,0}), m_pRadialFit, 0.4f );
 
-		// Segment tints, placed in the edgemap's own rectangle.
+		// Tints of the colors of a rastermap, placed in its own rectangle.
 
 		for( int i = 0 ; i < c_segments ; i++ )
 		{
@@ -90,23 +90,32 @@ public:
 			m_segmentMixTints[i] = Tint::mix( Tint::create(m_segmentColors[i], Color::Black, {0,0}, {1,1}), m_segmentTints[i], 0.5f );
 		}
 
-		spx samples[c_segments-1][512+1];
+		// An edge at the left side for the first color, then one for each of the others.
 
-		for( int edge = 0 ; edge < c_segments-1 ; edge++ )
+		static spx samples[c_segments][512+1];
+
+		for( int spl = 0 ; spl < 512+1 ; spl++ )
+			samples[0][spl] = 0;
+
+		for( int edge = 1 ; edge < c_segments ; edge++ )
 		{
 			for( int spl = 0 ; spl < 512+1 ; spl++ )
-				samples[edge][spl] = (int) ((60 + edge * 55 + std::sin(spl / 20.0 + edge) * 25) * 64);
+				samples[edge][spl] = (int) ((60 + (edge - 1) * 55 + std::sin(spl / 20.0 + edge - 1) * 25) * 64);
 		}
 
-		auto pFactory = pDevice->edgemapFactory();
+		auto pFactory = pDevice->rastermapFactory();
 		SizeI size = canvas.size() / 64;
-		size.w = std::min(size.w, 512);			// We have samples for this much.
+		size.h = std::min(size.h, 512);			// We have samples for this much.
 
-		m_pSegmentEdgemap = pFactory->createEdgemap( WGBP(Edgemap, _.size = size, _.segments = c_segments, _.colors = m_segmentColors, _.tints = m_segmentTints ),
-													 SampleOrigo::Top, samples[0], c_segments-1, 512+1 );
+		const Rastermap::Blueprint bp = WGBP(Rastermap, _.colors = c_segments, _.edges = c_segments, _.layout = Rastermap::Layout::Simple, _.size = size );
 
-		m_pSegmentMixEdgemap = pFactory->createEdgemap( WGBP(Edgemap, _.size = size, _.segments = c_segments, _.colors = m_segmentColors, _.tints = m_segmentMixTints ),
-													 SampleOrigo::Top, samples[0], c_segments-1, 512+1 );
+		m_pSegmentEdgemap = pFactory->createRastermap(bp);
+		m_pSegmentEdgemap->setTints(0, c_segments, m_segmentTints);
+		m_pSegmentEdgemap->importSamples(samples[0], 0, c_segments, 0, size.h + 1, 512+1);
+
+		m_pSegmentMixEdgemap = pFactory->createRastermap(bp);
+		m_pSegmentMixEdgemap->setTints(0, c_segments, m_segmentMixTints);
+		m_pSegmentMixEdgemap->importSamples(samples[0], 0, c_segments, 0, size.h + 1, 512+1);
 
 		return m_pSegmentEdgemap && m_pSegmentMixEdgemap;
 	}
@@ -234,13 +243,13 @@ public:
 
 	bool segmentTints(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->drawEdgemap(canvas.pos(), m_pSegmentEdgemap);
+		pDevice->drawRastermap(canvas.pos(), m_pSegmentEdgemap);
 		return true;
 	}
 
 	bool segmentTintsRot90(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipDrawEdgemap(canvas.pos(), m_pSegmentMixEdgemap, GfxFlip::Rot90);
+		pDevice->flipDrawRastermap(canvas.pos(), m_pSegmentMixEdgemap, GfxFlip::Rot90);
 		return true;
 	}
 
@@ -261,6 +270,6 @@ private:
 	Tint_p		m_segmentTints[c_segments];
 	Tint_p		m_segmentMixTints[c_segments];
 
-	Edgemap_p	m_pSegmentEdgemap;
-	Edgemap_p	m_pSegmentMixEdgemap;
+	Rastermap_p	m_pSegmentEdgemap;
+	Rastermap_p	m_pSegmentMixEdgemap;
 };

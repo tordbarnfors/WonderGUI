@@ -149,12 +149,6 @@ namespace wg
 
 	using wax::DynamicBuffer;
 
-	//____ wax_edgemap.h ___________________________________________________________
-
-	using wax::Edgemap_p;
-	using wax::Edgemap_wp;
-	using wax::Edgemap;
-
 	//____ wax_rastermap.h _________________________________________________________
 
 	using wax::Rastermap_p;
@@ -202,36 +196,6 @@ namespace wg
 	using wax::RastermapWave_p;
 	using wax::RastermapWave_wp;
 	using wax::RastermapWave;
-
-	//____ wax_edgemapbox.h ________________________________________________________
-
-	using wax::EdgemapBox_p;
-	using wax::EdgemapBox_wp;
-	using wax::EdgemapBox;
-
-	//____ wax_edgemapfactory.h ____________________________________________________
-
-	using wax::EdgemapFactory_p;
-	using wax::EdgemapFactory_wp;
-	using wax::EdgemapFactory;
-
-	//____ wax_edgemapring.h _______________________________________________________
-
-	using wax::EdgemapRing_p;
-	using wax::EdgemapRing_wp;
-	using wax::EdgemapRing;
-
-	//____ wax_edgemapshape.h ______________________________________________________
-
-	using wax::EdgemapShape_p;
-	using wax::EdgemapShape_wp;
-	using wax::EdgemapShape;
-
-	//____ wax_edgemapwave.h _______________________________________________________
-
-	using wax::EdgemapWave_p;
-	using wax::EdgemapWave_wp;
-	using wax::EdgemapWave;
 
 	//____ wax_enumextras.h ________________________________________________________
 

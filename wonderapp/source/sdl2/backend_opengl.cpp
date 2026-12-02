@@ -23,7 +23,6 @@
 
 #include <wax_glsurface.h>
 #include <wax_glsurfacefactory.h>
-#include <wax_gledgemapfactory.h>
 #include <wax_glrastermapfactory.h>
 #include <wax_glbackend.h>
 
@@ -94,8 +93,6 @@ bool backend_specific_init()
 	auto pSurfaceFactory = GlSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	auto pEdgemapFactory = GlEdgemapFactory::create();
-	wg::Base::setDefaultEdgemapFactory(pEdgemapFactory);
 	wg::Base::setDefaultRastermapFactory(GlRastermapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(g_pBackend->warpmapFactory());

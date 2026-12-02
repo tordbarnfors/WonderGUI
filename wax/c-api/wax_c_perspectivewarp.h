@@ -36,7 +36,7 @@ extern "C" {
 	{
 		wax_coordSPX		corners[4];				// Mandatory. Where the corners of the source are placed: top-left, top-right, bottom-right, bottom-left.
 		wax_sizeI			size;					// Mandatory. Size of the Warpmap in pixels.
-		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (edgemap or source rectangle) in spx.
+		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (rastermap or source rectangle) in spx.
 	} wax_perspectiveWarpBP;
 
 	// Factory is the WarpmapFactory to create the Warpmap with, the default one if null.

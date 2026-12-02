@@ -32,14 +32,14 @@
 #include <wax_pointers.h>
 #include <wax_types.h>
 #include <wax_color.h>
-#include <wax_edgemap.h>
+#include <wax_rastermap.h>
 #include <wax_tint.h>
 
 
 #include <wax_geo.h>
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
-#include <wax_edgemapfactory.h>
+#include <wax_rastermapfactory.h>
 #include <wax_canvaslayers.h>
 #include <wax_dynamicbuffer.h>
 
@@ -86,7 +86,6 @@ namespace wax
 		CanvasLayers_p 		canvasLayers() const override;
 		
 		SurfaceFactory_p	surfaceFactory() override;
-		EdgemapFactory_p	edgemapFactory() override;
 		RastermapFactory_p	rastermapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
@@ -206,19 +205,10 @@ namespace wax
 		void	rotScaleBlur(const RectSPX& dest, float rotationDegrees, float scale, CoordF srcCenter = { 0.5f, 0.5f }, CoordF destCenter = { 0.5f,0.5f }) override;
 
 
-		// Draw edgemap methods
-
-		void	drawEdgemap(CoordSPX dest, Edgemap* pEdgemap) override;
-		void	flipDrawEdgemap(CoordSPX dest, Edgemap* pEdgemap, GfxFlip flip) override;
-
-		void	tileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, CoordSPX shift = { 0,0 }) override;
-		void	flipTileEdgemap(const RectSPX& dest, Edgemap* pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) override;
-
 		// Warp methods
 
 		void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, CoordSPX sourceOffset = { 0,0 }) override;
 		void	warpBlit(CoordSPX dest, Warpmap* pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) override;
-		void	warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset = { 0,0 }) override;
 		void	warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset = { 0,0 }) override;
 		void	flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset = { 0,0 }) override;
 
@@ -325,8 +315,7 @@ namespace wax
 		void _transformBlitSimple(const RectSPX& _dest, CoordSPX src, int transformOfs, Command cmd);
 		void _transformBlitComplex(const RectSPX& _dest, CoordI _src, const Transform& matrix, Command cmd);
 
-		void _encodeEdgemapDraw(const RectSPX& area, CoordSPX origo, Edgemap* pEdgemap, GfxFlip flip, Command cmd);
-		void	_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap = nullptr, GfxFlip flip = GfxFlip::None);
+		void	_encodeWarp(CoordSPX dest, Warpmap* pWarpmap, const RectSPX* pSource, CoordSPX sourceOffset, Rastermap* pRastermap = nullptr, GfxFlip flip = GfxFlip::None);
 
 		void _stretchBlitWithRigidPartX(const RectSPX& src, const RectSPX& dst, spx rigidPartOfs, spx rigidPartLength, spx rigidPartLengthDst);
 		void _stretchBlitWithRigidPartY(const RectSPX& src, const RectSPX& dst, spx rigidPartOfs, spx rigidPartLength, spx rigidPartLengthDst);

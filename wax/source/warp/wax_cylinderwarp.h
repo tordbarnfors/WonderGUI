@@ -69,7 +69,7 @@ namespace wax
 			Finalizer_p			finalizer = nullptr;
 			float				precision = 1.f;				// Higher gives more triangles. Positions within WarpGenerator::c_tolerance / precision pixels, curved outlines within at most WarpGenerator::c_outlineTolerance.
 			SizeI				size;							// Mandatory. Size of the Warpmap in pixels, which the cylinder fills.
-			SizeSPX				sourceSize;						// Mandatory. Size of the source (edgemap or source rectangle) in spx.
+			SizeSPX				sourceSize;						// Mandatory. Size of the source (rastermap or source rectangle) in spx.
 			float				span = 120.f;					// Degrees of the cylinder seen, centered on the side facing the viewer. Above 0, below 180.
 			float				startAngle = 0.f;				// Degrees. Where the start of the source across the axis is, 0 = facing the viewer.
 			float				sweep = 360.f;					// Degrees around the cylinder covered by the source. Negative goes the other way.

@@ -28,7 +28,6 @@
 #include <wax_pointers.h>
 #include <wax_types.h>
 #include <wax_color.h>
-#include <wax_edgemap.h>
 #include <wax_rastermap.h>
 #include <wax_tint.h>
 #include <wax_blurbrush.h>
@@ -37,7 +36,6 @@
 #include <wax_geo.h>
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
-#include <wax_edgemapfactory.h>
 #include <wax_rastermapfactory.h>
 #include <wax_warpmap.h>
 #include <wax_warpmapfactory.h>
@@ -249,8 +247,7 @@ namespace wax
 		virtual CanvasLayers_p 		canvasLayers() const = 0;
 
 		virtual SurfaceFactory_p	surfaceFactory() = 0;
-		virtual EdgemapFactory_p	edgemapFactory() = 0;
-		virtual RastermapFactory_p	rastermapFactory() { return nullptr; }		// Null if the device draws no rastermaps.
+		virtual RastermapFactory_p	rastermapFactory() = 0;
 		virtual WarpmapFactory_p	warpmapFactory() = 0;
 
 		static constexpr int		maxSegments() { return c_maxSegments; }
@@ -363,14 +360,6 @@ namespace wax
 		virtual void	rotScaleBlur(const RectSPX& dest, float rotationDegrees, float scale, CoordF srcCenter = { 0.5f, 0.5f }, CoordF destCenter = { 0.5f,0.5f }) = 0;
 
 
-		// Edgemap methods
-
-		virtual void	drawEdgemap(CoordSPX dest, Edgemap * pEdgemap ) = 0;
-		virtual void	flipDrawEdgemap(CoordSPX dest, Edgemap * pEdgemap, GfxFlip flip) = 0;
-
-		virtual void	tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift = { 0,0 }) = 0;
-		virtual void	flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift = { 0,0 }) = 0;
-
 		// Rastermap methods. A rastermap is drawn with its top-left corner at dest, rounded to
 		// whole pixels. Each pixel is blended once, with the colors of the rastermap by the part
 		// of the pixel each covers, see Rastermap. The tint and tint color of the device apply
@@ -390,13 +379,12 @@ namespace wax
 		virtual void	flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift = { 0,0 }) = 0;
 
 		// Warp methods. See Warpmap for how a Warpmap is drawn. sourceOffset is in spx of the
-		// source (edgemap or blit source) and is added to the position in the source.
+		// source (rastermap or blit source) and is added to the position in the source.
 
 		virtual void	warpBlit(CoordSPX dest, Warpmap * pWarpmap, CoordSPX sourceOffset = { 0,0 }) = 0;
 		virtual void	warpBlit(CoordSPX dest, Warpmap * pWarpmap, const RectSPX& source, CoordSPX sourceOffset = { 0,0 }) = 0;
-		virtual void	warpDrawEdgemap(CoordSPX dest, Warpmap * pWarpmap, Edgemap * pEdgemap, CoordSPX sourceOffset = { 0,0 }) = 0;
 
-		// Draws a rastermap through a Warpmap, as warpDrawEdgemap() draws an edgemap: the
+		// Draws a rastermap through a Warpmap, as warpBlit() draws the blit source: the
 		// Warpmap has, for each point of its rectangle at dest, a position in the rastermap,
 		// with sourceOffset added. Flipped, the positions are in the rastermap as turned or
 		// mirrored. The bands of a row are where they are stacked, see Rastermap.

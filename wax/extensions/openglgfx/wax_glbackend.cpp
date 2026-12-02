@@ -26,8 +26,6 @@
 #include <wax_glbackend.h>
 #include <wax_glsurface.h>
 #include <wax_glsurfacefactory.h>
-#include <wax_gledgemap.h>
-#include <wax_gledgemapfactory.h>
 #include <wax_glrastermap.h>
 #include <wax_glrastermapfactory.h>
 #include <wax_glwarpmap.h>
@@ -275,16 +273,6 @@ SurfaceFactory_p GlBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ edgemapFactory() ______________________________________________________
-
-EdgemapFactory_p GlBackend::edgemapFactory()
-{
-	if (!m_pEdgemapFactory)
-		m_pEdgemapFactory = GlEdgemapFactory::create();
-
-	return m_pEdgemapFactory;
-}
-
 //____ rastermapFactory() ____________________________________________________
 
 RastermapFactory_p GlBackend::rastermapFactory()
@@ -443,13 +431,6 @@ bool GlBackend::_isRecording() const
 bool GlBackend::_isNativeSurface( const Object * pObject ) const
 {
 	return pObject && _isOfType(pObject->typeInfo(), GlSurface::TYPEINFO);
-}
-
-//____ _isNativeEdgemap() ____________________________________________________
-
-bool GlBackend::_isNativeEdgemap( const Object * pObject ) const
-{
-	return pObject && _isOfType(pObject->typeInfo(), GlEdgemap::TYPEINFO);
 }
 
 //____ _isNativeRastermap() __________________________________________________
@@ -717,20 +698,6 @@ void GlBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	_record(Op::BindSampler, index);
 }
 
-//____ _bindEdgemap() ________________________________________________________
-
-bool GlBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
-{
-	auto pGlEdgemap = static_cast<GlEdgemap*>(pEdgemap);
-
-	if( !m_bCanvasBound || pGlEdgemap->m_content.empty() )
-		return false;
-
-	_holdForSession(pGlEdgemap);
-	_record(Op::BindEdgemap, 0, 0, pGlEdgemap);
-	return true;
-}
-
 //____ _bindRastermap() ______________________________________________________
 
 bool GlBackend::_bindRastermap( GpuRastermap * pRastermap )
@@ -864,18 +831,6 @@ void GlBackend::_execute()
 			case Op::BindSampler:
 				glBindSampler(BlitSourceUnit, m_samplers[op.a]);
 				break;
-
-			case Op::BindEdgemap:
-			{
-				auto pEdgemap = static_cast<GlEdgemap*>(op.pObject);
-
-				pEdgemap->_upload();
-
-				glActiveTexture(GL_TEXTURE0 + EdgemapOrPaletteUnit);
-				glBindTexture(GL_TEXTURE_BUFFER, pEdgemap->m_textureId);
-				glActiveTexture(GL_TEXTURE0 + BlitSourceUnit);
-				break;
-			}
 
 			case Op::BindRastermap:
 			{

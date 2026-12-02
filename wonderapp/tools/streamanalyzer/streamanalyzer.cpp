@@ -992,7 +992,7 @@ bool MyApp::loadStream(std::string path)
 	m_pStreamTrimGfxBackend = pTrimGfxBackend;
 	m_pBackendLogger = BackendLogger::create(nullptr, pTrimGfxBackend);
 
-	m_pStreamPlayer	= StreamPlayer::create( m_pBackendLogger, m_pStreamSurfaceFactory, pTrimGfxBackend->edgemapFactory() );
+	m_pStreamPlayer	= StreamPlayer::create( m_pBackendLogger, m_pStreamSurfaceFactory, pTrimGfxBackend->rastermapFactory() );
 	m_pStreamPlayer->setStoreDirtyRects(true);
 	m_pStreamPlayer->setMaxDirtyRects(10000);
 	m_pStreamPlayer->setCanvasInfoCallback([this](const CanvasInfo * pBegin, const CanvasInfo * pEnd) { setupScreens(pBegin,pEnd); } );
@@ -1518,9 +1518,9 @@ void MyApp::_updateResourcesView()
 				auto pWidget = _buildSurfaceDisplayWithIndexTag( pSurf, index );
 				m_pResourcePanel->slots.pushBack( pWidget, { .weight = 0 } );
 			}
-			else if( pObj->isInstanceOf(Edgemap::TYPEINFO) )
+			else if( pObj->isInstanceOf(Rastermap::TYPEINFO) )
 			{
-				auto pEdgemap = wax_static_cast<Edgemap_p>(pObj);
+				auto pEdgemap = wax_static_cast<Rastermap_p>(pObj);
 				auto pWidget = _buildEdgemapDisplayWithIndexTag( pEdgemap, index );
 				m_pResourcePanel->slots.pushBack( pWidget, { .weight = 0 } );
 			}
@@ -1625,13 +1625,13 @@ Widget_p MyApp::_buildSurfaceDisplayWithIndexTag( Surface * pSurf, int index )
 
 //____ _buildEdgemapDisplayWithIndexTag() ______________________________________
 
-Widget_p MyApp::_buildEdgemapDisplayWithIndexTag( Edgemap * pEdgemap, int index )
+Widget_p MyApp::_buildEdgemapDisplayWithIndexTag( Rastermap * pEdgemap, int index )
 {
 	auto pBase = PackPanel::create( { .axis = Axis::Y, .id = index, .spacing = 4 });
 	pBase->setAxis(Axis::Y);
 	pBase->setId(index);
 
-	int bytes = sizeof(spx) * (pEdgemap->pixelSize().w+1) * (pEdgemap->segments()+1);
+	int bytes = pEdgemap->contentBytes();
 
 	char	label[256];
 	snprintf( label, 256, "%d: Edgemap %dx%d, ~%d kb", index, pEdgemap->pixelSize().w, pEdgemap->pixelSize().h, bytes/1024 );

@@ -31,8 +31,6 @@
 #include <wax_surface.h>
 #include <wax_c_surface.h>
 
-#include <wax_edgemap.h>
-#include <wax_c_edgemap.h>
 #include <wax_rastermap.h>
 #include <wax_c_rastermap.h>
 
@@ -43,7 +41,6 @@
 
 
 WAX_NO_EXPORT void convertSurfaceBlueprint(wax::Surface::Blueprint* pDest, const wax_surfaceBP* pSource);
-WAX_NO_EXPORT void convertEdgemapBlueprint(wax::Edgemap::Blueprint* pDest, const wax_edgemapBP* pSource, wax::Tint_p * pSpaceForTints );	// pSpaceForTints needs room for bp.segments pointers.
 WAX_NO_EXPORT void convertRastermapBlueprint(wax::Rastermap::Blueprint* pDest, const wax_rastermapBP* pSource);
 WAX_NO_EXPORT void convertWarpmapBlueprint(wax::Warpmap::Blueprint* pDest, const wax_warpmapBP* pSource);
 

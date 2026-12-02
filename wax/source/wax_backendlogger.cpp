@@ -474,31 +474,6 @@ namespace wax
 					break;
 				}
 
-				case Command::DrawEdgemap:
-				case Command::TileEdgemap:
-				{
-					int32_t	nRects = *p++;
-					int32_t transform = *p++;
-
-					p++;		// padding
-
-					uint32_t edgemap = readObjectIndex(p);
-
-					auto p32 = (const spx *) p;
-					spx destX = *p32++;
-					spx destY = *p32++;
-					p = (const uint16_t*) p32;
-
-					*m_pOStream << (cmd == Command::TileEdgemap ? "    TileEdgemap: " : "    DrawEdgemap: ");
-					printObject(edgemap);
-					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << transform
-						<< " split into " << nRects << " rectangles." << std::endl;
-
-					_printRects(*m_pOStream, nRects, pRects);
-					pRects += nRects;
-					break;
-				}
-
 				case Command::DrawShape:
 				{
 					auto kind = Backend::ShapeKind(p[0]);
@@ -544,27 +519,21 @@ namespace wax
 				}
 
 				case Command::WarpBlit:
-				case Command::WarpDrawEdgemap:
 				case Command::WarpDrawRastermap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
-					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : cmd == Command::WarpDrawRastermap ? "    WarpDrawRastermap: warpmap " : "    WarpDrawEdgemap: warpmap ");
+					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : "    WarpDrawRastermap: warpmap ");
 					printObject(params.warpmap);
 
 					if (cmd == Command::WarpBlit)
 						*m_pOStream << " source: " << params.source.x << ", " << params.source.y << ", " << params.source.w << ", " << params.source.h;
-					else if (cmd == Command::WarpDrawRastermap)
+					else
 					{
 						*m_pOStream << " rastermap: ";
 						printObject(params.rastermap);
 						*m_pOStream << " with transform: " << int(params.flip);
-					}
-					else
-					{
-						*m_pOStream << " edgemap: ";
-						printObject(params.edgemap);
 					}
 
 					*m_pOStream << " at: " << params.dest.x << ", " << params.dest.y << " offset: " << params.sourceOffset.x << ", " << params.sourceOffset.y
@@ -671,21 +640,6 @@ namespace wax
 
 		if( m_pOStream )
 			*m_pOStream << "Called surfaceFactory(). Returned: " << pFactory.rawPtr() << std::endl;
-
-		return pFactory;
-	}
-
-	//____ edgemapFactory() ___________________________________________________
-
-	EdgemapFactory_p BackendLogger::edgemapFactory()
-	{
-		EdgemapFactory_p pFactory = nullptr;
-
-		if (m_pBackend)
-			pFactory = m_pBackend->edgemapFactory();
-
-		if( m_pOStream )
-			*m_pOStream << "Called edgemapFactory(). Returned: " << pFactory.rawPtr() << std::endl;
 
 		return pFactory;
 	}

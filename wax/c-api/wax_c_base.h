@@ -41,8 +41,6 @@ WAX_EXPORT wax_obj	wax_defaultBitmapCache();
 WAX_EXPORT void	wax_setDefaultSurfaceFactory( wax_obj factory );
 WAX_EXPORT wax_obj	wax_defaultSurfaceFactory();
 
-WAX_EXPORT void	wax_setDefaultEdgemapFactory( wax_obj factory );
-WAX_EXPORT wax_obj	wax_defaultEdgemapFactory();
 
 WAX_EXPORT void	wax_setDefaultRastermapFactory( wax_obj factory );
 WAX_EXPORT wax_obj	wax_defaultRastermapFactory();
