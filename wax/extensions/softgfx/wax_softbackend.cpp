@@ -2117,6 +2117,9 @@ namespace wax
 			m_bEdgemapDeviceRowPerStrip = false;
 			m_bEdgemapDevicePerStrip = false;
 
+			m_nEdgemapRowSlots = 0;				// Not those of the edgemap drawn before this one, whose kinds of colors are still there.
+			m_nEdgemapColumnSlots = 0;
+
 			m_pEdgemapOp = pKernels ? pKernels->pEdgemapKernels[0][(int)m_blendMode] : nullptr;
 
 			if (!m_pEdgemapOp)
