@@ -1625,6 +1625,30 @@ table of what it comes to is in KNOWN_ISSUES.md.
   the cache too much.
 - **All of it draws the pixels it drew:** every test of gfxdevicetester on SoftBackend has
   the result it had, and unittester passes.
+- **Counted as ARM code since 2026-12-02,** when Tord installed `qemu-user`,
+  `qemu-system-arm`, `g++-arm-linux-gnueabihf` and `gcc-arm-none-eabi` with newlib. Wax, the
+  software backend and the benchmark are compiled with
+  `arm-linux-gnueabihf-g++ -O3 -mthumb -march=armv7-a+fp -mtune=cortex-m7`, linked static, and
+  run by `qemu-arm -one-insn-per-tb -d exec,nochain`, whose log has a line for each
+  instruction run: Ubuntu's QEMU has no plugins to count with. A frame is the difference
+  between runs of 7 frames and of 2, less the same for the background alone. The same
+  checksums of the canvas as on x86. Instructions for a frame, in thousands:
+
+      |                              | Old, by hand | Before | Shortcut | Now  |
+      |------------------------------|--------------|--------|----------|------|
+      | Wave, opaque                 | 1014         | 1033   | 1034     |  972 |
+      | Wave, translucent, flat back | 1255         | 2552   | 1384     | 1268 |
+      | Wave, translucent, rows back | 2927         | 2553   | 2795     | 2574 |
+      | Ring                         |  921         |  885   |  843     |  765 |
+
+  "Before" is the kernel as it was when the names changed, "Shortcut" with a pixel that is
+  as the one before it getting what that one became, "Now" also without clamps and with the
+  loop for rows of one band. The shortcut costs 9% where no pixel is as the one before,
+  more than the 4-5% it did on x86, and the other two take that back. The kernel by hand
+  was the slowest of all there, and no faster than the kernel sets with opaque colors.
+- **Not done: the same on bare metal,** with `arm-none-eabi-g++ -mcpu=cortex-m7` and
+  `qemu-system-arm -M mps2-an500`, which is the code the target gets. Wax has to be built
+  for newlib for that, with a start-up and a linker script for the board.
 
 ### Build setup (2026-11)
 

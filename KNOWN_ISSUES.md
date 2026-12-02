@@ -649,8 +649,22 @@ plugin. What is short of that, or slower than it might be, is here.
   passes through, about 2300 of them here at some 270 instructions each, where the fill
   is 58000 pixels at 5. Where the last 7% are has not been looked for. See "Edgemaps on a
   RGB_565_sRGB canvas" in ROADMAP.md for what was done and what was left out.
-  A Cortex-M7, which this is asked for, has not been measured: no compiler or emulator for
-  it is on the machine yet.
+
+  As ARM code, by instructions for a frame, it is the other way: the opaque wave takes 4%
+  fewer than the kernel by hand did, the ring 17% fewer, the translucent wave 1% more on a
+  flat background and 12% fewer where no pixel is as the one before:
+
+      |                              | Old, by hand | Old, kernel sets | Now   |
+      |------------------------------|--------------|------------------|-------|
+      | Wave, opaque                 | 1.01M        | 0.99M            | 0.97M |
+      | Wave, translucent, flat back | 1.26M        | 2.51M            | 1.27M |
+      | Wave, translucent, rows back | 2.93M        | 2.51M            | 2.57M |
+      | Ring                         | 0.92M        | 0.93M            | 0.77M |
+
+  That is Thumb-2 code for ARMv7-A tuned for a Cortex-M7, built as a Linux program and run
+  by QEMU, which counts what is run and knows nothing of what it takes: no cycles, and no
+  cache, which a kernel that draws down columns leans on. It is not what a compiler for
+  bare metal makes for a Cortex-M7 either, though close. See ROADMAP.md for how.
 - **What the unit tests compare with.** Up to the tag `edgemaps-checkpoint-3` they had
   edgemaps draw what the edgemaps that were drew, to the level by ReferenceBackend. With
   those gone a wave is compared with the polygon between its lines, with a flipped blit of
