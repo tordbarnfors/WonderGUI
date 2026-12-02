@@ -124,8 +124,9 @@ Left to do, in the names of today:
    shader of its own, see "Rastermaps: the generators ported" under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
-4. **MetalBackend built and run,** which it has never been with these edgemaps, and
-   DX12Backend again after the names changed, see KNOWN_ISSUES.md.
+4. **DX12Backend built and run again** after the names changed, with its shaders made
+   again on Windows, see KNOWN_ISSUES.md. MetalBackend was 2026-12-02: all tests as on
+   VulkanBackend.
 5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
    took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
    is left but the tag.
@@ -1582,9 +1583,12 @@ Run after each of the two commits, on a Core i5-12500T with an Intel UHD 770 (Me
   KNOWN_ISSUES.md from before: Mipmapped_0.4, the two of ReadbackTests and
   CanvasWithoutAlpha, and DrawToRGB_565_linear on GL. Run after the names changed, with the
   shaders made again from the HLSL under its new names.
-- **Not built:** MetalBackend and DX12Backend, and what is only built on macOS or Windows.
-  Their code was changed by the same edits as the others and read through. The Metal
-  shaders are made again here. The DX12 bytecode is not, see KNOWN_ISSUES.md.
+- **Not built here:** MetalBackend and DX12Backend, and what is only built on macOS or
+  Windows. Their code was changed by the same edits as the others and read through. The
+  Metal shaders are made again here. The DX12 bytecode is not, see KNOWN_ISSUES.md.
+- **MetalBackend built and run by Tord the same day** (Cocoa/Metal): one error, MetalEdgemap
+  reading a protected member of MetalBackend that the old class was a friend for (3bf8e00b),
+  then all 309 tests of gfxdevicetester with the 4 differing that differ on VulkanBackend.
 - **Timed on VulkanBackend, where it is as before the names changed:** rings 230, 208, 273
   and 161 us for 229, 209, 273 and 160, the chart 2.25 ms for 2.26, the mosaic 15.9 ms for
   15.9, boxes 161, 139 and 21.8 us for 160, 138 and 21.8, a wave 178 us for 179, and through

@@ -362,6 +362,10 @@ Few pixels each, far off. Several are of nearest sampling by their names, so a g
 texel D3D12 and Metal pick at the border between two, where GL and Vulkan pick the other. Not
 looked into.
 
+On the Mac that ran all tests 2026-12-02 (Cocoa/Metal, after 3bf8e00b) none of the nine
+differs: BlitGridNear and the three of palettes are OK, the other five have specks, of 1 to 20
+pixels. Whether that is another Mac or something that has changed is not known.
+
 At d9508fe6 MetalBackend has the same twelve, and Rectangles of ReadbackTests, which is new.
 SdlGpuBackend with Metal has the six of BlitGridNear, SamplingTests and WarpTests by the same
 amounts, and specks for the three of palettes. So has SdlGpuBackend with D3D12 (Arc B580).
@@ -587,9 +591,12 @@ plugin. What is short of that, or slower than it might be, is here.
   What the pixel has of them stands for all of it. The same goes for a pixel across the
   seam of an edgemap that is not Layout::Simple in a Warpmap with a period across its
   rows: the rows on the other side of the seam are not looked at.
-- **MetalBackend has never been compiled or run with them,** as it doesn't build on the
-  machine they were written on. Its shaders are made there, its classes written from those
-  of the other backends. To be built and run by Tord.
+- **MetalBackend is built and run with them, on one Mac and not timed** (Tord, Cocoa/Metal,
+  2026-12-02): all of gfxdevicetester, 309 tests, of which 4 differ, the four that differ
+  on VulkanBackend on an Intel UHD 770: Mipmapped_0.4, Readback and Rectangles of
+  ReadbackTests and CanvasWithoutAlpha of BlendRuleTests. The edgemap suites are OK, and
+  EdgemapWarpTests has specks as on VulkanBackend. It was the first time its edgemap
+  classes were compiled, and took one fix (3bf8e00b).
 - **DX12Backend has not been built or run since the names changed** (2026-12-02). It ran all
   tests on an Intel Arc the day before, as edgemaps. Its bytecode was not made again:
   the table in `wax_dx12shaders.cpp` was edited by hand, the old shaders taken out and the
