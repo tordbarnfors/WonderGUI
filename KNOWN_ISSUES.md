@@ -639,7 +639,7 @@ plugin. What is short of that, or slower than it might be, is here.
 
   "Rows back" has another color in each row behind the wave, so that no pixel is as the
   one before it down a column. Most of what an opaque wave costs is the pixels an edge
-  passes through, about 2300 of them here at some 250 instructions each, where the fill
+  passes through, about 2300 of them here at some 270 instructions each, where the fill
   is 58000 pixels at 5. Where the last 7% are has not been looked for. See "Edgemaps on a
   RGB_565_sRGB canvas" in ROADMAP.md for what was done and what was left out.
   A Cortex-M7, which this is asked for, has not been measured: no compiler or emulator for
