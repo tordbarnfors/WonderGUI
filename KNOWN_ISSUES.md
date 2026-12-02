@@ -622,9 +622,28 @@ plugin. What is short of that, or slower than it might be, is here.
 - **`GpuBackend::CanvasConstants` has a value not in use,** `edgemapPitch`, which the shader
   of the edgemaps that were read. It is left so that the constants of the shaders are as
   they were on the backends that can't be run here.
-- **No kernel written by hand draws them on a RGB_565_sRGB canvas.**
-  `addExtraSoftKernelsForBGR565sRGBCanvas()` had one for segments, for BlendMode::Blend with
-  flat colors, which went with them. The kernels of the kernel sets draw there. Not timed.
+- **On a RGB_565_sRGB canvas a translucent color over a flat background takes three times
+  what it did.** `addExtraSoftKernelsForBGR565sRGBCanvas()` had a kernel written by hand
+  for segments, for BlendMode::Blend with flat colors, which went with the edgemaps that
+  were. What it gained was in runs of a color that is not opaque: a pixel that was as the
+  one before it got what that one became, with nothing worked out. Timed on a Core
+  i5-12500T, with the kernels of `addBaseSoftKernelsForBGR565sRGBCanvas()` and the extras,
+  a wave of 440 x 220 pixels with an outline on a canvas of 480 x 272, and a donut of 200
+  pixels with five slices. Time, and instructions for a frame by callgrind, as nothing here
+  runs ARM code:
+
+      |                              | Old, by hand | Old, kernel sets | Now          |
+      |------------------------------|--------------|------------------|--------------|
+      | Wave, opaque                 |  51 us 0.95M |  52 us 0.94M     |  60 us 1.13M |
+      | Wave, translucent, flat back |  57 us 1.25M | 210 us 3.53M     | 168 us 3.33M |
+      | Wave, translucent, rows back | 170 us 3.34M | 219 us 3.53M     | 176 us 3.33M |
+      | Ring                         |  40 us 0.80M |  42 us 0.86M     |  46 us 1.00M |
+
+  "Rows back" has another color in each row behind the wave, so that no pixel is as the
+  one before it down a column. The opaque wave and the ring take 16-20% more than they did
+  with either of the old kernels, so that is not for the kernel written by hand: it is in
+  the pixels an edge passes through, which are most of what an opaque wave costs.
+  A Cortex-M7, which this is asked for, has not been measured.
 - **What the unit tests compare with.** Up to the tag `edgemaps-checkpoint-3` they had
   edgemaps draw what the edgemaps that were drew, to the level by ReferenceBackend. With
   those gone a wave is compared with the polygon between its lines, with a flipped blit of
