@@ -913,8 +913,12 @@ the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are 
   were several pieces. `pieces()` is gone: `edgemap()` is the edgemap, null if there is nothing
   to draw, and `offset()` where its top-left corner goes. `draw()` is as before. Where the shape
   has no color nothing is drawn: with `BlendMode::Replace` the corners outside a ring are left
-  as they were, where they were written transparent. A ring takes any number of slices, up to
-  64 in a quarter.
+  as they were, where they were written transparent. A ring takes up to 240 slices
+  (`EdgemapRing::c_maxSlices`), where it took 64 in a quarter. Circles and corners are followed
+  within `Blueprint::tolerance`, 4/64 pixel if not set, and level edges between pixel rows are
+  where the spec has them, where they were moved to the nearest row: a shape that is not on
+  whole pixels looks as `drawRing()` and `drawRoundedBox()` draw it. `update()` writes the
+  whole edgemap when more than colors have changed.
 - **`AreaChart`, `AreaScrollChart`, `EdgemapDisplay`, `CircleSkin`, `PieMeterSkin`** and the
   legacy charts have the interface they had. `EdgemapDisplay` shows the new edgemaps.
 

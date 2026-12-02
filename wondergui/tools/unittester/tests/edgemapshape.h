@@ -20,6 +20,7 @@ private:
 	bool boxUpdateTest(std::ostream& output);
 	bool boxNothingDrawnTest(std::ostream& output);
 	bool boxDrawnTwiceTest(std::ostream& output);
+	bool toleranceTest(std::ostream& output);
 	bool replaceTest(std::ostream& output);
 	bool skinsTest(std::ostream& output);
 };

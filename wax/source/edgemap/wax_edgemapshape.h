@@ -44,7 +44,7 @@ namespace wax
 	/**
 	 * @brief Base class for shapes made into an edgemap.
 	 *
-	 * The shape is made into an edgemap when generated, so drawing it is just drawing a
+	 * The shape is made into an edgemap when generated, so drawing it is just drawing an
 	 * edgemap.
 	 *
 	 * Changes to the shape reach its edgemap only when generate() is called, which draw() does
@@ -55,9 +55,14 @@ namespace wax
 	 * in its place instead, so a shape can be drawn several times with different settings within
 	 * the same canvas update.
 	 *
-	 * The edgemap covers the pixels the shape has anything in, and offset() tells where its
-	 * top-left corner is. Positions are given in spx, but an edgemap is drawn at whole pixels,
-	 * so offset() is whole pixels and the offset given to draw() is rounded.
+	 * The edgemap covers the pixels the shape may have anything in, and offset() tells where
+	 * its top-left corner is. Positions are given in spx, but an edgemap is drawn at whole
+	 * pixels, so offset() is whole pixels and the offset given to draw() is rounded.
+	 *
+	 * The edges of the edgemap are straight through a band of a row. A row is one band where
+	 * that is enough. It is divided into more where the shape has a level edge or the top or
+	 * bottom of a circle inside the row, and where an edge would stray more than the tolerance
+	 * of the shape from a straight one, as a curve does and an edge that turns.
 	 *
 	 * Subclasses describe the shape, see below.
 	 */
@@ -77,7 +82,7 @@ namespace wax
 
 		//.____ Content _____________________________________________________
 
-		Edgemap_p	edgemap() const { return m_pEdgemap; }		// As of the last generate(), null if there is nothing to draw.
+		Edgemap_p	edgemap() const { return m_pEdgemap; }			// As of the last generate(), null if there is nothing to draw.
 		CoordSPX	offset() const { return m_offset; }				// Of its top-left corner, whole pixels.
 
 		virtual void	generate();									// Makes changes since the last generate() into the edgemap, see above.
@@ -92,84 +97,86 @@ namespace wax
 
 		static EdgemapFactory_p	_factoryOrDefault( EdgemapFactory * pFactory );
 
-		//.____ Building pieces _____________________________________________
+		//.____ What a subclass tells of its shape __________________________
 		//
-		// A subclass describes its shape as pieces, rectangles of pixels that don't overlap, and
-		// for each piece the regions met along lines through it. _buildPieces() builds what it
-		// lays out, which generate() then writes into the edgemap. Samples are taken along the
-		// lines between the rows of a piece, and the regions between them become what is between
-		// the edges of those rows.
+		// A shape is the regions met along any row through it: _regions() gives them for the
+		// row at height y, in pixels of the canvas, from the left side of the area of the
+		// shape to its right side. A region is what is between two edges of the shape, with a
+		// color or none.
 		//
-		// The regions of a piece are the same ones on all of its lines, in the same order, which
-		// is what a piece is for: where they change, another piece begins. Edges are cut off at
-		// the sides of their piece, so an edge may be given as going outside it.
+		// From one row to the next the regions are to be the same ones, in the same order,
+		// each a little wider or narrower, which is what lets an edge be drawn from where a
+		// region ends in one row to where it ends in the other. A region that isn't met by a
+		// row is therefore given all the same, without width. The heights where that can't be
+		// kept, since regions begin or end or an edge is level, are the events of the shape,
+		// given to _setShape(). _regions() is asked for rows a little above and below an
+		// event, and for the middle of the 64th of a row that an event between two 64ths is in.
 		//
-		// Since edges are straight between samples, pieces should be laid out so that curves run
-		// mostly along their lines.
+		// Edges that curve are followed within the tolerance, by what the middle of a band
+		// tells. An edge that turns sharply needs more: where it does so at a height that is
+		// the same for the whole shape, such as the top of a circle, that height is given as
+		// an event. Where it does so here and there, such as where a line meets a circle, the
+		// regions tell by counting the turns.
 
 		struct Region
 		{
-			uint32_t	key;			// Identifies the region. Unique along a line, the same on all lines through a piece.
-			int			color;			// Index of the region's color, -1 if nothing is drawn.
-			double		end;			// Where it ends along the line, in pixels from the start of the line.
+			int			color;			// Index of its color, -1 if nothing is drawn.
+			int			turns;			// A number that is one higher or lower for each sharp turn its end has made, from one row to another.
+			double		end;			// Where it ends, in pixels from the left side of the area.
 		};
 
-		// Regions along a line through a piece: a row at y = pos from x = begin to x = end. bRow
-		// is always true, as an edgemap has its edges going from row to row. Lines at the edges
-		// of a piece are moved a tiny bit into it.
+		// The vector comes as an earlier call left it, and is to be set to the regions of the row,
+		// none if the row is above or below the shape.
 
-		using RegionFunc = std::function<void( const RectI& piece, bool bRow, double pos, double begin, double end, std::vector<Region>& regions )>;
+		virtual void	_regions( double y, std::vector<Region>& regions ) const = 0;
 
-		struct Layout
-		{
-			RectI		rect;			// Pixels on canvas.
-			bool		bRows = true;	// Lines are rows. Always.
-		};
+		// To be called when the shape has changed. area is the pixels it may have anything in,
+		// pEvents the heights of its events in any order. bSameEdges tells that only colors
+		// have changed since the last call, and that each of them is drawn or not as it was:
+		// then the colors are all that is set. tolerance is the most a curve may stray from
+		// an edge, in spx.
 
-		enum class BuildResult
-		{
-			Ok,
-			TooManySegments				// Regions don't fit an edgemap. Nothing is changed.
-		};
+		void		_setShape( const RectI& area, const Color * pColors, int nColors, const double * pEvents, int nEvents,
+							   EdgemapFactory * pFactory, spx tolerance, bool bSameEdges );
 
-		static constexpr int	c_maxPieceSegments = 128;		// What a piece can have across it.
+		// Makes what was set into the edgemap, if anything was. False if that could not be done.
 
-		// Builds the pieces, kept until generate() writes them into an edgemap made with pFactory.
-
-		BuildResult	_buildPieces( const std::vector<Layout>& layout, const RegionFunc& regions, const Color * pColors, EdgemapFactory * pFactory );
-
-		// Writes the pieces built into the edgemap, if any. Returns false if that could not be done.
-
-		bool		_applyBuilds();
-
-		struct Build				// A piece built, before it is written into the edgemap.
-		{
-			RectI					rect;
-			bool					bRows = true;
-			bool					bEmpty = true;			// Nothing is drawn.
-			std::vector<Color>		colors;					// Of the segments, Color::Undefined where nothing is drawn.
-			std::vector<spx>		samples;				// Edges of the first sample, then of the second and so on.
-			std::vector<uint8_t>	indexes;				// Which color of the edgemap each segment has, 0 for none. Set when written.
-		};
-
-		bool		_buildPiece( const Layout& layout, const RegionFunc& regions, const Color * pColors, Build& out );
-		bool		_applyPieces( std::vector<Build>& builds, EdgemapFactory * pFactory );
-
-		// Called for each piece built, for a subclass to change edges that are straight between
-		// samples and need another slope to look right. Edges must stay in order along a line, but
-		// can go outside the piece. Samples are as in Build.
-
-		virtual void	_adjustSamples( const Layout& layout, int nEdges, spx * pSamples ) const {}
+		bool		_write();
 
 		Edgemap_p			m_pEdgemap;
 		CoordSPX			m_offset;
 
-		std::vector<Build>	m_stored;			// What the edgemap was written from, to tell what has changed.
-		std::vector<Color>	m_storedColors;		// The colors it has.
+	private:
 
-		bool				m_bBuilt = false;	// Pieces built by _buildPieces() not yet written.
-		std::vector<Build>	m_builds;
-		EdgemapFactory_p	m_pBuildFactory;
+		using Regions = std::vector<Region>;
+
+		void		_writeRows( const uint8_t * pIndexes );
+		void		_writeBand( double rowY, int begin, int end, const Regions& top, const Regions& bottom, int depth, bool bEventAbove, bool bEventBelow );
+		void		_addBand( int height, const Regions& top, const Regions& bottom );
+		void		_endRow();
+		Regions&	_scratch( int index );
+		void		_regionsAt( double y, Regions& regions ) const;
+
+		RectI				m_area;
+		std::vector<Color>	m_colors;
+		std::vector<double>	m_events;					// In order.
+		EdgemapFactory_p	m_pFactory;
+		double				m_tolerance = 4 / 64.0;		// Pixels.
+		bool				m_bChanged = false;			// Something to write.
+		bool				m_bEdgesChanged = false;	// More than colors.
+
+		// While writing.
+
+		struct BandEdge { spx top, bottom; int color; };
+		struct Band { int height, firstEdge, nEdges; };
+		struct Break { int begin, end; };				// 64ths of a row that an event is in, or between if begin and end are the same.
+
+		const uint8_t *			m_pIndexes = nullptr;	// Color of the edgemap for each color of the shape, 0 for none.
+		std::vector<Band>		m_rowBands;
+		std::vector<BandEdge>	m_rowEdges;
+		std::vector<Break>		m_breaks;
+		std::vector<Regions>	m_scratchRegions;
+		bool					m_bAnythingWritten = false;
 	};
 
 } // namespace wax

@@ -124,21 +124,15 @@ Left to do, in the names of today:
    shader of its own, see "Rastermaps: the generators ported" under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
-4. **EdgemapRing and EdgemapBox written straight into rows,** in place of the pieces they are
-   laid out as, see "EdgemapRing and EdgemapBox are built as the edgemaps before them had
-   to be" in KNOWN_ISSUES.md for what that costs in pixels. For every row the circles, lines
-   and sides that pass it are known, so its edges can be written with `beginRow()`,
-   `addBand()` and `addEdge()` as they are worked out: a band ends where a circle turns, where
-   a line meets a circle or the center, where a level edge is, and where a curve would stray
-   more than a tolerance from the edge across the band. No pieces, no seams between them, no
-   slopes made up where a circle turns and nothing moved to pixel rows, and Tints as an
-   edgemap has them. Proposed to Tord 2026-12-02, not decided.
-5. **DX12Backend built and run again** after the names changed, with its shaders made
+4. **DX12Backend built and run again** after the names changed, with its shaders made
    again on Windows, see KNOWN_ISSUES.md. MetalBackend was 2026-12-02: all tests as on
    VulkanBackend.
-6. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
+5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
    took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
    is left but the tag.
+6. **EdgemapRing and EdgemapBox:** Tints, an update that writes only what has changed, and
+   rings of many slices made faster, see "EdgemapRing and EdgemapBox: what is not as it is
+   to be yet" in KNOWN_ISSUES.md. And writing into an edgemap, which is 40% of making a box.
 
 ### Warpmaps
 
@@ -1658,6 +1652,85 @@ table of what it comes to is in KNOWN_ISSUES.md.
 - **Not done: the same on bare metal,** with `arm-none-eabi-g++ -mcpu=cortex-m7` and
   `qemu-system-arm -M mps2-an500`, which is the code the target gets. Wax has to be built
   for newlib for that, with a start-up and a linker script for the board.
+
+
+### EdgemapRing and EdgemapBox written row by row (2026-12-02)
+
+Asked by Tord before the branch was merged: do the subclasses of EdgemapShape use edgemaps as
+they can be used, with a figure in one part and bands for circles that are round? They did
+not: they laid a shape out as pieces with the same regions on every row, took a sample where
+each row begins and ends and had edges go straight between, which is what edgemaps of columns
+took. Tord's decisions: rewrite before the merge, a tolerance of 4/64 pixel to start with, and
+settable if that costs little in code and time. It is `Blueprint::tolerance` of both.
+
+- **A subclass tells what regions a row meets,** `_regions(y)`, from left to right with where
+  each ends, and EdgemapShape writes the rows. The regions on the line between two rows are
+  worked out once for both. Those in the middle of a band tell if edges straight through it
+  are within the tolerance of the shape, measured across the edge, and if not the band is
+  halved, down to a 64th of a row. EdgemapShape is 700 lines where it was 830, EdgemapRing
+  600 where it was 1250 and EdgemapBox 370 where it was 790, headers and licenses counted.
+- **The same regions in every row.** An edge is drawn from where a region ends at the top of a
+  band to where it ends at the bottom, so the rows of a band are to have the same regions.
+  A region a row doesn't reach is given without width: the hub in a row above it, a slice
+  whose lines the row meets outside the room for slices. Where that can't be kept the shape
+  has an event, a height given to `_setShape()`: level edges, the center of a ring where rows
+  turn from the slices above it to those below, and the top and bottom of each circle. A row
+  is cut at an event on a 64th of it, with the regions a little above the event on one side
+  and a little below on the other. An event between two 64ths has that 64th written with
+  edges straight down.
+- **Tried first: regions with a key, and rows compared.** Rows with other keys had something
+  begin or end between them, and the 64th where was looked for by halving. No events to
+  tell of, but each such place took 12 rows worked out, and a ring has two for every line
+  between slices: 240 us to make a donut of 40 slices where the pieces took 77. It is 95 now.
+- **Where a line between slices meets a circle is not an event.** It would cut the row there
+  for every line. The slice ends where the line is, or where the room for slices begins or
+  ends if the line is outside it, so its end turns sharply inside a band. An edge that turns
+  is farthest from a straight one where it turns, up to twice what the middle of the band
+  tells, so the regions count their turns (`Region::turns`) and a band where an end has
+  turned once is held to half the tolerance, one where it has turned more is halved.
+- **The top of a circle has to be an event.** Without, a band with the top inside it has an
+  edge from nothing at its top to the width at its bottom, and the middle may tell nothing of
+  it: 13% off in the pixels at the top and bottom of every circle that was between rows, at
+  any tolerance. And an edge that leaves an event as a circle leaves its top is farthest from
+  a straight one a quarter into the band, a fifth farther than in the middle, which bands
+  next to an event are held to (`c_fromEvent`).
+- **A ring row has no search in it.** The lines a row above the center meets are those pointing
+  up, in the order they are met from the left, which is clockwise from 9 o'clock, and the
+  other way around below. Both lists are made when the spec is set, with the slope of each
+  line and the color left of it, so a row is a multiplication for each line. Before that each
+  row was cut where it met anything, the cuts sorted and each part told what it was by its
+  middle, with a division and a search through the slices: twice the time.
+- **`lround()` was a quarter of the time,** called for both ends of every region of every
+  band. Positions are not negative, so they are rounded by adding a half.
+- **Measured** against `drawRing()` and `drawRoundedBox()` by ReferenceBackend, canvas of 256 x
+  256, drawn by SoftBackend, Core i5-12500T, at the tolerance of 4/64. Worst pixel as a part
+  of full difference, pixels more than 1/16 off, bytes of the edgemap, and time to make it
+  and to draw it:
+
+      |                             | Pieces                       | Row by row                   |
+      |-----------------------------|------------------------------|------------------------------|
+      | Disc with outline, 200 px   | 11%   52   7.3 KB  30  26 us |  4%  0   5.8 KB  20  26 us   |
+      | Pie of 7 slices, 200 px     | 18%   23   7.2 KB  28  25 us |  4%  0   6.5 KB  29  26 us   |
+      | The same between pixels     | 46%   24   8.7 KB  34  30 us |  5%  0   6.8 KB  31  28 us   |
+      | Donut of 7, outline and hub | 25%  202  14.2 KB  48  44 us |  5%  0  10.6 KB  40  45 us   |
+      | Thin ring, 200 px           | 11%   52   5.7 KB  27  22 us |  5%  0   5.8 KB  19  23 us   |
+      | Donut of 40 slices          | 82%  163  21.0 KB  77  57 us |  3%  0  16.3 KB  95  55 us   |
+      | Donut of 24 px              | 39%   52   3.0 KB  10   9 us |  5%  0   3.3 KB  12  11 us   |
+      | Button 200 x 60             | 11%   16   0.8 KB   7   7 us |  4%  0   1.1 KB   6   8 us   |
+      | Panel 220 x 180, off pixels | 42%  733   1.9 KB  17  16 us |  6%  1   2.1 KB  15  19 us   |
+      | Pill 120 x 40, outline 1.5  | 50%  208   1.1 KB   5   8 us |  3%  0   1.4 KB   5   9 us   |
+      | Box 24 x 24                 | 31%   67   0.5 KB   3   6 us |  6%  0   0.7 KB   3   6 us   |
+
+  At a tolerance of 2/64 the worst pixel is 2-3% off, for up to 25% more bytes and time to
+  make. At 1/64 it is 1-2%, which is what SoftBackend is from ReferenceBackend when it draws
+  the ring itself, for up to 70% more bytes and 60% more time, small shapes the most. Boxes
+  are 0.2-0.3 KB larger than as pieces and take up to 3 us more to draw, as their corners
+  have two to three bands in a row where they had one. Unit tests hold rings and boxes to
+  the tolerance (`c_within16th`, `toleranceTest`), and gfxdevicetester differs where it did:
+  10 tests on SoftBackend, 4 on Vulkan and SDL_GPU, 5 on GL, of 309. Not built for DX12 or
+  Metal.
+- **Not done:** an update that writes only the rows that have changed, and Tints. See
+  KNOWN_ISSUES.md.
 
 ### Build setup (2026-11)
 

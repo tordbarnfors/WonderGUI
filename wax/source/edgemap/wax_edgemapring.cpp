@@ -31,27 +31,7 @@ namespace wax
 	const TypeInfo EdgemapRing::TYPEINFO = { "EdgemapRing", &EdgemapShape::TYPEINFO };
 
 	static const double c_pi = 3.14159265358979323846;
-
-	// How far into a row a circle must reach at its top or bottom for its edges there to start on the
-	// line of the row, see EdgemapRing::_adjustSamples().
-
-	static const double c_apexFlatFromRow = 0.875;
-	static const double c_apexFlatMax = 0.25;			// How far from the center they start at most, relative to the width on the next line.
-
-	static const double c_inset = 1.0 / 4096;			// How far lines at the edges of a piece are moved into it, see EdgemapShape.
-	static const double c_nudge = 1.0 / 4096;			// How far from the center a quarter ends.
-	static const int	c_minDirectSize = 4 * 64;		// Smaller than this and pieces may not reach the center, which only the general way handles.
-	static const int	c_maxOrder = 64;				// Slices met in a quarter, at most.
-
-	// Keys of regions: what part of the ring, which side of the center and for slices which slice
-	// or gap in what turn around the center.
-
-	enum RegionBand : uint32_t { Nothing = 0, Back, OuterOutline, Slices, InnerOutline, Hub };
-
-	static uint32_t regionKey( uint32_t band, int side, int turn = 0, int interval = 0 )
-	{
-		return band | (uint32_t(side) << 3) | (uint32_t(turn + 8) << 4) | (uint32_t(interval) << 8);
-	}
+	static const double c_pastCenter = 1e-9;				// How far below the center a row through it is taken to be. Pixels.
 
 	//____ create() ______________________________________________________________
 
@@ -59,7 +39,7 @@ namespace wax
 	{
 		EdgemapRing_p p( new EdgemapRing(blueprint) );
 
-		if (!p->_setSpec(spec) || !p->_applyBuilds())
+		if (!p->_setSpec(spec) || !p->_write())
 			return nullptr;
 
 		return p;
@@ -67,7 +47,7 @@ namespace wax
 
 	//____ constructor ___________________________________________________________
 
-	EdgemapRing::EdgemapRing( const Blueprint& bp ) : m_pFactory(_factoryOrDefault(bp.factory))
+	EdgemapRing::EdgemapRing( const Blueprint& bp ) : m_pFactory(_factoryOrDefault(bp.factory)), m_tolerance(bp.tolerance)
 	{
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
@@ -87,8 +67,8 @@ namespace wax
 	 * The change reaches the edgemap when generated, see EdgemapShape. If only colors have
 	 * changed, only they are set. Otherwise the edgemap is written anew.
 	 *
-	 * @return False if the spec is invalid or has too many slices in a quarter, in which case
-	 * the ring is left as it was.
+	 * @return False if the spec is invalid, has more than c_maxSlices slices or is too wide
+	 * for an edgemap, in which case the ring is left as it was.
 	 */
 
 	bool EdgemapRing::update( const RingSpec& spec )
@@ -107,36 +87,42 @@ namespace wax
 			return false;
 		}
 
-		if (m_bHasSpec && _isSameSpec(spec))
-			return true;
-
-		RingSpec oldSpec = m_spec;
-		m_previousSlices = m_slices;
-		oldSpec.pSlices = m_previousSlices.data();
-
-		_prepare(spec);
-
-		bool bOk;
-
-		if (!m_bSquare && spec.rect.w >= c_minDirectSize && spec.rect.h >= c_minDirectSize)
-			bOk = _buildDirectly();
-		else
+		if (spec.nSlices > c_maxSlices)
 		{
-			auto regions = [this](const RectI& piece, bool bRow, double pos, double begin, double end, std::vector<Region>& out)
-			{
-				_regions(piece, bRow, pos, begin, end, out);
-			};
-
-			bOk = _buildPieces(m_layout, regions, m_colors.data(), m_pFactory) == BuildResult::Ok;
-		}
-
-		if (!bOk)
-		{
-			_prepare(oldSpec);
-			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Too many slices in a quarter of the ring.",
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Too many slices for a ring.",
 				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 			return false;
 		}
+
+		if (spec.rect.w > Edgemap::maxWidth() * 64)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Ring is too wide for an edgemap.",
+				this, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
+
+		if (m_bHasSpec && _isSameSpec(spec))
+			return true;
+
+		const bool bSameEdges = m_bHasSpec && _isSameEdges(spec);
+
+		_prepare(spec);
+
+		// Level edges, the center, and the top and bottom of each circle.
+
+		double	events[13] = { m_top, m_bottom, m_centerY, m_insetTop, m_insetBottom };
+		int		nEvents = m_bSquare ? 5 : 3;
+
+		for (int i = m_bSquare ? 2 : 0; i < 4; i++)
+		{
+			if (m_radius[i] > 0)
+			{
+				events[nEvents++] = m_centerY - m_radius[i];
+				events[nEvents++] = m_centerY + m_radius[i];
+			}
+		}
+
+		_setShape(m_area, m_colors.data(), int(m_colors.size()), events, nEvents, m_pFactory, m_tolerance, bSameEdges);
 
 		m_bHasSpec = true;
 		return true;
@@ -146,465 +132,49 @@ namespace wax
 
 	bool EdgemapRing::_isSameSpec( const RingSpec& spec ) const
 	{
-		if (spec.rect != m_spec.rect || spec.thickness != m_spec.thickness || spec.outline != m_spec.outline || spec.start != m_spec.start
-			|| spec.nSlices != m_spec.nSlices || spec.bSquare != m_spec.bSquare || spec.outlineColor != m_spec.outlineColor
-			|| spec.hubColor != m_spec.hubColor || spec.backColor != m_spec.backColor)
+		if (!_isSameEdges(spec) || spec.outlineColor != m_spec.outlineColor || spec.hubColor != m_spec.hubColor || spec.backColor != m_spec.backColor)
 			return false;
 
 		for (int i = 0; i < spec.nSlices; i++)
-			if (spec.pSlices[i].size != m_slices[i].size || spec.pSlices[i].color != m_slices[i].color)
+			if (spec.pSlices[i].color != m_slices[i].color)
 				return false;
 
 		return true;
 	}
 
-	//____ _cacheCircles() _______________________________________________________
-	/*
-		Works out where circles and the rect cross the lines of the pieces. Only needs doing when
-		they change, not when slices do.
-	*/
+	//____ _isSameEdges() ________________________________________________________
+	// The same ring but for its colors, each of which is drawn or not as it was.
 
-	void EdgemapRing::_cacheCircles()
+	bool EdgemapRing::_isSameEdges( const RingSpec& spec ) const
 	{
-		const RingSpec& spec = m_spec;
-
-		if (m_bCirclesCached && m_cachedRect == spec.rect && m_cachedThickness == spec.thickness && m_cachedOutline == spec.outline
-			&& m_bCachedQuarters == m_bQuarters && m_bCachedHalves == m_bHalves)
-			return;
-
-		m_bCirclesCached = true;
-		m_cachedRect = spec.rect;
-		m_cachedThickness = spec.thickness;
-		m_cachedOutline = spec.outline;
-		m_bCachedQuarters = m_bQuarters;
-		m_bCachedHalves = m_bHalves;
-
-		bool bSplit = m_bQuarters || m_bHalves;
-
-		m_directPieces.clear();
-
-		for (int l = 0; l < (int)m_layout.size(); l++)
-		{
-			const RectI& rect = m_layout[l].rect;
-
-			if (rect.w <= 0 || rect.h <= 0)
-				continue;
-
-			m_directPieces.emplace_back();
-			DirectPiece& piece = m_directPieces.back();
-
-			int nLines = rect.h + 1;
-
-			piece.layout = l;
-			piece.side = !bSplit ? 0 : rect.x < m_splitX ? -1 : 1;
-			piece.bTop = rect.y < m_splitY;
-			piece.nCrossings = piece.side == 0 ? 10 : 5;
-			piece.begin = rect.x;
-			piece.across.resize(nLines);
-			piece.crossings.resize(nLines * piece.nCrossings);
-
-			double begin = rect.x;
-			double end = rect.x + rect.w;
-			spx length = rect.w * 64;
-
-			auto toSamples = [begin, length](double x) { return std::clamp(spx(std::lround((x - begin) * 64)), spx(0), length); };
-
-			for (int i = 0; i < nLines; i++)
-			{
-				double pos = rect.y + i;
-				if (i == 0)
-					pos += c_inset;
-				else if (i == nLines - 1)
-					pos -= c_inset;
-
-				if (m_bQuarters)
-					pos = piece.bTop ? std::min(pos, m_centerY - c_nudge) : std::max(pos, m_centerY + c_nudge);
-
-				double across = pos - m_centerY;
-				piece.across[i] = across;
-
-				bool bInRect = pos >= m_rowTop && pos < m_rowBottom;
-
-				double width[4];								// From center to where each circle crosses the line, negative if it doesn't.
-
-				for (int r = 0; r < 4; r++)
-				{
-					width[r] = bInRect && m_radius[r] > 0 && std::abs(across) < m_radius[r] ? std::sqrt(m_radius[r] * m_radius[r] - across * across) : -1.0;
-
-					if (bSplit && width[r] <= c_nudge)
-						width[r] = -1.0;
-				}
-
-				spx* pOut = &piece.crossings[i * piece.nCrossings];
-
-				if (piece.side <= 0)
-				{
-					double missing = piece.side == 0 ? m_centerX : end;			// Where a layer missing from the line is.
-
-					*pOut++ = toSamples(bInRect ? m_left : missing);
-					for (int r = 0; r < 4; r++)
-						*pOut++ = toSamples(width[r] >= 0.0 ? m_centerX - width[r] : missing);
-				}
-
-				if (piece.side >= 0)
-				{
-					double missing = piece.side == 0 ? m_centerX : begin;
-
-					for (int r = 3; r >= 0; r--)
-						*pOut++ = toSamples(width[r] >= 0.0 ? m_centerX + width[r] : missing);
-					*pOut++ = toSamples(bInRect ? m_right : missing);
-				}
-
-			}
-
-			_slopeApexes(piece, rect);
-
-			// Layers with width anywhere in the piece.
-
-			for (int i = 0; i < nLines; i++)
-			{
-				const spx* pCrossings = &piece.crossings[i * piece.nCrossings];
-
-				spx prev = 0;
-				for (int c = 0; c < piece.nCrossings; c++)
-				{
-					if (pCrossings[c] > prev)
-						piece.present |= 1 << c;
-					prev = std::max(prev, pCrossings[c]);
-				}
-				if (length > prev)
-					piece.present |= 1 << piece.nCrossings;
-			}
-		}
-	}
-
-	//____ _slopeApexes() ________________________________________________________
-	/*
-		Gives the circles of a piece built directly the slope that _adjustSamples() gives edges
-		built the general way, see there. Here it is done to where the circles cross the lines,
-		before lines between slices are placed between them and layers are joined, so it is known
-		which circle is which and slices in the row follow along.
-	*/
-
-	void EdgemapRing::_slopeApexes( DirectPiece& piece, const RectI& rect )
-	{
-		static const double c_maxOvershoot = 256.0;		// Pixels, for a circle barely entering the row.
-
-		const int nCrossings = piece.nCrossings;
-
-		auto place = [nCrossings](spx* pLine, int c, spx sample)
-		{
-			pLine[c] = sample;
-
-			for (int k = 0; k < c; k++)
-				pLine[k] = std::min(pLine[k], sample);
-			for (int k = c + 1; k < nCrossings; k++)
-				pLine[k] = std::max(pLine[k], sample);
-		};
-
-		for (int i = 0; i < 4; i++)
-		{
-			double r = m_radius[i];
-
-			if (r <= 0)
-				continue;
-
-			for (int dir = -1; dir <= 1; dir += 2)		// Top, then bottom.
-			{
-				double apex = m_centerY + dir * r;
-				int outside = dir < 0 ? int(std::floor(apex)) : int(std::ceil(apex));
-				int inside = outside - dir;
-
-				if (outside < rect.y || outside > rect.y + rect.h || inside < rect.y || inside > rect.y + rect.h)
-					continue;
-
-				double across = inside - m_centerY;
-				if (std::abs(across) >= r)
-					continue;
-
-				double reach = std::abs(inside - apex);
-				double width = std::sqrt(r * r - across * across);
-
-				double start = reach >= c_apexFlatFromRow ? width * c_apexFlatMax * (reach - c_apexFlatFromRow) / (1 - c_apexFlatFromRow)
-														  : std::max(width * (1 - c_apexFlatFromRow / reach), -c_maxOvershoot);
-
-				int beyondLine = outside + dir;
-				bool bBeyond = start > 0.0 && beyondLine >= rect.y && beyondLine <= rect.y + rect.h;
-
-				spx* pOutside = &piece.crossings[(outside - rect.y) * nCrossings];
-				spx* pBeyond = bBeyond ? &piece.crossings[(beyondLine - rect.y) * nCrossings] : nullptr;
-
-				for (int side = -1; side <= 1; side += 2)
-				{
-					if ((piece.side < 0 && side > 0) || (piece.side > 0 && side < 0))
-						continue;
-
-					int c = side < 0 ? i + 1 : (piece.side == 0 ? 5 : 0) + 3 - i;
-
-					place(pOutside, c, spx(std::lround((m_centerX + side * start - piece.begin) * 64)));
-
-					if (pBeyond)
-						place(pBeyond, c, spx(std::lround((m_centerX - side * c_maxOvershoot - piece.begin) * 64)));
-				}
-			}
-		}
-	}
-
-	//____ _buildDirectly() ______________________________________________________
-	/*
-		Builds the pieces of a round ring from what is known about it, instead of from the regions
-		along each line. Along a line the layers are always in the same order and the slices of a
-		quarter in the order of their angles, with the lines between them only depending on the
-		angle. Layers and slices without any width in a piece are left out.
-
-		Returns false if a piece needs more segments than a piece can have, with nothing changed.
-	*/
-
-	bool EdgemapRing::_buildDirectly()
-	{
-		enum Layer { Outside, Back, OuterOutline, Slices, InnerOutline, Hub };
-
-		static const Layer c_layersIn[6] = { Outside, Back, OuterOutline, Slices, InnerOutline, Hub };
-		static const Layer c_layersOut[6] = { Hub, InnerOutline, Slices, OuterOutline, Back, Outside };
-		static const Layer c_layersWhole[11] = { Outside, Back, OuterOutline, Slices, InnerOutline, Hub, InnerOutline, Slices, OuterOutline, Back, Outside };
-
-		auto drawn = [this](int index) { return m_colors[index].isUndefined() ? -1 : index; };
-
-		_cacheCircles();
-
-		const int nIntervals = (int)m_intervals.size();
-
-		if ((int)m_directBuilds.size() < (int)m_directPieces.size())
-			m_directBuilds.resize(m_directPieces.size());
-
-		int nBuilds = 0;
-
-		for (const DirectPiece& piece : m_directPieces)
-		{
-			const RectI& rect = m_layout[piece.layout].rect;
-			const int nLines = rect.h + 1;
-			const spx length = rect.w * 64;
-
-			const Layer* pLayers = piece.side < 0 ? c_layersIn : piece.side > 0 ? c_layersOut : c_layersWhole;
-			const int nLayers = piece.nCrossings + 1;
-
-			Build& build = m_directBuilds[nBuilds];
-			build.colors.clear();
-			m_edgeSources.clear();
-
-			bool bEmpty = true;
-
-			auto addRegion = [&](int color, const spx* pEnds, int stride)
-			{
-				Color hiColor = color >= 0 ? m_colors[color] : Color::Undefined;
-
-				if (build.colors.empty() || hiColor != build.colors.back())
-				{
-					build.colors.push_back(hiColor);
-					m_edgeSources.push_back({ pEnds, stride });
-				}
-				else
-					m_edgeSources.back() = { pEnds, stride };
-
-				if (color >= 0)
-					bEmpty = false;
-			};
-
-			for (int l = 0; l < nLayers; l++)
-			{
-				if (!(piece.present & (1 << l)))
-					continue;
-
-				const spx* pEnds = l < piece.nCrossings ? piece.crossings.data() + l : nullptr;
-
-				switch (pLayers[l])
-				{
-					case Outside:
-						addRegion(-1, pEnds, piece.nCrossings);
-						break;
-					case Back:
-						addRegion(drawn(0), pEnds, piece.nCrossings);
-						break;
-					case OuterOutline:
-					case InnerOutline:
-						addRegion(drawn(1), pEnds, piece.nCrossings);
-						break;
-					case Hub:
-						addRegion(drawn(2), pEnds, piece.nCrossings);
-						break;
-
-					case Slices:
-					{
-						if (!m_bSlices)
-						{
-							addRegion(drawn(1), pEnds, piece.nCrossings);
-							break;
-						}
-
-						if (nIntervals == 1)
-						{
-							addRegion(m_intervals[0].color, pEnds, piece.nCrossings);
-							break;
-						}
-
-						// Slices of this quarter in the order of their angles, from where it begins.
-
-						const double quarterStart = piece.side > 0 ? (piece.bTop ? 0.0 : 0.25) : (piece.bTop ? 0.75 : 0.5);
-
-						double position = quarterStart - m_start;
-						position -= std::floor(position);
-
-						int interval = 0;
-						while (interval < nIntervals - 1 && position >= m_intervals[interval].end)
-							interval++;
-
-						int order[c_maxOrder];
-						double angles[c_maxOrder];			// Of the line after each slice in order.
-						int nOrder = 0;
-
-						double angle = quarterStart;
-						double left = 0.25;
-
-						while (true)
-						{
-							if (nOrder == c_maxOrder)
-								return false;
-
-							order[nOrder] = interval;
-
-							double span = m_intervals[interval].end - position;
-							if (span >= left)
-							{
-								nOrder++;
-								break;
-							}
-
-							angle += span;
-							left -= span;
-							angles[nOrder++] = angle;
-
-							position = m_intervals[interval].end;
-							if (++interval == nIntervals)
-							{
-								interval = 0;
-								position = 0.0;
-							}
-						}
-
-						const int nLinesBetween = nOrder - 1;
-
-						const spx* pBandBegin = l > 0 ? piece.crossings.data() + l - 1 : nullptr;
-						const spx* pBandEnd = pEnds;
-
-						const double* pAcross = piece.across.data();
-
-						if ((int)m_lineSamples.size() < nLines * nLinesBetween)
-						{
-							// All pointers into this buffer are from this piece, and none are made yet if it grows here.
-							m_lineSamples.resize(nLines * std::max(nLinesBetween, 8));
-						}
-
-						// Along a line, angles grow in the top quarters and shrink in the bottom ones.
-
-						const bool bReverse = !piece.bTop;
-						const double centerInSamples = (m_centerX - piece.begin) * 64;
-
-						for (int k = 0; k < nLinesBetween; k++)
-						{
-							double a = angles[bReverse ? nLinesBetween - 1 - k : k] * 2 * c_pi;
-							double slope = std::sin(a) / -std::cos(a) * 64;
-
-							spx* pOut = m_lineSamples.data() + k * nLines;
-							const spx* pBegin = pBandBegin;
-							const spx* pEnd = pBandEnd;
-
-							for (int i = 0; i < nLines; i++)
-							{
-								double low = *pBegin, high = *pEnd;
-								double x = centerInSamples + pAcross[i] * slope;
-								x = x < low ? low : x > high ? high : x;
-								pOut[i] = spx(x + 0.5);
-
-								pBegin += piece.nCrossings;
-								pEnd += piece.nCrossings;
-							}
-						}
-
-						// Those having width on some line make regions.
-
-						for (int k = 0; k < nOrder; k++)
-						{
-							int index = bReverse ? nOrder - 1 - k : k;
-
-							const spx* pFrom = k == 0 ? pBandBegin : m_lineSamples.data() + (k - 1) * nLines;
-							const spx* pTo = k == nLinesBetween ? pBandEnd : m_lineSamples.data() + k * nLines;
-							int fromStride = k == 0 ? piece.nCrossings : 1;
-							int toStride = k == nLinesBetween ? piece.nCrossings : 1;
-
-							bool bPresent = false;
-							for (int i = 0; i < nLines && !bPresent; i++)
-							{
-								if (pTo[i * toStride] > pFrom[i * fromStride])
-									bPresent = true;
-							}
-
-							if (bPresent)
-								addRegion(m_intervals[order[index]].color, pTo, toStride);
-						}
-						break;
-					}
-				}
-			}
-
-			int nGroups = (int)build.colors.size();
-
-			if (nGroups > c_maxPieceSegments)
+		if (spec.rect != m_spec.rect || spec.thickness != m_spec.thickness || spec.outline != m_spec.outline || spec.start != m_spec.start
+			|| spec.nSlices != m_spec.nSlices || spec.bSquare != m_spec.bSquare
+			|| spec.outlineColor.isUndefined() != m_spec.outlineColor.isUndefined()
+			|| spec.hubColor.isUndefined() != m_spec.hubColor.isUndefined()
+			|| spec.backColor.isUndefined() != m_spec.backColor.isUndefined())
+			return false;
+
+		for (int i = 0; i < spec.nSlices; i++)
+			if (spec.pSlices[i].size != m_slices[i].size || spec.pSlices[i].color.isUndefined() != m_slices[i].color.isUndefined())
 				return false;
 
-			if (bEmpty)
-				continue;
-
-			if (nGroups == 1)
-				build.colors.push_back(build.colors.back());
-
-			int nEdges = (int)build.colors.size() - 1;
-
-			build.rect = rect;
-			build.bRows = true;
-			build.bEmpty = false;
-			build.samples.resize(nLines * nEdges);
-
-			for (int e = 0; e < nEdges; e++)
-			{
-				spx* pOut = build.samples.data() + e;
-
-				if (nGroups == 1)
-				{
-					for (int i = 0; i < nLines; i++, pOut += nEdges)
-						*pOut = length;
-				}
-				else
-				{
-					const spx* pIn = m_edgeSources[e].pSamples;
-					const int stride = m_edgeSources[e].stride;
-
-					for (int i = 0; i < nLines; i++, pOut += nEdges, pIn += stride)
-						*pOut = *pIn;
-				}
-			}
-
-			nBuilds++;
-		}
-
-		m_directBuilds.resize(nBuilds);
-		m_builds.swap(m_directBuilds);
-		m_pBuildFactory = m_pFactory;
-		m_bBuilt = true;
 		return true;
+	}
+
+	//____ _intervalAt() _______________________________________________________
+	// The slice or gap a number of turns from start.
+
+	int EdgemapRing::_intervalAt( double turns ) const
+	{
+		int interval = 0;
+
+		while (interval < int(m_intervals.size()) - 1 && turns >= m_intervals[interval].end)
+			interval++;
+
+		return interval;
 	}
 
 	//____ _prepare() ____________________________________________________________
-	// Takes the spec and works out the geometry of the ring.
 
 	void EdgemapRing::_prepare( const RingSpec& spec )
 	{
@@ -653,29 +223,46 @@ namespace wax
 		double sliceRadius = m_bSquare ? std::min(m_centerX - m_insetLeft, m_centerY - m_insetTop) : m_radius[1];
 		m_bSlices = sliceRadius > m_radius[2];
 
-		// Angles quantized as Device passes them on, start and sizes in turns.
+		// Angles quantized as Device passes them on, start and sizes in turns. Doubles hold
+		// them and their sums exactly.
 
 		const double fullTurn = double(Backend::c_shapeFullTurn);
 
 		float start = std::isfinite(spec.start) ? spec.start - std::floor(spec.start) : 0.f;
-		m_start = (uint32_t(double(start) * fullTurn) % Backend::c_shapeFullTurn) / fullTurn;
+		const double startTurns = (uint32_t(double(start) * fullTurn) % Backend::c_shapeFullTurn) / fullTurn;		// Clockwise from 12 o'clock.
 
-		// Colors: back, outline, hub and slices. Undefined ones are not drawn.
-
-		auto isDrawn = [](Color color) { return !color.isUndefined(); };
+		// Colors: back, outline, hub and slices. What is between slices has the back color.
 
 		m_colors.clear();
 		m_colors.push_back(spec.backColor);
 		m_colors.push_back(spec.outlineColor);
 		m_colors.push_back(spec.hubColor);
 
-		int backColor = isDrawn(spec.backColor) ? 0 : -1;
+		// Slices and the gap after them, as positions in turns from start, and the line
+		// each begins at.
 
-		// Slices and the gap after them, as positions in turns from start.
+		struct Boundary
+		{
+			double	dirY;				// Negative if it points up, 0 if it is level.
+			double	slope;
+		};
 
 		m_intervals.clear();
-		m_boundaries.clear();
-		m_boundaries.push_back(m_start);
+
+		std::vector<Boundary> boundaries;
+
+		auto addBoundary = [&](double turns)
+		{
+			const double dirX = std::sin(turns * 2 * c_pi);
+			double dirY = -std::cos(turns * 2 * c_pi);
+
+			if (std::abs(dirY) < 1e-12)
+				dirY = 0;							// Level, which a quarter turn doesn't come out as.
+
+			boundaries.push_back({ dirY, dirY != 0 ? dirX / dirY : 0.0 });
+		};
+
+		addBoundary(startTurns);
 
 		double end = 0.0;
 		for (int i = 0; i < spec.nSlices; i++)
@@ -690,386 +277,184 @@ namespace wax
 				continue;
 
 			end = std::min(end + turns, 1.0);
-			m_intervals.push_back({ end, isDrawn(slice.color) ? 3 + i : -1 });
+			m_intervals.push_back({ end, 3 + i });
 
 			if (end < 1.0)
-				m_boundaries.push_back(m_start + end);
+				addBoundary(startTurns + end);
 		}
 
 		if (end < 1.0)
-			m_intervals.push_back({ 1.0, backColor });
+			m_intervals.push_back({ 1.0, 0 });
 
-		// Layout. Rows can't have a horizontal edge between them, only pieces can begin or end
-		// at one, so horizontal edges of rect, if a back color or square is drawn up to them,
-		// and of the inside of a square outline are moved to the nearest pixel line and pieces
-		// split there. A square outline gets a piece above and below the rest.
+		// The lines a row meets, from left to right: those pointing up for a row above the
+		// center, met clockwise from 9 o'clock, where an interval ends at the line the next
+		// begins at. Those pointing down for a row below it, met the other way around. The
+		// interval a row begins in is the one a step of the angle past 9 o'clock, or before it.
 
-		m_rowTop = std::round(m_top);
-		m_rowBottom = std::round(m_bottom);
-		m_rowInsetTop = std::round(m_insetTop);
-		m_rowInsetBottom = std::round(m_insetBottom);
+		auto fromStart = [&](double turns) { const double at = turns - startTurns; return at < 0 ? at + 1 : at; };
 
-		bool bRectEdges = m_bSquare || backColor >= 0;
+		const int nIntervals = int(m_intervals.size());			// Each begins at the boundary with its number.
 
-		// Without them, nothing is cut at the rows of the rect. The circle is inside it anyway, and
-		// rounding the rows would cut off where it reaches into a row past them.
+		m_above.lines.clear();
+		m_below.lines.clear();
 
-		if (!bRectEdges)
+		int interval = _intervalAt(fromStart(0.75));
+
+		for (int i = 0; i < nIntervals && nIntervals > 1; i++)
 		{
-			m_rowTop = std::floor(m_top);
-			m_rowBottom = std::ceil(m_bottom);
+			const int next = interval + 1 == nIntervals ? 0 : interval + 1;
+
+			if (boundaries[next].dirY >= 0)
+				break;
+
+			m_above.lines.push_back({ boundaries[next].slope, m_intervals[interval].color });
+			interval = next;
 		}
 
-		int left = int(std::floor(m_left));
-		int right = int(std::ceil(m_right));
-		int top = bRectEdges ? int(m_rowTop) : int(std::floor(m_top));
-		int bottom = bRectEdges ? int(m_rowBottom) : int(std::ceil(m_bottom));
+		m_above.lastColor = m_intervals[interval].color;
 
-		m_middleTop = top;
-		m_middleBottom = bottom;
+		interval = _intervalAt(fromStart(0.75 - 1 / fullTurn));
 
-		if (m_bSquare && outline > 0)
+		for (int i = 0; i < nIntervals && nIntervals > 1; i++)
 		{
-			m_middleTop = std::clamp(int(m_rowInsetTop), top, bottom);
-			m_middleBottom = std::clamp(int(m_rowInsetBottom), m_middleTop, bottom);
+			if (boundaries[interval].dirY <= 0)
+				break;
+
+			m_below.lines.push_back({ boundaries[interval].slope, m_intervals[interval].color });
+			interval = interval == 0 ? nIntervals - 1 : interval - 1;
 		}
 
-		// The middle is made of a piece for each quarter if there are slices to line up, split at
-		// the pixel lines nearest the center.
+		m_below.lastColor = m_intervals[interval].color;
 
-		m_bQuarters = m_bSlices && m_intervals.size() > 1;
+		// The pixels it may have anything in: its rect if that is its edge or has a color
+		// around the circle, otherwise the circle.
 
-		// Without slices it is enough with a left and a right piece, needed if a sample of a circle at
-		// its top or bottom is moved outside the piece, see _adjustSamples(). The edges of the left
-		// and right side would cross in a single piece.
-
-		m_bHalves = false;
-
-		for (int i = m_bSquare ? 2 : 0; i < 4 && !m_bQuarters && !m_bHalves; i++)
+		if (m_bSquare || !spec.backColor.isUndefined())
 		{
-			if (m_radius[i] > 0)
-			{
-				double apexTop = m_centerY - m_radius[i];
-				double apexBottom = m_centerY + m_radius[i];
-
-				m_bHalves = (std::floor(apexTop) + 1 - apexTop) < c_apexFlatFromRow || int(std::floor(apexTop)) > top
-							|| (apexBottom - std::ceil(apexBottom) + 1) < c_apexFlatFromRow || int(std::ceil(apexBottom)) < bottom;
-			}
-		}
-
-		m_splitX = std::clamp(int(std::lround(m_centerX)), left, right);
-		m_splitY = std::clamp(int(std::lround(m_centerY)), m_middleTop, m_middleBottom);
-
-		m_layout.clear();
-		m_layout.push_back({ RectI(left, top, right - left, m_middleTop - top) });
-
-		if (m_bQuarters)
-		{
-			int x = m_splitX, y = m_splitY;
-
-			m_layout.push_back({ RectI(left, m_middleTop, x - left, y - m_middleTop) });
-			m_layout.push_back({ RectI(x, m_middleTop, right - x, y - m_middleTop) });
-			m_layout.push_back({ RectI(left, y, x - left, m_middleBottom - y) });
-			m_layout.push_back({ RectI(x, y, right - x, m_middleBottom - y) });
-		}
-		else if (m_bHalves)
-		{
-			m_layout.push_back({ RectI(left, m_middleTop, m_splitX - left, m_middleBottom - m_middleTop) });
-			m_layout.push_back({ RectI(m_splitX, m_middleTop, right - m_splitX, m_middleBottom - m_middleTop) });
+			m_area.x = int(std::floor(m_left));
+			m_area.y = int(std::floor(m_top));
+			m_area.w = int(std::ceil(m_right)) - m_area.x;
+			m_area.h = int(std::ceil(m_bottom)) - m_area.y;
 		}
 		else
-			m_layout.push_back({ RectI(left, m_middleTop, right - left, m_middleBottom - m_middleTop) });
-
-		m_layout.push_back({ RectI(left, m_middleBottom, right - left, bottom - m_middleBottom) });
+		{
+			m_area.x = int(std::floor(m_centerX - outerRadius));
+			m_area.y = int(std::floor(m_centerY - outerRadius));
+			m_area.w = int(std::ceil(m_centerX + outerRadius)) - m_area.x;
+			m_area.h = int(std::ceil(m_centerY + outerRadius)) - m_area.y;
+		}
 	}
 
 	//____ _regions() ____________________________________________________________
-	// Regions along a line, see EdgemapShape::RegionFunc. The line is cut where it crosses an
-	// edge of the ring and each part classified at its middle.
+	/*
+		Regions along a row, see EdgemapShape. From the left: nothing, back, outline, slices,
+		inner outline, hub, and the same back out to the right. All of them are given for
+		every row through the rect, without width where the row doesn't reach them, such as
+		the hub in a row above it.
 
-	void EdgemapRing::_regions( const RectI& piece, bool bRow, double pos, double begin, double end, std::vector<Region>& regions ) const
+		The slices of a row are those met going around the center from 9 o'clock to
+		3 o'clock, above it or below it. Each ends where the row crosses the line to the next,
+		or where the room for slices begins or ends if the line is outside it, which is what
+		makes a slice that the row doesn't reach have no width. Its end turns sharply where
+		the line enters or leaves the room, which is told.
+
+		Events are the level edges, the top and bottom of each circle, and the center, where
+		rows turn from the slices above it to those below.
+	*/
+
+	void EdgemapRing::_regions( double y, std::vector<Region>& regions ) const
 	{
-		double center = bRow ? m_centerX : m_centerY;		// Along the line.
-
-		// A quarter or half only holds what is on its side of the center. Where it reaches beyond
-		// the center, up to the pixel line it is split at, what is next to the center continues.
-
-		double from = begin, to = end;						// Part of the line classified.
-
-		if ((m_bQuarters || m_bHalves) && piece.y >= m_middleTop && piece.y < m_middleBottom)
+		if (y < m_top || y >= m_bottom)
 		{
-			bool bLeft = piece.x < m_splitX;
-			bool bTop = piece.y < m_splitY;
-
-			if (m_bQuarters)
-			{
-				double centerAcross = bRow ? m_centerY : m_centerX;
-				bool bLowAcross = bRow ? bTop : bLeft;
-				pos = bLowAcross ? std::min(pos, centerAcross - c_nudge) : std::max(pos, centerAcross + c_nudge);
-			}
-
-			if (bRow ? bLeft : bTop)
-				to = std::max(std::min(to, center - c_nudge), from);
-			else
-				from = std::min(std::max(from, center + c_nudge), to);
-		}
-
-		// Angles in the piece are counted from the opposite direction of its center, so they don't
-		// wrap around within it.
-
-		double reference = std::atan2(piece.x + piece.w / 2.0 - m_centerX, -(piece.y + piece.h / 2.0 - m_centerY)) / (2 * c_pi) + 0.5;
-
-		double across = pos - (bRow ? m_centerY : m_centerX);
-
-		regions.clear();
-
-		if (to - from < 1e-9)
-		{
-			int color;
-			uint32_t key = _classify(bRow ? from : pos, bRow ? pos : from, bRow, reference, color);
-			regions.push_back({ key, color, end - begin });
+			regions.clear();
 			return;
 		}
 
-		double cuts[32];
-		int nCuts = 0;
+		const double areaLeft = m_area.x;
 
-		auto cut = [&](double v)
+		double down = y - m_centerY;
+
+		if (down == 0)
+			down = c_pastCenter;				// The middle of the 64th of a row that the center is in, which is of neither half.
+
+		auto halfWidth = [&](int radius)
 		{
-			if (v > from && v < to && nCuts < 30)
-				cuts[nCuts++] = v;
+			const double r = m_radius[radius];
+			return std::abs(down) < r ? std::sqrt(r * r - down * down) : 0.0;
 		};
 
-		cuts[nCuts++] = from;
-		cuts[nCuts++] = to;
+		// Where the outline is entered and left, and what is inside it.
 
-		cut(center);
-
-		for (double r : m_radius)
-		{
-			if (r > 0 && std::abs(across) < r)
-			{
-				double half = std::sqrt(r * r - across * across);
-				cut(center - half);
-				cut(center + half);
-			}
-		}
-
-		cut(bRow ? m_left : m_top);
-		cut(bRow ? m_right : m_bottom);
+		double outerLeft = m_left, outerRight = m_right;
+		double innerLeft = m_centerX, innerRight = m_centerX;
 
 		if (m_bSquare)
 		{
-			cut(bRow ? m_insetLeft : m_insetTop);
-			cut(bRow ? m_insetRight : m_insetBottom);
-		}
-
-		std::sort(cuts, cuts + nCuts);
-
-		// Lines between slices cross at most once each, but there can be many.
-
-		std::vector<double> lineCuts;
-
-		for (double angle : m_boundaries)
-		{
-			double dirX = std::sin(angle * 2 * c_pi);
-			double dirY = -std::cos(angle * 2 * c_pi);
-
-			double along = bRow ? dirX : dirY;
-			double acrossDir = bRow ? dirY : dirX;
-
-			if (std::abs(acrossDir) > 1e-12)
+			if (y >= m_insetTop && y < m_insetBottom)
 			{
-				double v = center + across * along / acrossDir;
-				if (v > from && v < to)
-					lineCuts.push_back(v);
+				innerLeft = m_insetLeft;
+				innerRight = m_insetRight;
 			}
 		}
-
-		std::vector<double> all(cuts, cuts + nCuts);
-		all.insert(all.end(), lineCuts.begin(), lineCuts.end());
-		std::sort(all.begin(), all.end());
-
-		for (size_t i = 0; i + 1 < all.size(); i++)
+		else
 		{
-			double a = all[i], b = all[i + 1];
-			if (b - a < 1e-9)
-				continue;
+			const double outer = halfWidth(0), inner = halfWidth(1);
 
-			double mid = (a + b) / 2;
-			int color;
-			uint32_t key = _classify(bRow ? mid : pos, bRow ? pos : mid, bRow, reference, color);
-
-			if (!regions.empty() && regions.back().key == key)
-				regions.back().end = b - begin;
-			else
-				regions.push_back({ key, color, b - begin });
+			outerLeft = m_centerX - outer;
+			outerRight = m_centerX + outer;
+			innerLeft = m_centerX - inner;
+			innerRight = m_centerX + inner;
 		}
 
-		if (!regions.empty())
-			regions.back().end = end - begin;
-	}
+		const double innerOutline = halfWidth(2), hub = halfWidth(3);
 
-	//____ _adjustSamples() ______________________________________________________
-	/*
-		An edge is straight between two lines, so where a circle reaches its top or bottom within a
-		row, an edge following the circle would run from the center on the line outside to where the
-		circle crosses the line inside. That makes a point, reaching the line outside no matter how
-		far into the row the circle really starts: pixels at the center get covered far too much
-		or, for a circle starting right on the line, too little further out.
+		const Lines& met = down < 0 ? m_above : m_below;
 
-		So the sample on the line outside is moved along that line, giving the edge a slope closer to
-		the coverage of the circle in the row. If the circle reaches far into the row the edge starts
-		away from the center on the line outside. Otherwise it starts outside the piece, on the other
-		side of the center, so that it passes the center within the row, at about where the circle
-		starts. That is no problem since edges are cut off at the sides of their piece. An edge starting away
-		from the center would reach into the row beyond the line outside, where the circle isn't,
-		so the sample on the line beyond is moved far outside the piece.
+		// Written straight into the vector, which mostly is as large as it is to be.
 
-		Matching the area exactly would leave the row flat too far out from the center, with a visible
-		kink where the slope starts, so the edge is made to split the difference. At the center
-		pixels are covered about 1.14 times what they should, at most fully.
-	*/
+		regions.resize(9 + (m_bSlices ? 2 * (met.lines.size() + 1) : 0));
 
-	void EdgemapRing::_adjustSamples( const Layout& layout, int nEdges, spx * pSamples ) const
-	{
-		static const double c_maxOvershoot = 256.0;		// Pixels, for a circle barely entering the row.
+		Region * pRegion = regions.data();
 
-		const RectI& rect = layout.rect;
+		enum Turns { RoomBegin, Line, RoomEnd };		// What the end of a slice follows: a turn from one to the next.
 
-		if (!layout.bRows)
-			return;
+		auto add = [&](int color, double x, int turns = 0) { *pRegion++ = { color, turns, x - areaLeft }; };
 
-		for (int i = m_bSquare ? 2 : 0; i < 4; i++)
+		// The slices of the row between two positions.
+
+		auto slices = [&](double from, double to)
 		{
-			double r = m_radius[i];
-
-			if (r <= 0 || (i == 1 && r == m_radius[0]) || (i == 2 && r == m_radius[3]))
-				continue;
-
-			for (int dir = -1; dir <= 1; dir += 2)		// Top, then bottom.
+			for (const auto& line : met.lines)
 			{
-				double apex = m_centerY + dir * r;
-				int outside = dir < 0 ? int(std::floor(apex)) : int(std::ceil(apex));
-				int inside = outside - dir;
+				const double x = m_centerX + down * line.slope;
 
-				if (outside < rect.y || outside > rect.y + rect.h || inside < rect.y || inside > rect.y + rect.h)
-					continue;
-
-				double across = inside - m_centerY;
-				if (std::abs(across) >= r)
-					continue;
-
-				double reach = std::abs(inside - apex);		// Of the row the circle is in.
-				double width = std::sqrt(r * r - across * across);
-
-				double start = reach >= c_apexFlatFromRow ? width * c_apexFlatMax * (reach - c_apexFlatFromRow) / (1 - c_apexFlatFromRow)
-														  : std::max(width * (1 - c_apexFlatFromRow / reach), -c_maxOvershoot);
-
-				spx* pInside = pSamples + (inside - rect.y) * nEdges;
-				spx* pOutside = pSamples + (outside - rect.y) * nEdges;
-				spx* pBeyond = start > 0.0 && outside + dir >= rect.y && outside + dir <= rect.y + rect.h ? pSamples + (outside + dir - rect.y) * nEdges : nullptr;
-
-				auto place = [nEdges](spx* pLine, int e, spx sample)
-				{
-					pLine[e] = sample;
-
-					for (int k = 0; k < e; k++)
-						pLine[k] = std::min(pLine[k], sample);
-					for (int k = e + 1; k < nEdges; k++)
-						pLine[k] = std::max(pLine[k], sample);
-				};
-
-				for (int side = -1; side <= 1; side += 2)
-				{
-					spx crossing = spx(std::lround((m_centerX + side * width - rect.x) * 64));
-					spx sample = spx(std::lround((m_centerX + side * start - rect.x) * 64));
-					spx beyond = spx(std::lround((m_centerX - side * c_maxOvershoot - rect.x) * 64));
-
-					for (int e = 0; e < nEdges; e++)
-					{
-						if (std::abs(pInside[e] - crossing) <= 1)
-						{
-							place(pOutside, e, sample);
-
-							if (pBeyond)
-								place(pBeyond, e, beyond);
-						}
-					}
-				}
+				if (x <= from)
+					add(line.color, from, RoomBegin);
+				else if (x >= to)
+					add(line.color, to, RoomEnd);
+				else
+					add(line.color, x, Line);
 			}
-		}
-	}
 
-	//____ _classify() ___________________________________________________________
-	// Key and color of the region at x, y, as ReferenceBackend's RingShape::segmentAt().
+			add(met.lastColor, to);
+		};
 
-	uint32_t EdgemapRing::_classify( double x, double y, bool bRow, double reference, int& color ) const
-	{
-		int side = (bRow ? x > m_centerX : y > m_centerY) ? 1 : 0;
+		add(-1, m_left);
+		add(0, outerLeft);
+		add(1, innerLeft);
 
-		if (x < m_left || x >= m_right || y < m_rowTop || y >= m_rowBottom)
-		{
-			color = -1;
-			return regionKey(Nothing, side);
-		}
+		if (m_bSlices)
+			slices(innerLeft, m_centerX - innerOutline);
 
-		double dx = x - m_centerX;
-		double dy = y - m_centerY;
-		double distance = std::sqrt(dx * dx + dy * dy);
+		add(1, m_centerX - hub);
+		add(2, m_centerX + hub);
+		add(1, m_centerX + innerOutline);
 
-		bool bInsideOuterEdge = m_bSquare || distance < m_radius[0];
-		bool bInsideOuterOutline = m_bSquare ? (x >= m_insetLeft && x < m_insetRight && y >= m_rowInsetTop && y < m_rowInsetBottom) : distance < m_radius[1];
+		if (m_bSlices)
+			slices(m_centerX + innerOutline, innerRight);
 
-		auto drawn = [this](int index) { return m_colors[index].isUndefined() ? -1 : index; };
-
-		if (!bInsideOuterEdge)
-		{
-			color = drawn(0);
-			return regionKey(Back, side);
-		}
-
-		if (!bInsideOuterOutline)
-		{
-			color = drawn(1);
-			return regionKey(OuterOutline, side);
-		}
-
-		if (distance < m_radius[3])
-		{
-			color = drawn(2);
-			return regionKey(Hub, 0);
-		}
-
-		if (distance < m_radius[2] || !m_bSlices)
-		{
-			color = drawn(1);
-			return regionKey(InnerOutline, side);
-		}
-
-		if (m_intervals.size() == 1)
-		{
-			color = m_intervals[0].color;
-			return regionKey(Slices, side);
-		}
-
-		// Slice or gap. The angle is unrolled from the reference, so the same slice gets the same
-		// key along all lines of a piece, and a slice met twice gets different turns.
-
-		double angle = (dx == 0.0 && dy == 0.0) ? 0.0 : std::atan2(dx, -dy) / (2 * c_pi);
-
-		double unrolled = angle - reference;
-		unrolled -= std::floor(unrolled);
-		unrolled += reference - m_start;
-
-		double turn = std::floor(unrolled);
-		double position = unrolled - turn;
-
-		int interval = 0;
-		while (interval < (int)m_intervals.size() - 1 && position >= m_intervals[interval].end)
-			interval++;
-
-		color = m_intervals[interval].color;
-		return regionKey(Slices, side, int(turn), interval);
+		add(1, outerRight);
+		add(0, m_right);
+		add(-1, m_right);						// Ends at the side of the area, see EdgemapShape.
 	}
 }

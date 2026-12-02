@@ -243,6 +243,11 @@ namespace
 	}
 }
 
+// The most a pixel may differ at the default tolerance, a 16th of a pixel: that, and what
+// rounding to eight bits adds.
+
+static const int c_within16th = 4096 / 16 + 32;
+
 //____ constructor ____________________________________________________________
 
 EdgemapShapeTest::EdgemapShapeTest()
@@ -257,6 +262,7 @@ EdgemapShapeTest::EdgemapShapeTest()
 	ADD_TEST(boxUpdateTest);
 	ADD_TEST(boxNothingDrawnTest);
 	ADD_TEST(boxDrawnTwiceTest);
+	ADD_TEST(toleranceTest);
 	ADD_TEST(replaceTest);
 	ADD_TEST(skinsTest);
 }
@@ -266,10 +272,10 @@ EdgemapShapeTest::~EdgemapShapeTest()
 }
 
 //____ ringAccuracyTest() _____________________________________________________
-// Rings look like drawRing() draws them. Edges are straight through a row, so pixels along
-// curves differ a little and more at the top and bottom of circles, and single pixels where
-// a line between slices ends by up to three quarters. A ring is one edgemap
-// that is not Layout::Simple, placed at its bounds, and is drawn on whole pixels.
+// Rings look like drawRing() draws them. Edges are straight through a band of a row and
+// within a 16th of a pixel of the ring, the tolerance of the Blueprint, so no pixel differs
+// by more than that. A ring is one edgemap that is not Layout::Simple, placed at its bounds,
+// and is drawn on whole pixels.
 
 bool EdgemapShapeTest::ringAccuracyTest(std::ostream& output)
 {
@@ -296,7 +302,7 @@ bool EdgemapShapeTest::ringAccuracyTest(std::ostream& output)
 
 		const Off off = distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(c.spec); }));
 
-		if (off.worst > 4096 * 3 / 4 || off.over16th > 256)
+		if (off.worst > c_within16th)
 		{
 			output << c.pName << ": largest difference " << off.worst << " of 4096, " << off.over16th << " pixels differ by more than 1/16." << std::endl;
 			bOk = false;
@@ -314,9 +320,9 @@ bool EdgemapShapeTest::ringAccuracyTest(std::ostream& output)
 }
 
 //____ ringApexTest() _________________________________________________________
-// Where a circle reaches its top or bottom within a row, the middle of the row is covered about
-// as much as it should be. An edge following the circle from the center of the line outside the
-// row would make a visible point there, covering the middle far too much.
+// Where a circle reaches its top or bottom within a row, the middle of the row is covered as
+// much as it should be, as the row is divided there. An edge straight through the row would
+// make a visible point, covering the middle far too much.
 
 bool EdgemapShapeTest::ringApexTest(std::ostream& output)
 {
@@ -365,7 +371,7 @@ bool EdgemapShapeTest::ringApexTest(std::ostream& output)
 			}
 		}
 
-		if (worst > 4096 / 8)
+		if (worst > c_within16th)
 		{
 			output << "Case " << c << ": largest difference at the middle of the rows " << worst << " of 4096." << std::endl;
 			bOk = false;
@@ -481,9 +487,9 @@ bool EdgemapShapeTest::ringNothingDrawnTest(std::ostream& output)
 }
 
 //____ ringSlicesTest() _______________________________________________________
-// A ring can have many slices: 80 and 160 are as close to what drawRing() draws as 40 are, for
-// the slices they have. More than 64 in a quarter can't be made a ring of, and updating a ring
-// with them leaves it as it was.
+// A ring can have many slices: 80, 160 and the most there can be are as close to what
+// drawRing() draws as 40 are. More can't be made a ring of, and updating a ring with them
+// leaves it as it was.
 
 bool EdgemapShapeTest::ringSlicesTest(std::ostream& output)
 {
@@ -507,32 +513,33 @@ bool EdgemapShapeTest::ringSlicesTest(std::ostream& output)
 
 		auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory), spec);
 		if (!pRing || !pRing->edgemap())
-			return Off();
+		{
+			Off failed;
+			failed.worst = -1;
+			return failed;
+		}
 
 		return distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(spec); }));
 	};
 
-	// The lines between slices are where pixels differ, so twice the slices have twice the
-	// pixels that do, and none differs more.
-
-	const Off edgemap40 = measure(40), edgemap80 = measure(80), edgemap160 = measure(160);
-
-	if (edgemap40.worst < 0 || edgemap40.worst > 4096 * 13 / 16 || edgemap40.over16th > 256 ||
-		edgemap80.worst < 0 || edgemap80.worst > edgemap40.worst || edgemap80.over16th > edgemap40.over16th * 2 + 16 ||
-		edgemap160.worst < 0 || edgemap160.worst > edgemap40.worst || edgemap160.over16th > edgemap40.over16th * 4 + 32)
+	for (int n : { 40, 80, 160, EdgemapRing::c_maxSlices })
 	{
-		output << "Pixels more than 1/16 from drawRing(), and the most any is off: 40 slices " << edgemap40.over16th << ", " << edgemap40.worst
-			   << ", 80 slices " << edgemap80.over16th << ", " << edgemap80.worst << ", 160 slices " << edgemap160.over16th << ", " << edgemap160.worst << "." << std::endl;
-		return false;
+		const Off off = measure(n);
+
+		if (off.worst < 0 || off.worst > c_within16th)
+		{
+			output << n << " slices: largest difference from drawRing() " << off.worst << " of 4096." << std::endl;
+			return false;
+		}
 	}
 
 	RingSpec spec;
 	spec.rect = pixels(8, 8, 144, 144);
 	spec.thickness = 30 * 64;
 
-	std::vector<RingSlice> tooMany(300);
-	for (int i = 0; i < 300; i++)
-		tooMany[i] = { 1.f / 300, i % 2 ? Color::Red : Color::Blue };
+	std::vector<RingSlice> tooMany(EdgemapRing::c_maxSlices + 1);
+	for (size_t i = 0; i < tooMany.size(); i++)
+		tooMany[i] = { 1.f / tooMany.size(), i % 2 ? Color::Red : Color::Blue };
 
 	RingSpec tooManySpec = spec;
 	tooManySpec.nSlices = int(tooMany.size());
@@ -629,8 +636,9 @@ bool EdgemapShapeTest::ringDrawnTwiceTest(std::ostream& output)
 }
 
 //____ boxAccuracyTest() ______________________________________________________
-// Boxes look like drawRoundedBox() draws them. Edges are straight through a row, so pixels
-// along the corners differ a little. A box is drawn on whole pixels.
+// Boxes look like drawRoundedBox() draws them. Edges are straight through a band of a row and
+// within a 16th of a pixel of the box, the tolerance of the Blueprint, so no pixel differs by
+// more than that. A box is drawn on whole pixels.
 
 bool EdgemapShapeTest::boxAccuracyTest(std::ostream& output)
 {
@@ -653,7 +661,7 @@ bool EdgemapShapeTest::boxAccuracyTest(std::ostream& output)
 
 		const Off off = distance(render(pSoft, [&](GfxDevice* p) { pBox->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRoundedBox(c.spec); }));
 
-		if (off.worst > 4096 * 9 / 16 || off.over16th > 600)
+		if (off.worst > c_within16th)
 		{
 			output << c.pName << ": largest difference " << off.worst << " of 4096, " << off.over16th << " pixels differ by more than 1/16." << std::endl;
 			bOk = false;
@@ -666,6 +674,65 @@ bool EdgemapShapeTest::boxAccuracyTest(std::ostream& output)
 	}
 
 	return bOk;
+}
+
+//____ toleranceTest() ________________________________________________________
+// The tolerance of the Blueprint is how far the edges of the edgemap may be from the shape:
+// a smaller one gives a shape closer to what the device draws, of more bands.
+
+bool EdgemapShapeTest::toleranceTest(std::ostream& output)
+{
+	auto pSoft = createSoftDevice();
+	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
+	auto pFactory = SoftEdgemapFactory::create();
+
+	RingSlice slices[3] = { { 0.3f, Color::Red }, { 0.3f, Color::Green }, { 0.4f, Color::Blue } };
+
+	RingSpec ring;
+	ring.rect = pixels(8.3, 8.6, 143.25, 143.25);
+	ring.thickness = 30 * 64;
+	ring.outline = 2 * 64;
+	ring.outlineColor = Color::White;
+	ring.nSlices = 3;
+	ring.pSlices = slices;
+
+	RoundedBoxSpec box;
+	box.rect = pixels(10.3, 20.6, 130.5, 100.25);
+	box.radius = corners(24, 24, 24, 24);
+	box.outline = border(3, 3, 3, 3);
+	box.fillColor = Color::Red;
+	box.outlineColor = Color::White;
+
+	auto ringRef = render(pRef, [&](GfxDevice* p) { p->drawRing(ring); });
+	auto boxRef = render(pRef, [&](GfxDevice* p) { p->drawRoundedBox(box); });
+
+	int ringBands = 0, boxBands = 0;
+
+	for (spx tolerance : { 16, 4, 1 })
+	{
+		auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory, _.tolerance = tolerance), ring);
+		auto pBox = EdgemapBox::create(WGBP(EdgemapBox, _.factory = pFactory, _.tolerance = tolerance), box);
+
+		TEST_ASSERT(pRing != nullptr && pRing->edgemap() != nullptr && pBox != nullptr && pBox->edgemap() != nullptr);
+
+		const Off ringOff = distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), ringRef);
+		const Off boxOff = distance(render(pSoft, [&](GfxDevice* p) { pBox->draw(p); }), boxRef);
+
+		const int allowed = 4096 * tolerance / 64 + 32;
+
+		if (ringOff.worst > allowed || boxOff.worst > allowed)
+		{
+			output << "Tolerance " << tolerance << ": largest difference " << ringOff.worst << " for the ring and " << boxOff.worst << " for the box, of 4096." << std::endl;
+			return false;
+		}
+
+		TEST_ASSERT(pRing->edgemap()->nbBands() > ringBands && pBox->edgemap()->nbBands() > boxBands);
+
+		ringBands = pRing->edgemap()->nbBands();
+		boxBands = pBox->edgemap()->nbBands();
+	}
+
+	return true;
 }
 
 //____ boxUpdateTest() ________________________________________________________
