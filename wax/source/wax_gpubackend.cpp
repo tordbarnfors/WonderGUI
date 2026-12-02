@@ -21,7 +21,7 @@
 =========================================================================*/
 
 #include <wax_gpubackend.h>
-#include <wax_gpurastermap.h>
+#include <wax_gpuedgemap.h>
 #include <wax_warpmap.h>
 #include <wax_base.h>
 #include <wax_util.h>
@@ -64,14 +64,14 @@ namespace wax
 
 	bool GpuBackend::_hasPartialCoverage( PipelineKind kind )
 	{
-		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || kind == PipelineKind::Rastermap || _isWarp(kind);
+		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || kind == PipelineKind::Edgemap || _isWarp(kind);
 	}
 
 	//____ _isWarp() _____________________________________________________________
 
 	bool GpuBackend::_isWarp( PipelineKind kind )
 	{
-		return kind == PipelineKind::WarpBlit || kind == PipelineKind::WarpPaletteBlit || kind == PipelineKind::WarpRastermap;
+		return kind == PipelineKind::WarpBlit || kind == PipelineKind::WarpPaletteBlit || kind == PipelineKind::WarpEdgemap;
 	}
 
 	//____ _vertexShaderName() ___________________________________________________
@@ -95,8 +95,8 @@ namespace wax
 			case PipelineKind::Line:
 				return "lineVS";
 
-			case PipelineKind::Rastermap:
-				return "segmentsVS";
+			case PipelineKind::Edgemap:
+				return "edgemapVS";
 
 			case PipelineKind::ShapeBox:
 			case PipelineKind::ShapeRing:
@@ -105,7 +105,7 @@ namespace wax
 
 			case PipelineKind::WarpBlit:
 			case PipelineKind::WarpPaletteBlit:
-			case PipelineKind::WarpRastermap:
+			case PipelineKind::WarpEdgemap:
 				return "warpVS";
 
 			default:
@@ -130,8 +130,8 @@ namespace wax
 			case PipelineKind::ShapeRing:		return bDualSource ? "shapeRingPSDual" : "shapeRingPS";
 			case PipelineKind::ShapeLine:		return bDualSource ? "shapeLinePSDual" : "shapeLinePS";
 			case PipelineKind::WarpBlit:		return bDualSource ? "warpBlitPSDual" : "warpBlitPS";
-			case PipelineKind::Rastermap:		return bDualSource ? "rastermapPSDual" : "rastermapPS";
-			case PipelineKind::WarpRastermap:	return bDualSource ? "warpRastermapPSDual" : "warpRastermapPS";
+			case PipelineKind::Edgemap:		return bDualSource ? "edgemapPSDual" : "edgemapPS";
+			case PipelineKind::WarpEdgemap:	return bDualSource ? "warpEdgemapPSDual" : "warpEdgemapPS";
 			case PipelineKind::WarpPaletteBlit:	return bDualSource ? "warpPaletteBlitPSDual" : "warpPaletteBlitPS";
 			default:							return nullptr;
 		}
@@ -367,7 +367,7 @@ namespace wax
 
 	void GpuBackend::_reportBufferFull( const char * pBuffer, Report dropped )
 	{
-		static const char * const c_names[] = { "fills", "lines", "draws", "tints", "blits", "blurs", "rastermaps", "shapes", "warps" };
+		static const char * const c_names[] = { "fills", "lines", "draws", "tints", "blits", "blurs", "edgemaps", "shapes", "warps" };
 
 		if( !_blameSessionInfo() || !_firstReport(dropped) )
 			return;
@@ -676,22 +676,22 @@ namespace wax
 					break;
 				}
 
-				case Command::WarpDrawRastermap:
+				case Command::WarpDrawEdgemap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
-					_drawWarpRastermap(params, pRects);
+					_drawWarpEdgemap(params, pRects);
 					pRects += params.nRects;
 					break;
 				}
 
-				case Command::DrawRastermap:
-				case Command::TileRastermap:
+				case Command::DrawEdgemap:
+				case Command::TileEdgemap:
 				{
 					int32_t nRects = *p++;
 
-					_drawRastermap(p, pRects, nRects, cmd == Command::TileRastermap);
+					_drawEdgemap(p, pRects, nRects, cmd == Command::TileEdgemap);
 					break;
 				}
 
@@ -1182,7 +1182,7 @@ namespace wax
 	{
 		if (m_buffers.pExtrasEnd - m_buffers.pExtrasPtr < 3)
 		{
-			_reportBufferFull("Extras", Report::RastermapsDropped);
+			_reportBufferFull("Extras", Report::EdgemapsDropped);
 			return -1;
 		}
 
@@ -1460,29 +1460,29 @@ namespace wax
 			_draw(firstVertex, nRectsDrawn * 6);
 	}
 
-	//____ _drawWarpRastermap() __________________________________________________
+	//____ _drawWarpEdgemap() __________________________________________________
 	//
-	// A WarpDrawRastermap, drawn as other warps are, see _drawWarp(): the triangles of the
-	// Warpmap from its own buffer, with the rastermap shader for warps. What the Warpmap has
-	// positions in is the rastermap as flipped.
+	// A WarpDrawEdgemap, drawn as other warps are, see _drawWarp(): the triangles of the
+	// Warpmap from its own buffer, with the edgemap shader for warps. What the Warpmap has
+	// positions in is the edgemap as flipped.
 
-	void GpuBackend::_drawWarpRastermap(const WarpParams& params, const RectSPX* pRects)
+	void GpuBackend::_drawWarpEdgemap(const WarpParams& params, const RectSPX* pRects)
 	{
 		Object * pWarpObject = _object(params.warpmap);
-		Object * pMapObject = _object(params.rastermap);
+		Object * pMapObject = _object(params.edgemap);
 
 		Warpmap * pWarpmap = _isNativeWarpmap(pWarpObject) ? static_cast<Warpmap*>(pWarpObject) : nullptr;
-		GpuRastermap * pRastermap = _isNativeRastermap(pMapObject) ? static_cast<GpuRastermap*>(pMapObject) : nullptr;
+		GpuEdgemap * pEdgemap = _isNativeEdgemap(pMapObject) ? static_cast<GpuEdgemap*>(pMapObject) : nullptr;
 
 		int flip = int(params.flip);
 
-		if (!pWarpmap || !pRastermap || !pRastermap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
+		if (!pWarpmap || !pEdgemap || !pEdgemap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
 		{
 			if (_firstReport(Report::BadWarp))
 			{
 				const char * pReason = !pWarpmap ? "the warpmap is not one of this backend" :
-									   !pRastermap ? "the rastermap is not one of this backend" :
-									   !pRastermap->m_pGpuData ? "the rastermap has no buffer" : "the flip value is out of range";
+									   !pEdgemap ? "the edgemap is not one of this backend" :
+									   !pEdgemap->m_pGpuData ? "the edgemap has no buffer" : "the flip value is out of range";
 
 				char buffer[256];
 				snprintf(buffer, sizeof(buffer), "Can't draw warp, %s.", pReason);
@@ -1492,7 +1492,7 @@ namespace wax
 			return;
 		}
 
-		if (!_setPipeline(PipelineKind::WarpRastermap))
+		if (!_setPipeline(PipelineKind::WarpEdgemap))
 			return;
 
 		if (m_buffers.pExtrasEnd - m_buffers.pExtrasPtr < 3)
@@ -1515,7 +1515,7 @@ namespace wax
 		spx refU = uPeriod > 0 ? ((ref.x % uPeriod) + uPeriod) % uPeriod : ref.x;
 		spx refV = vPeriod > 0 ? ((ref.y % vPeriod) + vPeriod) % vPeriod : ref.y;
 
-		// Extras, see ps_warp_rastermap.hlsl: the size of the rastermap as flipped, the most
+		// Extras, see ps_warp_edgemap.hlsl: the size of the edgemap as flipped, the most
 		// edges of a band to draw and whether it has Layout::Simple, the offset and periods, and
 		// the flip as a transform.
 
@@ -1523,14 +1523,14 @@ namespace wax
 		SizeI warpSize = pWarpmap->pixelSize();
 
 		auto& mtx = s_standardTransforms[flip];
-		const SizeI size = pRastermap->m_size;
+		const SizeI size = pEdgemap->m_size;
 
 		float srcW = float(mtx.xx != 0 ? size.w : size.h);
 		float srcH = float(mtx.yy != 0 ? size.h : size.w);
 
 		int extrasOfs = int(m_buffers.pExtrasPtr - m_buffers.pExtrasBeg);
 
-		*m_buffers.pExtrasPtr++ = { srcW, srcH, float(pRastermap->m_renderEdges), pRastermap->m_layout == Rastermap::Layout::Simple ? 1.f : 0.f };
+		*m_buffers.pExtrasPtr++ = { srcW, srcH, float(pEdgemap->m_renderEdges), pEdgemap->m_layout == Edgemap::Layout::Simple ? 1.f : 0.f };
 		*m_buffers.pExtrasPtr++ = { (params.sourceOffset.x + refU) / 64.f, (params.sourceOffset.y + refV) / 64.f, uPeriod / 64.f, vPeriod / 64.f };
 		*m_buffers.pExtrasPtr++ = { float(mtx.xx), float(mtx.xy), float(mtx.yx), float(mtx.yy) };
 
@@ -1542,7 +1542,7 @@ namespace wax
 		m_warpConstants = { float(dest.x), float(dest.y), uint32_t(colorOfs), uint32_t(extrasOfs), ref.x, ref.y, { 0, 0 } };
 		_setConstants(ConstantBlock::Warp);
 
-		if (!_bindRastermap(pRastermap))
+		if (!_bindEdgemap(pEdgemap))
 			return;
 
 		m_bBlitSourceBound = false;			// A palette based blit source keeps its palette there too.
@@ -1574,13 +1574,13 @@ namespace wax
 			_drawWarpmap(pWarpmap, patches, nPatches);
 	}
 
-	//____ _drawRastermap() ______________________________________________________
+	//____ _drawEdgemap() ______________________________________________________
 	//
-	// A rastermap, drawn as one quad per patch by the rastermap shader, from the buffer
-	// GpuRastermap keeps of it. The vertices carry where in the rastermap each corner sits, which
+	// An edgemap, drawn as one quad per patch by the edgemap shader, from the buffer
+	// GpuEdgemap keeps of it. The vertices carry where in the edgemap each corner sits, which
 	// is what lets the same quad be flipped or tiled: u is the row and v the distance along it.
 
-	void GpuBackend::_drawRastermap(const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile)
+	void GpuBackend::_drawEdgemap(const uint16_t*& pCmd, const RectSPX*& pRects, int nRects, bool bTile)
 	{
 		int32_t flip = *pCmd++;
 		pCmd++;								// padding
@@ -1594,17 +1594,17 @@ namespace wax
 
 		pCmd = (const uint16_t*) p32;
 
-		GpuRastermap * pRastermap = _isNativeRastermap(pObject) ? static_cast<GpuRastermap*>(pObject) : nullptr;
+		GpuEdgemap * pEdgemap = _isNativeEdgemap(pObject) ? static_cast<GpuEdgemap*>(pObject) : nullptr;
 
-		if (!pRastermap || !pRastermap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
+		if (!pEdgemap || !pEdgemap->m_pGpuData || flip < 0 || flip >= GfxFlip_size)
 		{
-			if (_firstReport(Report::BadRastermap))
+			if (_firstReport(Report::BadEdgemap))
 			{
-				const char * pReason = !pRastermap ? "it is not a rastermap of this backend" :
-									   !pRastermap->m_pGpuData ? "it has no buffer" : "the flip value is out of range";
+				const char * pReason = !pEdgemap ? "it is not an edgemap of this backend" :
+									   !pEdgemap->m_pGpuData ? "it has no buffer" : "the flip value is out of range";
 
 				char buffer[256];
-				snprintf(buffer, sizeof(buffer), "Can't draw rastermap, %s.", pReason);
+				snprintf(buffer, sizeof(buffer), "Can't draw edgemap, %s.", pReason);
 				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, buffer, this, &typeInfo(), __func__, __FILE__, __LINE__);
 			}
 
@@ -1617,9 +1617,9 @@ namespace wax
 
 		auto& mtx = s_standardTransforms[flip];
 
-		const SizeI size = pRastermap->m_size;
+		const SizeI size = pEdgemap->m_size;
 
-		// Where the rastermap lands, before any patch is taken out of it.
+		// Where the edgemap lands, before any patch is taken out of it.
 
 		RectSPX destIn = {
 			destX,
@@ -1637,7 +1637,7 @@ namespace wax
 		int uIncY = int(mtx.yy);
 		int vIncY = int(mtx.yx);
 
-		// Where the top left corner sits in the rastermap, once it has been flipped.
+		// Where the top left corner sits in the edgemap, once it has been flipped.
 
 		int uTopLeft = (uIncX + uIncY < 0) ? size.h : 0;
 		int vTopLeft = (vIncX + vIncY < 0) ? size.w : 0;
@@ -1648,7 +1648,7 @@ namespace wax
 
 		// As for a blit: the row (u) and the distance along it (v) at the top left corner
 		// with where that corner is, and the flip as a transform. V is half a pixel back, so
-		// that the shader works from pixel centers. Then the size of the rastermap when tiled,
+		// that the shader works from pixel centers. Then the size of the edgemap when tiled,
 		// in rows and pixels, which the shader wraps positions outside of it by. Zero when not.
 		// Where its colors are the shader has from its buffer.
 
@@ -1664,7 +1664,7 @@ namespace wax
 
 		if (m_buffers.pVertexEnd - m_buffers.pVertexPtr < nRects * 6)
 		{
-			_reportBufferFull("Vertex", Report::RastermapsDropped);
+			_reportBufferFull("Vertex", Report::EdgemapsDropped);
 
 			pRects += nRects;
 			return;
@@ -1676,20 +1676,20 @@ namespace wax
 		{
 			const RectSPX& patchSpx = *pRects++;
 
-			RectI patch = Util::roundToPixels(patchSpx);		// Rounded like the position of the rastermap.
+			RectI patch = Util::roundToPixels(patchSpx);		// Rounded like the position of the edgemap.
 
 			_addQuad(float(patch.x), float(patch.y), float(patch.x + patch.w), float(patch.y + patch.h), colorOfs, extrasOfs);
 		}
 
-		if (!_setPipeline(PipelineKind::Rastermap))
+		if (!_setPipeline(PipelineKind::Edgemap))
 			return;
 
-		if (!_bindRastermap(pRastermap))
+		if (!_bindEdgemap(pEdgemap))
 			return;
 
-		m_bBlitSourceBound = false;			// A palette based blit source keeps its palette where the rastermap goes.
+		m_bBlitSourceBound = false;			// A palette based blit source keeps its palette where the edgemap goes.
 
-		m_canvasConstants.edgemapEdges = uint32_t(pRastermap->m_renderEdges);
+		m_canvasConstants.edgemapEdges = uint32_t(pEdgemap->m_renderEdges);
 		m_canvasConstants.edgemapPitch = 0;
 		_setConstants(ConstantBlock::Canvas);
 
@@ -1700,7 +1700,7 @@ namespace wax
 	//
 	// A shape, drawn by the shape shaders from the entries GpuShapes makes of it, with the colors
 	// and tint blocks of its segments in the color buffer. Its segment colors are written as given,
-	// the tint color comes with the white color of the vertices, as for rastermaps.
+	// the tint color comes with the white color of the vertices, as for edgemaps.
 
 	void GpuBackend::_drawShape(ShapeKind kind, const uint16_t* pPayload, const RectSPX* pRects, int nRects, const Color* pColors)
 	{
@@ -1934,11 +1934,11 @@ namespace wax
 	//
 	//   Vertices: six per rect of any kind, six per line.
 	//   Colors:   those in the color stream - fills, lines and tints copy theirs in - plus a white
-	//             one per blit, blur, rastermap, shape and warp draw. A tint block also has a header,
+	//             one per blit, blur, edgemap, shape and warp draw. A tint block also has a header,
 	//             geometry and stop positions besides its colors, at most c_tintBlockOverhead
 	//             entries, and any state change and shape segment may carry a tint.
 	//   Extras:   two per rect (blits need two, subpixel fills and patches fewer), the entries of a
-	//             line with caps per line, 18 per blur for its brush, two per rastermap draw, three
+	//             line with caps per line, 18 per blur for its brush, two per edgemap draw, three
 	//             per warp and the entries of shapes, see GpuShapes.
 
 	void GpuBackend::_reserveBuffers(const SessionInfo* pInfo)

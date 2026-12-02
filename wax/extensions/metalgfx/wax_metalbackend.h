@@ -91,7 +91,7 @@ namespace wax
 		const CanvasInfo* canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		RastermapFactory_p	rastermapFactory() override;
+		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		bool	canBeBlitSource(const TypeInfo& type) const override;
@@ -108,7 +108,7 @@ namespace wax
 		bool	_isRecording() const override;
 
 		bool	_isNativeSurface( const Object * pObject ) const override;
-		bool	_isNativeRastermap( const Object * pObject ) const override;
+		bool	_isNativeEdgemap( const Object * pObject ) const override;
 		bool	_isNativeWarpmap( const Object * pObject ) const override;
 
 		void	_beginSessionOnDevice( Surface * pCanvas ) override;
@@ -126,7 +126,7 @@ namespace wax
 		void	_prepareBlitSource( Surface * pSurface ) override;
 		bool	_bindBlitTexture( Surface * pSurface ) override;
 		void	_bindBlitSampler( Surface * pSurface, bool bClip ) override;
-		bool	_bindRastermap( GpuRastermap * pRastermap ) override;
+		bool	_bindEdgemap( GpuEdgemap * pEdgemap ) override;
 		void	_drawWarpmap( Warpmap * pWarpmap, const RectI * pPatches, int nPatches ) override;
 
 		//.____ Internal ______________________________________________________
@@ -180,7 +180,7 @@ namespace wax
 		static bool				_toMetalFormat( PixelFormat format, ColorSpace colorSpace, MTLPixelFormat& metalFormat );
 
 		SurfaceFactory_p    m_pSurfaceFactory;
-		RastermapFactory_p	m_pRastermapFactory;
+		EdgemapFactory_p	m_pEdgemapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		// Session

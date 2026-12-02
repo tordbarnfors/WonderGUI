@@ -24,7 +24,7 @@
 #pragma once
 
 #include <wg_scrollchart.h>
-#include <wax_rastermapwave.h>
+#include <wax_edgemapwave.h>
 
 namespace wg
 {
@@ -164,7 +164,7 @@ namespace wg
 
 		bool				m_bColorsChanged = false;
 
-		RastermapWave_p		m_pWave;
+		EdgemapWave_p		m_pWave;
 
 		std::function<void(int64_t, int64_t, int64_t, int64_t)>	m_fetcher;
 	};
@@ -196,6 +196,7 @@ namespace wg
 			bool			dropTarget = false;
 			bool			disabled = false;
 
+			EdgemapFactory_p	edgemapFactory = nullptr;				// Default edgemap factory of Base if not set.
 			Finalizer_p		finalizer = nullptr;
 
 			GfxFlip			flip = GfxFlip::None;
@@ -222,8 +223,6 @@ namespace wg
 			bool			pickHandle = false;
 			PixelFormat		pixelFormat = PixelFormat::ARGB_8;
 			PointerStyle	pointer = PointerStyle::Undefined;
-
-			RastermapFactory_p	rastermapFactory = nullptr;				// Default rastermap factory of Base if not set.
 
 			Placement		rightLabelPlacement = Placement::East;
 			pts				rightLabelSpacing = 4;
@@ -270,14 +269,14 @@ namespace wg
 		AreaScrollChart(const BP& bp): ScrollChart(bp), entries(this)
 		{
 			m_bPadWithLastSample = bp.padWithLastSample;
-			m_pRastermapFactory = bp.rastermapFactory;
+			m_pEdgemapFactory = bp.edgemapFactory;
 		}
 
 		virtual ~AreaScrollChart();
 
 		void	_update(int microPassed, int64_t microsecTimestamp) override;
 
-		void	_updateWaveformEdge(RastermapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples);
+		void	_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples);
 
 		void	_initEntrySamples(AreaScrollChartEntry* pEntry);
 
@@ -300,7 +299,7 @@ namespace wg
 		bool m_bTransitioning = false;
 		bool m_bPadWithLastSample = false;
 
-		RastermapFactory_p m_pRastermapFactory;
+		EdgemapFactory_p m_pEdgemapFactory;
 	};
 
 } // namespace wg

@@ -37,7 +37,7 @@ extern "C" {
 		float				precision;				// Higher gives more triangles, positions within 1 / precision pixels, curved outlines within at most 0.5. 0 = default (1).
 		float				roll;					// Degrees the axis of the ball is turned clockwise on screen.
 		wax_sizeI			size;					// Mandatory. Size of the Warpmap in pixels, which the ball is centered in.
-		wax_sizeSPX			sourceSize;				// Mandatory. Size of the map (rastermap or source rectangle) in spx.
+		wax_sizeSPX			sourceSize;				// Mandatory. Size of the map (edgemap or source rectangle) in spx.
 		float				tilt;					// Degrees the north pole leans towards the viewer, -90 to 90.
 	} wax_ballWarpBP;
 

@@ -31,13 +31,13 @@ inline StreamPlayer* getPtr(wax_obj obj) {
 	return static_cast<StreamPlayer*>(reinterpret_cast<Object*>(obj));
 }
 
-wax_obj wax_createStreamPlayer(wax_obj backend, wax_obj surfaceFactory, wax_obj rastermapFactory)
+wax_obj wax_createStreamPlayer(wax_obj backend, wax_obj surfaceFactory, wax_obj edgemapFactory)
 {
 	Backend* pBackend = static_cast<Backend*>(reinterpret_cast<Object*>(backend));
 	SurfaceFactory* pSurfaceFactory = static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(surfaceFactory));
-	RastermapFactory* pRastermapFactory = static_cast<RastermapFactory*>(reinterpret_cast<Object*>(rastermapFactory));
+	EdgemapFactory* pEdgemapFactory = static_cast<EdgemapFactory*>(reinterpret_cast<Object*>(edgemapFactory));
 
-	auto p = StreamPlayer::create(pBackend, pSurfaceFactory, pRastermapFactory);
+	auto p = StreamPlayer::create(pBackend, pSurfaceFactory, pEdgemapFactory);
 	p->retain();
 	return p.rawPtr();
 }

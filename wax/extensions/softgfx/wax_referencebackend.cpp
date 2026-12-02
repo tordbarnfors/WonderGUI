@@ -22,8 +22,8 @@
 
 #include <wax_referencebackend.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softrastermapfactory.h>
-#include <wax_softrastermap.h>
+#include <wax_softedgemapfactory.h>
+#include <wax_softedgemap.h>
 #include <wax_softwarpmapfactory.h>
 #include <wax_softwarpmap.h>
 #include <wax_util.h>
@@ -366,35 +366,35 @@ namespace wax
 					break;
 				}
 
-				case Command::WarpDrawRastermap:
+				case Command::WarpDrawEdgemap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
 					auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-					auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[params.rastermap]);
+					auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[params.edgemap]);
 
-					_decodeRastermapTints(pRastermap);
+					_decodeEdgemapTints(pEdgemap);
 
 					for (int i = 0; i < params.nRects; i++)
-						_warp(params, pWarpmap, *m_pRectsPtr++, pRastermap);
+						_warp(params, pWarpmap, *m_pRectsPtr++, pEdgemap);
 					break;
 				}
 
-				case Command::DrawRastermap:
-				case Command::TileRastermap:
+				case Command::DrawEdgemap:
+				case Command::TileEdgemap:
 				{
 					int nRects = *p++;
 					GfxFlip flip = GfxFlip(*p++);
 					p++;										// padding
 
-					auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+					auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
 					CoordI dest;
 					dest.x = Util::roundToPixels(_read32(p));
 					dest.y = Util::roundToPixels(_read32(p));
 
-					_drawRastermap(pRastermap, cmd == Command::TileRastermap, dest, flip, nRects, m_pRectsPtr);
+					_drawEdgemap(pEdgemap, cmd == Command::TileEdgemap, dest, flip, nRects, m_pRectsPtr);
 					m_pRectsPtr += nRects;
 					break;
 				}
@@ -632,7 +632,7 @@ namespace wax
 
 	//____ _warp() _________________________________________________________________
 	/*
-		Draws the part of a WarpBlit (pRastermap is null) or WarpDrawRastermap that is within rect,
+		Draws the part of a WarpBlit (pEdgemap is null) or WarpDrawEdgemap that is within rect,
 		following the definition in Warpmap:
 
 		The Warpmap is placed with its top-left corner at dest, rounded to nearest pixel. A pixel is
@@ -642,7 +642,7 @@ namespace wax
 		pixels of the source and wrapped on periodic axes. A point beyond the horizon of the triangle
 		is outside the source.
 
-		The part of a pixel that is covered (by the source or by each color of the rastermap) is
+		The part of a pixel that is covered (by the source or by each color of the edgemap) is
 		measured by sampling the pixel at the points of a Fibonacci lattice, which are spread evenly
 		and all have different x and different y, so that edges in any direction, also straight
 		along x or y, are measured to within a sample. Pixels are first sampled at c_warpQuickSamples
@@ -650,7 +650,7 @@ namespace wax
 
 		Colors are taken at the center of the pixel: the blit source is sampled there by its sample
 		method, as if the edge pixels of the source rectangle continued outside it (or wrapping around
-		the surface if it is tiling), and the Tints of a rastermap are evaluated there. A center
+		the surface if it is tiling), and the Tints of an edgemap are evaluated there. A center
 		in the gap between copies on a periodic axis is taken in the nearest copy.
 	*/
 
@@ -659,12 +659,12 @@ namespace wax
 	static const int c_warpSamples = 4181;
 	static const int c_warpStep = 2584;
 
-	void ReferenceBackend::_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Rastermap* pRastermap)
+	void ReferenceBackend::_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Edgemap* pEdgemap)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return;
 
-		if (!pRastermap && !m_pBlitSource)
+		if (!pEdgemap && !m_pBlitSource)
 			return;
 
 		CoordI dest = Util::roundToPixels(params.dest);
@@ -674,17 +674,17 @@ namespace wax
 
 		double srcX = 0, srcY = 0, srcW, srcH;
 
-		// A rastermap is what the Warpmap has positions in as it is when flipped. A position
-		// there is this far along x and y of the rastermap itself, from the corner the flip
+		// An edgemap is what the Warpmap has positions in as it is when flipped. A position
+		// there is this far along x and y of the edgemap itself, from the corner the flip
 		// has it begin at.
 
 		const Transform& flipMtx = s_standardTransforms[int(params.flip)];
 
 		double mapCornerX = 0, mapCornerY = 0;
 
-		if (pRastermap)
+		if (pEdgemap)
 		{
-			const SizeI mapSize = pRastermap->pixelSize();
+			const SizeI mapSize = pEdgemap->pixelSize();
 
 			srcW = flipMtx.xx != 0 ? mapSize.w : mapSize.h;
 			srcH = flipMtx.yy != 0 ? mapSize.h : mapSize.w;
@@ -791,9 +791,9 @@ namespace wax
 			return sx >= 0 && sy >= 0 && sx < srcW && sy < srcH;
 		};
 
-		// For a rastermap the segments are its colors, the first one none.
+		// For an edgemap the segments are its colors, the first one none.
 
-		int nSegments = pRastermap ? pRastermap->nbColors() + 1 : 1;
+		int nSegments = pEdgemap ? pEdgemap->nbColors() + 1 : 1;
 
 		std::vector<double> coverageOfSegments(nSegments);
 		double* const coverage = coverageOfSegments.data();
@@ -867,11 +867,11 @@ namespace wax
 
 						if (sourcePos(*pSetup, px, py, posX, posY) && isInside(posX, posY))
 						{
-							if (pRastermap)
+							if (pEdgemap)
 							{
 								// Where there is no color nothing is covered.
 
-								seg = _rastermapColorAt(pRastermap, mapCornerX + posX * flipMtx.xx + posY * flipMtx.yx, mapCornerY + posX * flipMtx.xy + posY * flipMtx.yy);
+								seg = _edgemapColorAt(pEdgemap, mapCornerX + posX * flipMtx.xx + posY * flipMtx.yx, mapCornerY + posX * flipMtx.xy + posY * flipMtx.yy);
 
 								if (seg == 0)
 									seg = -1;
@@ -926,10 +926,10 @@ namespace wax
 
 				LinearColor tint = _deviceTint(x, y);
 
-				if (pRastermap)
+				if (pEdgemap)
 				{
-					// As a rastermap drawn as it is: the colors of the pixel by how much of it
-					// each has, blended once. Tints are taken at the center, in the rastermap.
+					// As an edgemap drawn as it is: the colors of the pixel by how much of it
+					// each has, blended once. Tints are taken at the center, in the edgemap.
 
 					const double mapX = mapCornerX + centerX * flipMtx.xx + centerY * flipMtx.yx;
 					const double mapY = mapCornerY + centerX * flipMtx.xy + centerY * flipMtx.yy;
@@ -942,7 +942,7 @@ namespace wax
 						if (coverage[i] <= 0.0)
 							continue;
 
-						const LinearColor color = pRastermap->tints()[i - 1] ? _tintColorAt(m_segmentTints[i - 1], mapX, mapY) : _toLinear(pRastermap->colors()[i - 1]);
+						const LinearColor color = pEdgemap->tints()[i - 1] ? _tintColorAt(m_segmentTints[i - 1], mapX, mapY) : _toLinear(pEdgemap->colors()[i - 1]);
 
 						mapSources.push_back(color * tint);
 						mapAreas.push_back(std::min(coverage[i], 1.0));
@@ -2605,13 +2605,13 @@ namespace wax
 		_setCanvasPixel(x, y, _averageColors(int(colors.size()), colors.data(), areas.data(), true));
 	}
 
-	//____ _decodeRastermapTints() ______________________________________________
-	// Decodes the Tints of the colors of a rastermap, placed over the rastermap.
+	//____ _decodeEdgemapTints() ______________________________________________
+	// Decodes the Tints of the colors of an edgemap, placed over the edgemap.
 
-	void ReferenceBackend::_decodeRastermapTints(const Rastermap* pRastermap)
+	void ReferenceBackend::_decodeEdgemapTints(const Edgemap* pEdgemap)
 	{
-		const SizeI mapSize = pRastermap->pixelSize();
-		const int nColors = pRastermap->nbColors();
+		const SizeI mapSize = pEdgemap->pixelSize();
+		const int nColors = pEdgemap->nbColors();
 
 		m_segmentTints.resize(nColors);
 
@@ -2619,7 +2619,7 @@ namespace wax
 		{
 			m_segmentTints[i].nLayers = 0;
 
-			if (Tint* pTint = pRastermap->tints()[i].rawPtr())
+			if (Tint* pTint = pEdgemap->tints()[i].rawPtr())
 			{
 				uint16_t	words[TintTools::c_maxEncodedTintWords];
 				Color		colors[TintTools::c_maxEncodedTintColors];
@@ -2633,28 +2633,28 @@ namespace wax
 		}
 	}
 
-	//____ _rastermapColorAt() ____________________________________________________
+	//____ _edgemapColorAt() ____________________________________________________
 	/*
-		Color of a rastermap at position x,y (in pixels of the rastermap, inside it): 0 for
+		Color of an edgemap at position x,y (in pixels of the edgemap, inside it): 0 for
 		none, otherwise 1 + index of color. The bands of a row are stacked from its top in
 		the order they have, and edges are straight through a band. What the bands leave of
 		the row, at its bottom, has no color. A point exactly on an edge is right of it.
 	*/
 
-	int ReferenceBackend::_rastermapColorAt(const Rastermap* pRastermap, double x, double y)
+	int ReferenceBackend::_edgemapColorAt(const Edgemap* pEdgemap, double x, double y)
 	{
-		const SizeI size = pRastermap->pixelSize();
+		const SizeI size = pEdgemap->pixelSize();
 
 		const int row = std::clamp(int(std::floor(y)), 0, size.h - 1);
 		const double inRow = (y - row) * 64.0;
 
-		const int nBands = pRastermap->rowBands(row);
+		const int nBands = pEdgemap->rowBands(row);
 
 		double bandTop = 0.0;
 
 		for (int b = 0; b < nBands; b++)
 		{
-			const Rastermap::Band band = pRastermap->band(row, b);
+			const Edgemap::Band band = pEdgemap->band(row, b);
 
 			if (inRow < bandTop + band.height)
 			{
@@ -2672,7 +2672,7 @@ namespace wax
 					color = band.pColors[i];
 				}
 
-				return color <= pRastermap->nbColors() ? color : 0;
+				return color <= pEdgemap->nbColors() ? color : 0;
 			}
 
 			bandTop += band.height;
@@ -2681,15 +2681,15 @@ namespace wax
 		return 0;
 	}
 
-	//____ _drawRastermap() _______________________________________________________
+	//____ _drawEdgemap() _______________________________________________________
 	/*
-		Draws a Rastermap with its top-left corner at pixel dest, within the clip rectangles.
+		Draws an Edgemap with its top-left corner at pixel dest, within the clip rectangles.
 
-		Flipped, a pixel of the canvas is a pixel of the rastermap, found as a pixel of a blit
+		Flipped, a pixel of the canvas is a pixel of the edgemap, found as a pixel of a blit
 		source is: a step along x of the canvas is xx, xy of the transform of the flip in the
-		rastermap, a step along y is yx, yy, and dest is the corner they lead away from.
+		edgemap, a step along y is yx, yy, and dest is the corner they lead away from.
 
-		A pixel gets each color of the rastermap by the part of the pixel the color has, which
+		A pixel gets each color of the edgemap by the part of the pixel the color has, which
 		is what the bands of its row have, each by its height. In a band a color has what is
 		right of the edge it begins at, less what is right of the next edge. Edges are straight
 		from their x at the top of the band to their x at its bottom, so what is right of an
@@ -2722,13 +2722,13 @@ namespace wax
 		return sum;
 	}
 
-	void ReferenceBackend::_drawRastermap(const Rastermap* pRastermap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects)
+	void ReferenceBackend::_drawEdgemap(const Edgemap* pEdgemap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return;
 
-		const SizeI mapSize = pRastermap->pixelSize();
-		const int nColors = pRastermap->nbColors();
+		const SizeI mapSize = pEdgemap->pixelSize();
+		const int nColors = pEdgemap->nbColors();
 
 		const Transform& mtx = s_standardTransforms[int(flip)];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
@@ -2742,7 +2742,7 @@ namespace wax
 		std::vector<LinearColor> sources;
 		std::vector<double> sourceAreas;
 
-		_decodeRastermapTints(pRastermap);
+		_decodeEdgemapTints(pEdgemap);
 
 		for (int rect = 0; rect < nRects; rect++)
 		{
@@ -2767,11 +2767,11 @@ namespace wax
 					const int column = originX + inCopyX * xx + inCopyY * yx;
 					const int row = originY + inCopyX * xy + inCopyY * yy;
 
-					const int nBands = pRastermap->rowBands(row);
+					const int nBands = pEdgemap->rowBands(row);
 
 					for (int b = 0; b < nBands; b++)
 					{
-						const Rastermap::Band band = pRastermap->band(row, b);
+						const Edgemap::Band band = pEdgemap->band(row, b);
 
 						const double height = band.height / 64.0;
 						const int nEdges = band.nEdges;
@@ -2807,9 +2807,9 @@ namespace wax
 							continue;
 
 						// A color with a Tint has it as it is at the center of the pixel of the
-						// rastermap, the tint of the device as it is at that of the canvas.
+						// edgemap, the tint of the device as it is at that of the canvas.
 
-						const LinearColor color = pRastermap->tints()[i] ? _tintColorAt(m_segmentTints[i], column + 0.5, row + 0.5) : _toLinear(pRastermap->colors()[i]);
+						const LinearColor color = pEdgemap->tints()[i] ? _tintColorAt(m_segmentTints[i], column + 0.5, row + 0.5) : _toLinear(pEdgemap->colors()[i]);
 
 						sources.push_back(color * _deviceTint(x, y));
 						sourceAreas.push_back(std::min(coverage[i], 1.0));
@@ -3028,14 +3028,14 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ rastermapFactory() _________________________________________________
+	//____ edgemapFactory() _________________________________________________
 
-	RastermapFactory_p ReferenceBackend::rastermapFactory()
+	EdgemapFactory_p ReferenceBackend::edgemapFactory()
 	{
-		if (!m_pRastermapFactory)
-			m_pRastermapFactory = SoftRastermapFactory::create();
+		if (!m_pEdgemapFactory)
+			m_pEdgemapFactory = SoftEdgemapFactory::create();
 
-		return m_pRastermapFactory;
+		return m_pEdgemapFactory;
 	}
 
 	//____ warpmapFactory() ___________________________________________________
@@ -3052,7 +3052,7 @@ namespace wax
 
 	int ReferenceBackend::maxEdges() const
 	{
-		return Rastermap::maxBandEdges();
+		return Edgemap::maxBandEdges();
 	}
 
 	//____ canBeBlitSource() ___________________________________________

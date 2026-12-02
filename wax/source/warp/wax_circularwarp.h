@@ -38,7 +38,7 @@ namespace wax
 	 * The width of the source goes around the circle, starting at startAngle and covering sweep
 	 * degrees. Its height goes from topRadius (top of the source) to bottomRadius (bottom of the
 	 * source), either of which can be the larger. With a sweep of 360 degrees the source wraps
-	 * around and a rastermap or surface that is tiling joins seamlessly. A smaller sweep gives an arc.
+	 * around and an edgemap or surface that is tiling joins seamlessly. A smaller sweep gives an arc.
 	 *
 	 * The Warpmap is made for a source of sourceSize (see WarpGenerator).
 	 *
@@ -64,7 +64,7 @@ namespace wax
 			Finalizer_p			finalizer = nullptr;
 			float				precision = 1.f;				// Higher gives more triangles. Positions within WarpGenerator::c_tolerance / precision pixels, curved outlines within at most WarpGenerator::c_outlineTolerance.
 			SizeI				size;							// Mandatory. Size of the Warpmap in pixels.
-			SizeSPX				sourceSize;						// Mandatory. Size of the source (rastermap or source rectangle) in spx.
+			SizeSPX				sourceSize;						// Mandatory. Size of the source (edgemap or source rectangle) in spx.
 			float				startAngle = 0.f;				// Degrees. Where the left side of the source is placed. 0 = up, increasing clockwise.
 			float				sweep = 360.f;					// Degrees covered by the width of the source. Negative goes counter clockwise.
 			spx					topRadius = 0;					// Radius the top of the source is placed at.

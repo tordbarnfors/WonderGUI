@@ -23,8 +23,8 @@
 #include <cmath>
 #include <wax_softbackend.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softrastermapfactory.h>
-#include <wax_softrastermap.h>
+#include <wax_softedgemapfactory.h>
+#include <wax_softedgemap.h>
 #include <wax_softwarpmapfactory.h>
 #include <wax_softwarpmap.h>
 #include <algorithm>
@@ -779,7 +779,7 @@ namespace wax
 
 
 			case Command::WarpBlit:
-			case Command::WarpDrawRastermap:
+			case Command::WarpDrawEdgemap:
 			{
 				WarpParams params;
 				p = decodeWarp(cmd, p, params);
@@ -793,12 +793,12 @@ namespace wax
 				}
 
 				auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-				auto pRastermap = (cmd == Command::WarpDrawRastermap) ? static_cast<Rastermap*>(m_pObjectsBeg[params.rastermap]) : nullptr;
+				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<Edgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
 
 				const RectSPX* pMyRects = pRects;
 				pRects += params.nRects;
 
-				if (_beginWarp(params, pWarpmap, pRastermap))
+				if (_beginWarp(params, pWarpmap, pEdgemap))
 				{
 					for (int i = 0; i < params.nRects; i++)
 						_drawWarp(pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
@@ -806,14 +806,14 @@ namespace wax
 				break;
 			}
 
-			case Command::DrawRastermap:
-			case Command::TileRastermap:
+			case Command::DrawEdgemap:
+			case Command::TileEdgemap:
 			{
 				int32_t nRects = *p++;
 				GfxFlip flip = GfxFlip(*p++);
 				p++;						// padding
 
-				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+				auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
 				auto p32 = (const spx *) p;
 				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
@@ -822,14 +822,14 @@ namespace wax
 				const RectSPX * pMyRects = pRects;
 				pRects += nRects;
 
-				if (_beginRastermap(pRastermap, dest, flip))
+				if (_beginEdgemap(pEdgemap, dest, flip))
 				{
 					for (int i = 0; i < nRects; i++)
 					{
-						if (cmd == Command::TileRastermap)
-							_tileRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+						if (cmd == Command::TileEdgemap)
+							_tileEdgemap(pEdgemap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
 						else
-							_drawRastermap(pRastermap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
+							_drawEdgemap(pEdgemap, dest, flip, pMyRects[i] / 64, m_pCanvasPixels, m_canvasPitch);
 					}
 				}
 				break;
@@ -1049,14 +1049,14 @@ namespace wax
 	}
 
 
-	//____ rastermapFactory() _________________________________________________
+	//____ edgemapFactory() _________________________________________________
 
-	RastermapFactory_p SoftBackend::rastermapFactory()
+	EdgemapFactory_p SoftBackend::edgemapFactory()
 	{
-		if (!m_pRastermapFactory)
-			m_pRastermapFactory = SoftRastermapFactory::create();
+		if (!m_pEdgemapFactory)
+			m_pEdgemapFactory = SoftEdgemapFactory::create();
 
-		return m_pRastermapFactory;
+		return m_pEdgemapFactory;
 	}
 
 	//____ warpmapFactory() ___________________________________________________
@@ -1074,7 +1074,7 @@ namespace wax
 
 	int SoftBackend::maxEdges() const
 	{
-		return Rastermap::maxBandEdges();
+		return Edgemap::maxBandEdges();
 	}
 
 	//____ canBeBlitSource() ___________________________________________
@@ -1229,14 +1229,14 @@ namespace wax
 		return success;
 	}
 
-	//____ setRastermapStripKernel() __________________________________________
+	//____ setEdgemapStripKernel() __________________________________________
 
-	bool SoftBackend::setRastermapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel)
+	bool SoftBackend::setEdgemapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, EdgemapOp_p pKernel)
 	{
 		if (!_setupDestFormatKernels(destFormat))
 			return false;
 
-		m_pKernels[(int)destFormat]->pRastermapKernels[bPerPixel ? 1 : 0][(int)blendMode] = pKernel;
+		m_pKernels[(int)destFormat]->pEdgemapKernels[bPerPixel ? 1 : 0][(int)blendMode] = pKernel;
 		return true;
 	}
 
@@ -2007,7 +2007,7 @@ namespace wax
 			m_shapes.rasterizeRing(m_ring, clip, &sink);
 	}
 
-	// 2^24 / n for the edges of rastermaps less than four pixels wide, 0 for none.
+	// 2^24 / n for the edges of edgemaps less than four pixels wide, 0 for none.
 
 	namespace
 	{
@@ -2026,13 +2026,13 @@ namespace wax
 		constexpr const int* s_recip24 = c_recip24Table.v;
 	}
 
-	//____ _setRastermapColor() ________________________________________________
+	//____ _setEdgemapColor() ________________________________________________
 	// The values the kernels have for a color that is the same along a strip, and whether it
 	// can be skipped or written. color is linear, with all tints in it.
 
-	void SoftBackend::_setRastermapColor(int index, Color c)
+	void SoftBackend::_setEdgemapColor(int index, Color c)
 	{
-		int16_t* pColor = m_rastermapColors.data() + index * 8;
+		int16_t* pColor = m_edgemapColors.data() + index * 8;
 
 		pColor[0] = c.b;
 		pColor[1] = c.g;
@@ -2050,32 +2050,32 @@ namespace wax
 
 		uint8_t flags = 0;
 
-		if (m_bRastermapSkipTransparent && c.a == 0)
-			flags = c_rastermapTransparent;
+		if (m_bEdgemapSkipTransparent && c.a == 0)
+			flags = c_edgemapTransparent;
 		else if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && c.a == 4096 &&
-				 (!m_bRastermapDeviceRow || m_softTint.isOpaque())))
-			flags = c_rastermapOpaque;
+				 (!m_bEdgemapDeviceRow || m_softTint.isOpaque())))
+			flags = c_edgemapOpaque;
 
-		m_rastermapFlags[index] = flags;
+		m_edgemapFlags[index] = flags;
 	}
 
-	//____ _beginRastermap() ___________________________________________________
+	//____ _beginEdgemap() ___________________________________________________
 	/*
-		Prepares the colors of a rastermap to be drawn at dest: which kind each is of, see
+		Prepares the colors of an edgemap to be drawn at dest: which kind each is of, see
 		the header, and what it is if it is the same for all strips. Returns false if nothing
 		should be drawn.
 
-		A Tint of a color is over the rastermap, where a strip goes along x. The tint of the
+		A Tint of a color is over the edgemap, where a strip goes along x. The tint of the
 		device is over the canvas, where a strip goes the way the flip has it.
 	*/
 
-	bool SoftBackend::_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip)
+	bool SoftBackend::_beginEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip)
 	{
 		if (m_blendMode == BlendMode::Ignore)
 			return false;
 
-		const int nColors = pRastermap->nbColors();
-		const SizeI size = pRastermap->pixelSize();
+		const int nColors = pEdgemap->nbColors();
+		const SizeI size = pEdgemap->pixelSize();
 
 		const Transform& mtx = s_standardTransforms[int(flip)];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
@@ -2088,95 +2088,95 @@ namespace wax
 
 		const Color deviceFlat = bDeviceFlat ? device.flatColor() : Color::White;
 
-		m_rastermapDeviceColor = deviceFlat;
-		m_bRastermapDeviceColor = (deviceFlat.b != 4096 || deviceFlat.g != 4096 || deviceFlat.r != 4096 || deviceFlat.a != 4096);
+		m_edgemapDeviceColor = deviceFlat;
+		m_bEdgemapDeviceColor = (deviceFlat.b != 4096 || deviceFlat.g != 4096 || deviceFlat.r != 4096 || deviceFlat.a != 4096);
 
-		// Rastermaps of this backend are SoftRastermaps, which keep their Tints prepared.
+		// Edgemaps of this backend are SoftEdgemaps, which keep their Tints prepared.
 
-		if (&pRastermap->typeInfo() != &SoftRastermap::TYPEINFO)
+		if (&pEdgemap->typeInfo() != &SoftEdgemap::TYPEINFO)
 		{
-			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Failed drawRastermap operation. The rastermap is not a SoftRastermap, as those made by the rastermap factory of the backend are.",
+			Base::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, "Failed drawEdgemap operation. The edgemap is not a SoftEdgemap, as those made by the edgemap factory of the backend are.",
 				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 			return false;
 		}
 
-		m_pRastermapTints = static_cast<SoftRastermap*>(pRastermap)->m_softTints.data();
+		m_pEdgemapTints = static_cast<SoftEdgemap*>(pEdgemap)->m_softTints.data();
 
 		const bool bAlphaOnly = (m_canvasSoftFormat == SoftFormat::Alpha_8);
 
-		m_bRastermapSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
+		m_bEdgemapSkipTransparent = (m_blendMode != BlendMode::Replace && m_blendMode != BlendMode::BlendFixedColor && m_blendMode != BlendMode::Morph &&
 									   !(bAlphaOnly && (m_blendMode == BlendMode::Multiply || m_blendMode == BlendMode::Min)));
 
-		m_rastermapColors.assign((nColors + 1) * 8, 0);
-		m_rastermapFlags.assign(nColors + 1, 0);
-		m_rastermapFlags[0] = c_rastermapTransparent;
+		m_edgemapColors.assign((nColors + 1) * 8, 0);
+		m_edgemapFlags.assign(nColors + 1, 0);
+		m_edgemapFlags[0] = c_edgemapTransparent;
 
 		auto pKernels = m_pKernels[(int)m_canvasSoftFormat];
 
-		// Nothing that varies, as for most rastermaps: all colors are the same for all strips.
+		// Nothing that varies, as for most edgemaps: all colors are the same for all strips.
 
-		if (!pRastermap->hasTints() && bDeviceFlat)
+		if (!pEdgemap->hasTints() && bDeviceFlat)
 		{
-			m_bRastermapPerPixel = false;
-			m_bRastermapDynamic = false;
-			m_bRastermapPerStrip = false;
-			m_bRastermapDeviceRow = false;
-			m_bRastermapDeviceRowPerStrip = false;
-			m_bRastermapDevicePerStrip = false;
+			m_bEdgemapPerPixel = false;
+			m_bEdgemapDynamic = false;
+			m_bEdgemapPerStrip = false;
+			m_bEdgemapDeviceRow = false;
+			m_bEdgemapDeviceRowPerStrip = false;
+			m_bEdgemapDevicePerStrip = false;
 
-			m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[0][(int)m_blendMode] : nullptr;
+			m_pEdgemapOp = pKernels ? pKernels->pEdgemapKernels[0][(int)m_blendMode] : nullptr;
 
-			if (!m_pRastermapOp)
-				return _missingRastermapKernel();
+			if (!m_pEdgemapOp)
+				return _missingEdgemapKernel();
 
 			for (int i = 1; i <= nColors; i++)
-				_setRastermapColor(i, pRastermap->colors()[i - 1].toLinear() * deviceFlat);
+				_setEdgemapColor(i, pEdgemap->colors()[i - 1].toLinear() * deviceFlat);
 
 			return true;
 		}
 
-		m_rastermapKinds.assign(nColors + 1, c_rastermapFixed);
-		m_rastermapBase.assign(nColors + 1, Color::Transparent);
-		m_rastermapSlots.assign(nColors + 1, -1);
+		m_edgemapKinds.assign(nColors + 1, c_edgemapFixed);
+		m_edgemapBase.assign(nColors + 1, Color::Transparent);
+		m_edgemapSlots.assign(nColors + 1, -1);
 
 		// The kind of each color, by its own tint.
 
 		bool bAnyRow = false, bAnyRowPerStrip = false, bAnyPerStrip = false;
 
-		m_nRastermapRowSlots = 0;
-		m_nRastermapColumnSlots = 0;
+		m_nEdgemapRowSlots = 0;
+		m_nEdgemapColumnSlots = 0;
 
 		for (int i = 1; i <= nColors; i++)
 		{
-			Tint* pTint = pRastermap->tints()[i - 1];
+			Tint* pTint = pEdgemap->tints()[i - 1];
 
 			if (!pTint)
 			{
-				m_rastermapBase[i] = pRastermap->colors()[i - 1].toLinear() * deviceFlat;
+				m_edgemapBase[i] = pEdgemap->colors()[i - 1].toLinear() * deviceFlat;
 				continue;
 			}
 
-			// The Tint is kept prepared by the rastermap, without the color of the device,
+			// The Tint is kept prepared by the edgemap, without the color of the device,
 			// which the colors made from it are multiplied by.
 
-			const SoftTint& tint = m_pRastermapTints[i - 1];
+			const SoftTint& tint = m_pEdgemapTints[i - 1];
 
 			if (tint.isFlat())
-				m_rastermapBase[i] = tint.flatColor() * deviceFlat;
-			else if (m_bRastermapSkipTransparent && (tint.isTransparent() || deviceFlat.a == 0))
-				m_rastermapBase[i] = Color::Transparent;
+				m_edgemapBase[i] = tint.flatColor() * deviceFlat;
+			else if (m_bEdgemapSkipTransparent && (tint.isTransparent() || deviceFlat.a == 0))
+				m_edgemapBase[i] = Color::Transparent;
 			else if (tint.variesAlongX())
 			{
-				m_rastermapKinds[i] = tint.variesAlongY() ? c_rastermapRowPerStrip : c_rastermapRow;
-				m_rastermapSlots[i] = m_nRastermapRowSlots++;
+				m_edgemapKinds[i] = tint.variesAlongY() ? c_edgemapRowPerStrip : c_edgemapRow;
+				m_edgemapSlots[i] = m_nEdgemapRowSlots++;
 
 				bAnyRow = true;
 				bAnyRowPerStrip = bAnyRowPerStrip || tint.variesAlongY();
 			}
 			else
 			{
-				m_rastermapKinds[i] = c_rastermapPerStrip;
-				m_rastermapSlots[i] = m_nRastermapColumnSlots++;
+				m_edgemapKinds[i] = c_edgemapPerStrip;
+				m_edgemapSlots[i] = m_nEdgemapColumnSlots++;
 				bAnyPerStrip = true;
 			}
 		}
@@ -2184,57 +2184,57 @@ namespace wax
 		// The tint of the device: a row of its own if colors are for each pixel anyway or it
 		// varies along the strips, otherwise part of each color, for each strip.
 
-		m_bRastermapPerPixel = bAnyRow || bDeviceAlong;
-		m_bRastermapDeviceRow = !bDeviceFlat && m_bRastermapPerPixel;
-		m_bRastermapDeviceRowPerStrip = m_bRastermapDeviceRow && bDeviceAcross;
-		m_bRastermapDevicePerStrip = !bDeviceFlat && !m_bRastermapPerPixel;
+		m_bEdgemapPerPixel = bAnyRow || bDeviceAlong;
+		m_bEdgemapDeviceRow = !bDeviceFlat && m_bEdgemapPerPixel;
+		m_bEdgemapDeviceRowPerStrip = m_bEdgemapDeviceRow && bDeviceAcross;
+		m_bEdgemapDevicePerStrip = !bDeviceFlat && !m_bEdgemapPerPixel;
 
-		if (m_bRastermapDevicePerStrip)
+		if (m_bEdgemapDevicePerStrip)
 		{
 			for (int i = 1; i <= nColors; i++)
-				m_rastermapKinds[i] = c_rastermapPerStrip;			// Those that were Fixed have no slot, their color is their flat one.
+				m_edgemapKinds[i] = c_edgemapPerStrip;			// Those that were Fixed have no slot, their color is their flat one.
 
 			bAnyPerStrip = true;
 		}
 
-		m_bRastermapDynamic = bAnyRow || bAnyPerStrip;
-		m_bRastermapPerStrip = bAnyPerStrip || bAnyRowPerStrip || m_bRastermapDeviceRowPerStrip;
+		m_bEdgemapDynamic = bAnyRow || bAnyPerStrip;
+		m_bEdgemapPerStrip = bAnyPerStrip || bAnyRowPerStrip || m_bEdgemapDeviceRowPerStrip;
 
 		// The kernel.
 
-		m_pRastermapOp = pKernels ? pKernels->pRastermapKernels[m_bRastermapPerPixel ? 1 : 0][(int)m_blendMode] : nullptr;
+		m_pEdgemapOp = pKernels ? pKernels->pEdgemapKernels[m_bEdgemapPerPixel ? 1 : 0][(int)m_blendMode] : nullptr;
 
-		if (!m_pRastermapOp)
-			return _missingRastermapKernel();
+		if (!m_pEdgemapOp)
+			return _missingEdgemapKernel();
 
 		// Colors that are the same for all strips, and what can be said beforehand of those
 		// with a row: one that covers what was there all along can be written.
 
 		for (int i = 1; i <= nColors; i++)
 		{
-			const uint8_t kind = m_rastermapKinds[i];
+			const uint8_t kind = m_edgemapKinds[i];
 
-			if (kind == c_rastermapFixed)
-				_setRastermapColor(i, m_rastermapBase[i]);
-			else if (kind != c_rastermapPerStrip)
+			if (kind == c_edgemapFixed)
+				_setEdgemapColor(i, m_edgemapBase[i]);
+			else if (kind != c_edgemapPerStrip)
 			{
-				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_pRastermapTints[i - 1].isOpaque() &&
-					deviceFlat.a == 4096 && (!m_bRastermapDeviceRow || device.isOpaque())))
-					m_rastermapFlags[i] = c_rastermapOpaque;
+				if (m_blendMode == BlendMode::Replace || ((m_blendMode == BlendMode::Blend || m_blendMode == BlendMode::BlendFixedColor) && m_pEdgemapTints[i - 1].isOpaque() &&
+					deviceFlat.a == 4096 && (!m_bEdgemapDeviceRow || device.isOpaque())))
+					m_edgemapFlags[i] = c_edgemapOpaque;
 			}
 		}
 
 		return true;
 	}
 
-	//____ _missingRastermapKernel() ___________________________________________
+	//____ _missingEdgemapKernel() ___________________________________________
 
-	bool SoftBackend::_missingRastermapKernel()
+	bool SoftBackend::_missingEdgemapKernel()
 	{
 		char errorMsg[1024];
 
-		snprintf(errorMsg, 1024, "Failed drawRastermap operation. SoftBackend is missing rastermap strip kernel%s for BlendMode::%s onto surface of format %s.",
-			m_bRastermapPerPixel ? " for colors for each pixel" : "",
+		snprintf(errorMsg, 1024, "Failed drawEdgemap operation. SoftBackend is missing edgemap strip kernel%s for BlendMode::%s onto surface of format %s.",
+			m_bEdgemapPerPixel ? " for colors for each pixel" : "",
 			toString(m_blendMode),
 			toString(m_canvasSoftFormat));
 
@@ -2242,17 +2242,17 @@ namespace wax
 		return false;
 	}
 
-	//____ _tileRastermap() ____________________________________________________
-	// Draws what is within clip of a rastermap repeated along x and y, one of the copies at
-	// origo: each copy that reaches into clip, as a rastermap of its own.
+	//____ _tileEdgemap() ____________________________________________________
+	// Draws what is within clip of an edgemap repeated along x and y, one of the copies at
+	// origo: each copy that reaches into clip, as an edgemap of its own.
 
-	void SoftBackend::_tileRastermap(Rastermap* pRastermap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
+	void SoftBackend::_tileEdgemap(Edgemap* pEdgemap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
 	{
 		if (clip.w <= 0 || clip.h <= 0)
 			return;
 
 		const Transform& mtx = s_standardTransforms[int(flip)];
-		const SizeI size = pRastermap->pixelSize();
+		const SizeI size = pEdgemap->pixelSize();
 
 		const int w = mtx.xx != 0 ? size.w : size.h;
 		const int h = mtx.yy != 0 ? size.h : size.w;
@@ -2264,32 +2264,32 @@ namespace wax
 
 		for (int y = yBeg; y < yEnd; y++)
 			for (int x = xBeg; x < xEnd; x++)
-				_drawRastermap(pRastermap, { origo.x + x * w, origo.y + y * h }, flip, clip, pOrigin, pitch);
+				_drawEdgemap(pEdgemap, { origo.x + x * w, origo.y + y * h }, flip, clip, pOrigin, pitch);
 	}
 
-	//____ _drawRastermap() ____________________________________________________
+	//____ _drawEdgemap() ____________________________________________________
 	/*
-		Draws what is within clip of a rastermap at dest.
+		Draws what is within clip of an edgemap at dest.
 
-		Each row of the rastermap is a strip of pixels on the canvas: along a row
+		Each row of the edgemap is a strip of pixels on the canvas: along a row
 		or a column and from either end, as flip has it. The transform of the flip tells how
-		far a step along x and along y of the canvas is in the rastermap, which is turned
-		around here to steps on the canvas for a column and a row of the rastermap. Rows the
-		rastermap keeps as one are drawn by one call.
+		far a step along x and along y of the canvas is in the edgemap, which is turned
+		around here to steps on the canvas for a column and a row of the edgemap. Rows the
+		edgemap keeps as one are drawn by one call.
 	*/
 
-	void SoftBackend::_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
+	void SoftBackend::_drawEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
 	{
 		const Transform& mtx = s_standardTransforms[int(flip)];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 
-		const SizeI size = pRastermap->pixelSize();
+		const SizeI size = pEdgemap->pixelSize();
 		const RectI area = RectI::overlap(clip, { dest.x, dest.y, xx != 0 ? size.w : size.h, yy != 0 ? size.h : size.w });
 
 		if (area.w <= 0 || area.h <= 0)
 			return;
 
-		// Column and row of the rastermap at dest, and at the corners of what is to be drawn.
+		// Column and row of the edgemap at dest, and at the corners of what is to be drawn.
 
 		const int originX = (xx + yx < 0) ? size.w - 1 : 0;
 		const int originY = (xy + yy < 0) ? size.h - 1 : 0;
@@ -2314,47 +2314,47 @@ namespace wax
 
 		//
 
-		const int maxBands = std::max(pRastermap->maxBands(), 1);
-		const int maxRowEdges = maxBands * std::max(pRastermap->maxEdges(), 1);
+		const int maxBands = std::max(pEdgemap->maxBands(), 1);
+		const int maxRowEdges = maxBands * std::max(pEdgemap->maxEdges(), 1);
 
-		if ((int)m_rastermapBands.size() < maxBands)
-			m_rastermapBands.resize(maxBands);
+		if ((int)m_edgemapBands.size() < maxBands)
+			m_edgemapBands.resize(maxBands);
 
-		if ((int)m_rastermapEdges.size() < maxRowEdges)
-			m_rastermapEdges.resize(maxRowEdges);
+		if ((int)m_edgemapEdges.size() < maxRowEdges)
+			m_edgemapEdges.resize(maxRowEdges);
 
-		RastermapBand* pBands = m_rastermapBands.data();
-		RastermapEdge* pEdges = m_rastermapEdges.data();
+		EdgemapBand* pBands = m_edgemapBands.data();
+		EdgemapEdge* pEdges = m_edgemapEdges.data();
 
-		const int nColors = pRastermap->nbColors();
+		const int nColors = pEdgemap->nbColors();
 
 		// Colors that are not the same for all strips are made for the row being drawn, when
 		// it has them. Rows of colors are for the columns drawn, and pointed at so that they
 		// are indexed by column. A row that is made for each strip is only made for the
 		// pixels the color has in it, from the first edge it is after to the edge after the
-		// last: m_rastermapSpans has that for the colors in m_rastermapTouched.
+		// last: m_edgemapSpans has that for the colors in m_edgemapTouched.
 
 		const int width = columnEnd - columnBeg;
-		const bool bDynamic = m_bRastermapDynamic;
+		const bool bDynamic = m_bEdgemapDynamic;
 
 		const Color** pColorRows = nullptr;
 		bool bDeviceRowMade = false;
 
 		if (bDynamic)
 		{
-			m_rastermapStamps.assign(nColors + 1, -1);
+			m_edgemapStamps.assign(nColors + 1, -1);
 
-			if ((int)m_rastermapSpans.size() < (nColors + 1) * 2)
-				m_rastermapSpans.resize((nColors + 1) * 2);
+			if ((int)m_edgemapSpans.size() < (nColors + 1) * 2)
+				m_edgemapSpans.resize((nColors + 1) * 2);
 		}
 
-		if (m_bRastermapPerPixel)
+		if (m_bEdgemapPerPixel)
 		{
-			m_rastermapRows.assign(nColors + 1, nullptr);
-			pColorRows = m_rastermapRows.data();
+			m_edgemapRows.assign(nColors + 1, nullptr);
+			pColorRows = m_edgemapRows.data();
 
-			if ((int)m_rastermapRowBuffer.size() < (m_nRastermapRowSlots + 1) * width)
-				m_rastermapRowBuffer.resize((m_nRastermapRowSlots + 1) * width);
+			if ((int)m_edgemapRowBuffer.size() < (m_nEdgemapRowSlots + 1) * width)
+				m_edgemapRowBuffer.resize((m_nEdgemapRowSlots + 1) * width);
 		}
 
 		auto canvasOf = [&](int column, int row) -> CoordI
@@ -2366,7 +2366,7 @@ namespace wax
 
 		auto multiply = [this](Color* pColors, int n)
 		{
-			const int b = m_rastermapDeviceColor.b, g = m_rastermapDeviceColor.g, r = m_rastermapDeviceColor.r, a = m_rastermapDeviceColor.a;
+			const int b = m_edgemapDeviceColor.b, g = m_edgemapDeviceColor.g, r = m_edgemapDeviceColor.r, a = m_edgemapDeviceColor.a;
 
 			for (int i = 0; i < n; i++)
 			{
@@ -2385,27 +2385,27 @@ namespace wax
 
 		const Color* pDeviceColumn = nullptr;
 
-		if (m_nRastermapColumnSlots > 0 || m_bRastermapDevicePerStrip)
+		if (m_nEdgemapColumnSlots > 0 || m_bEdgemapDevicePerStrip)
 		{
-			if ((int)m_rastermapColumnBuffer.size() < (m_nRastermapColumnSlots + 1) * nRowsDrawn)
-				m_rastermapColumnBuffer.resize((m_nRastermapColumnSlots + 1) * nRowsDrawn);
+			if ((int)m_edgemapColumnBuffer.size() < (m_nEdgemapColumnSlots + 1) * nRowsDrawn)
+				m_edgemapColumnBuffer.resize((m_nEdgemapColumnSlots + 1) * nRowsDrawn);
 
 			for (int i = 1; i <= nColors; i++)
 			{
-				if (m_rastermapKinds[i] == c_rastermapPerStrip && m_rastermapSlots[i] >= 0)
+				if (m_edgemapKinds[i] == c_edgemapPerStrip && m_edgemapSlots[i] >= 0)
 				{
-					Color* pColumn = m_rastermapColumnBuffer.data() + m_rastermapSlots[i] * nRowsDrawn;
+					Color* pColumn = m_edgemapColumnBuffer.data() + m_edgemapSlots[i] * nRowsDrawn;
 
-					m_pRastermapTints[i - 1].generate(0, rowBeg, 0, 1, nRowsDrawn, pColumn);
+					m_pEdgemapTints[i - 1].generate(0, rowBeg, 0, 1, nRowsDrawn, pColumn);
 
-					if (m_bRastermapDeviceColor)
+					if (m_bEdgemapDeviceColor)
 						multiply(pColumn, nRowsDrawn);
 				}
 			}
 
-			if (m_bRastermapDevicePerStrip)
+			if (m_bEdgemapDevicePerStrip)
 			{
-				Color* pColumn = m_rastermapColumnBuffer.data() + m_nRastermapColumnSlots * nRowsDrawn;
+				Color* pColumn = m_edgemapColumnBuffer.data() + m_nEdgemapColumnSlots * nRowsDrawn;
 				const CoordI at = canvasOf(columnBeg, rowBeg);
 
 				m_softTint.generate(at.x, at.y, xy, yy, nRowsDrawn, pColumn);
@@ -2417,12 +2417,12 @@ namespace wax
 
 		auto touch = [&](int color, int row, int begin, int end)
 		{
-			int* pSpan = m_rastermapSpans.data() + color * 2;
+			int* pSpan = m_edgemapSpans.data() + color * 2;
 
-			if (m_rastermapStamps[color] != row)
+			if (m_edgemapStamps[color] != row)
 			{
-				m_rastermapStamps[color] = row;
-				m_rastermapTouched.push_back(color);
+				m_edgemapStamps[color] = row;
+				m_edgemapTouched.push_back(color);
 
 				pSpan[0] = begin;
 				pSpan[1] = end;
@@ -2436,63 +2436,63 @@ namespace wax
 
 		auto makeColor = [&](int color, int row)
 		{
-			const uint8_t kind = m_rastermapKinds[color];
+			const uint8_t kind = m_edgemapKinds[color];
 
-			if (kind == c_rastermapPerStrip)
+			if (kind == c_edgemapPerStrip)
 			{
-				const int slot = m_rastermapSlots[color];
+				const int slot = m_edgemapSlots[color];
 
-				Color c = slot >= 0 ? m_rastermapColumnBuffer[slot * nRowsDrawn + (row - rowBeg)] : m_rastermapBase[color];
+				Color c = slot >= 0 ? m_edgemapColumnBuffer[slot * nRowsDrawn + (row - rowBeg)] : m_edgemapBase[color];
 
 				if (pDeviceColumn)
 					c = c * pDeviceColumn[row - rowBeg];
 
-				_setRastermapColor(color, c);
+				_setEdgemapColor(color, c);
 			}
 			else
 			{
-				Color* pRow = m_rastermapRowBuffer.data() + m_rastermapSlots[color] * width;
+				Color* pRow = m_edgemapRowBuffer.data() + m_edgemapSlots[color] * width;
 
 				int begin = columnBeg, end = columnEnd;
 
-				if (kind == c_rastermapRow)
-					m_rastermapStamps[color] = INT_MAX;					// Made once, for all strips.
+				if (kind == c_edgemapRow)
+					m_edgemapStamps[color] = INT_MAX;					// Made once, for all strips.
 				else
 				{
-					begin = std::max(m_rastermapSpans[color * 2], columnBeg);
-					end = std::min(m_rastermapSpans[color * 2 + 1], columnEnd);
+					begin = std::max(m_edgemapSpans[color * 2], columnBeg);
+					end = std::min(m_edgemapSpans[color * 2 + 1], columnEnd);
 				}
 
 				if (end > begin)
 				{
 					Color* pSpan = pRow + (begin - columnBeg);
 
-					m_pRastermapTints[color - 1].generate(begin, row, 1, 0, end - begin, pSpan);
+					m_pEdgemapTints[color - 1].generate(begin, row, 1, 0, end - begin, pSpan);
 
-					if (m_bRastermapDeviceColor)
+					if (m_bEdgemapDeviceColor)
 						multiply(pSpan, end - begin);
 				}
 
-				m_rastermapRows[color] = pRow - columnBeg;
+				m_edgemapRows[color] = pRow - columnBeg;
 			}
 		};
 
-		RastermapStrips strips;
+		EdgemapStrips strips;
 
 		strips.colBeg = columnBeg;
 		strips.colEnd = columnEnd;
 		strips.pixelPitch = columnPitch;
 		strips.stripPitch = rowPitch;
-		strips.pColors = m_rastermapColors.data();
-		strips.pColorFlags = m_rastermapFlags.data();
+		strips.pColors = m_edgemapColors.data();
+		strips.pColorFlags = m_edgemapFlags.data();
 		strips.pColorRows = pColorRows;
-		strips.pDeviceRow = m_bRastermapDeviceRow ? m_rastermapRowBuffer.data() + m_nRastermapRowSlots * width - columnBeg : nullptr;
+		strips.pDeviceRow = m_bEdgemapDeviceRow ? m_edgemapRowBuffer.data() + m_nEdgemapRowSlots * width - columnBeg : nullptr;
 
 		for (int row = rowBeg; row < rowEnd; )
 		{
-			const int nRows = m_bRastermapPerStrip ? 1 : std::min(pRastermap->sameRows(row), rowEnd - row);
+			const int nRows = m_bEdgemapPerStrip ? 1 : std::min(pEdgemap->sameRows(row), rowEnd - row);
 
-			const int nBands = pRastermap->rowBands(row);
+			const int nBands = pEdgemap->rowBands(row);
 
 			if (nBands > 0)
 			{
@@ -2500,8 +2500,8 @@ namespace wax
 
 				for (int b = 0; b < nBands; b++)
 				{
-					const Rastermap::Band from = pRastermap->band(row, b);
-					RastermapBand& band = pBands[b];
+					const Edgemap::Band from = pEdgemap->band(row, b);
+					EdgemapBand& band = pBands[b];
 
 					band.weight = from.height;
 					band.pEdges = pEdges + nEdges;
@@ -2511,7 +2511,7 @@ namespace wax
 					for (int i = 0; i < n; i++)
 					{
 						const spx xTop = from.pTop[i], xBottom = from.pBottom[i];
-						RastermapEdge& edge = pEdges[nEdges++];
+						EdgemapEdge& edge = pEdges[nEdges++];
 
 						edge.begin = std::min(xTop, xBottom) * 4;
 						edge.end = std::max(xTop, xBottom) * 4;
@@ -2534,9 +2534,9 @@ namespace wax
 
 					if (bDynamic)
 					{
-						for (const RastermapEdge* pEdge = band.pEdges; pEdge < band.pEdgesEnd; pEdge++)
+						for (const EdgemapEdge* pEdge = band.pEdges; pEdge < band.pEdgesEnd; pEdge++)
 						{
-							if (m_rastermapKinds[pEdge->color] != c_rastermapFixed && m_rastermapStamps[pEdge->color] != INT_MAX)
+							if (m_edgemapKinds[pEdge->color] != c_edgemapFixed && m_edgemapStamps[pEdge->color] != INT_MAX)
 								touch(pEdge->color, row, pEdge->pixelBegin, pEdge + 1 < band.pEdgesEnd ? pEdge[1].pixelEnd : columnEnd);
 						}
 					}
@@ -2544,21 +2544,21 @@ namespace wax
 
 				if (bDynamic)
 				{
-					for (int color : m_rastermapTouched)
+					for (int color : m_edgemapTouched)
 						makeColor(color, row);
 
-					m_rastermapTouched.clear();
+					m_edgemapTouched.clear();
 				}
 
-				if (m_bRastermapDeviceRow && (!bDeviceRowMade || m_bRastermapDeviceRowPerStrip))
+				if (m_bEdgemapDeviceRow && (!bDeviceRowMade || m_bEdgemapDeviceRowPerStrip))
 				{
 					const CoordI at = canvasOf(columnBeg, row);
 
-					m_softTint.generate(at.x, at.y, xx, yx, width, m_rastermapRowBuffer.data() + m_nRastermapRowSlots * width);
+					m_softTint.generate(at.x, at.y, xx, yx, width, m_edgemapRowBuffer.data() + m_nEdgemapRowSlots * width);
 					bDeviceRowMade = true;
 				}
 
-				m_pRastermapOp(strips, pFirst + ptrdiff_t(row) * rowPitch, nRows, nBands, pBands, m_colTrans);
+				m_pEdgemapOp(strips, pFirst + ptrdiff_t(row) * rowPitch, nRows, nBands, pBands, m_colTrans);
 			}
 
 			row += nRows;

@@ -55,7 +55,7 @@ namespace wax
 		{
 			std::function<void(const CanvasInfo * pBegin, const CanvasInfo * pEnd)> canvasInfoCallback;
 			Backend_p				backend;
-			RastermapFactory_p			rastermapFactory;
+			EdgemapFactory_p			edgemapFactory;
 			Finalizer_p					finalizer = nullptr;
 			int							maxDirtyRects = 64;
 			bool						storeDirtyRects = false;
@@ -64,7 +64,7 @@ namespace wax
 */
 		//.____ Creation ____________________________________________________________
 
-		static StreamPlayer_p	create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory);
+		static StreamPlayer_p	create(Backend * pBackend, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory);
 
 		//.____ Components __________________________________________________________
 
@@ -91,7 +91,7 @@ namespace wax
 		const std::vector<Object_p>& objects() const { return m_vObjects; }
 
 	protected:
-		StreamPlayer(Backend * pDevice, SurfaceFactory * pSurfaceFactory, RastermapFactory * pRastermapFactory);
+		StreamPlayer(Backend * pDevice, SurfaceFactory * pSurfaceFactory, EdgemapFactory * pEdgemapFactory);
 		~StreamPlayer();
 
 		void	_processStreamChunks(const uint8_t* pBegin, const uint8_t* pEnd) override;
@@ -146,9 +146,9 @@ namespace wax
 		StreamDecoder_p		m_pDecoder;
 		Backend_p		m_pBackend;
 		SurfaceFactory_p	m_pSurfaceFactory;
-		RastermapFactory_p	m_pRastermapFactory;
+		EdgemapFactory_p	m_pEdgemapFactory;
 
-		std::vector<Object_p>	m_vObjects;		// Surfaces, rastermaps and Warpmaps.
+		std::vector<Object_p>	m_vObjects;		// Surfaces, edgemaps and Warpmaps.
 
 		std::vector<Object*>	m_vActionObjects;
 
@@ -214,10 +214,10 @@ namespace wax
 
 		std::vector<WarpmapDataBuffer>	m_warpmapDataBuffers;
 
-		// What a RastermapUpdate said is coming, kept until all of it has: the content of a
-		// rastermap, or samples. See GfxStream::RastermapUpdateKind.
+		// What an EdgemapUpdate said is coming, kept until all of it has: the content of a
+		// edgemap, or samples. See GfxStream::EdgemapUpdateKind.
 
-		struct RastermapDataBuffer
+		struct EdgemapDataBuffer
 		{
 			uint16_t			objectId = 0;
 			uint16_t			kind = 0;
@@ -226,11 +226,11 @@ namespace wax
 			DataBuffer			data;
 		};
 
-		std::vector<RastermapDataBuffer>	m_rastermapDataBuffers;
+		std::vector<EdgemapDataBuffer>	m_edgemapDataBuffers;
 
-		Rastermap *				_rastermapOf( uint16_t objectId );
-		RastermapDataBuffer *	_findRastermapDataBuffer( uint16_t objectId );
-		void					_applyRastermapUpdate( RastermapDataBuffer * pData );
+		Edgemap *				_edgemapOf( uint16_t objectId );
+		EdgemapDataBuffer *	_findEdgemapDataBuffer( uint16_t objectId );
+		void					_applyEdgemapUpdate( EdgemapDataBuffer * pData );
 
 		WarpmapDataBuffer *	_findWarpmapDataBuffer( uint16_t objectId );
 		void				_applyWarpmapUpdate( WarpmapDataBuffer * pData );

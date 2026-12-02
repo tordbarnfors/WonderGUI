@@ -55,11 +55,11 @@ void convertSurfaceBlueprint(Surface::Blueprint* pDest, const wax_surfaceBP* pSo
 	pDest->tiling = pSource->tiling;
 }
 
-void convertRastermapBlueprint(Rastermap::Blueprint* pDest, const wax_rastermapBP* pSource)
+void convertEdgemapBlueprint(Edgemap::Blueprint* pDest, const wax_edgemapBP* pSource)
 {
 	pDest->colors		= pSource->colors;
 	pDest->edges		= pSource->edges;
-	pDest->layout		= (Rastermap::Layout) pSource->layout;
+	pDest->layout		= (Edgemap::Layout) pSource->layout;
 	pDest->size			= { pSource->size.w, pSource->size.h };
 	pDest->tiling		= pSource->tiling != 0;
 }

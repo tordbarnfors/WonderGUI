@@ -40,7 +40,7 @@ namespace wax
 	 *
 	 * A WarpGenerator keeps its Warpmap and updates it when generate() is called, see generate().
 	 *
-	 * The Warpmap is made for a source of sourceSize: the size of the rastermap or of the source
+	 * The Warpmap is made for a source of sourceSize: the size of the edgemap or of the source
 	 * rectangle of the blit, in spx. Generators make a mesh of triangles that follows the shape.
 	 *
 	 * Precision decides how closely the Warpmap follows the shape, through the size of the pieces

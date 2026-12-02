@@ -41,7 +41,7 @@ namespace wax
 	{
 		friend class RemoteSurface;
 		friend class MirrorSurface;
-		friend class StreamRastermap;
+		friend class StreamEdgemap;
 		friend class StreamWarpmap;
 
 	public:
@@ -103,7 +103,7 @@ namespace wax
 		const CanvasInfo *	canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		RastermapFactory_p	rastermapFactory() override;
+		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		int		maxEdges() const override;
@@ -120,7 +120,7 @@ namespace wax
 		StreamBackend(const Blueprint& blueprint );
 		~StreamBackend();
 
-		// Static so it can be used by StreamSurface and StreamRastermap as well.
+		// Static so it can be used by StreamSurface and StreamEdgemap as well.
 
 		static void _compressSplitAndEncode( StreamEncoder * pEncoder, GfxStream::ChunkId chunkType, uint16_t objectID, Compressor * pCompressor, const void * pBeg, const void * pEnd );
 
@@ -129,7 +129,7 @@ namespace wax
 		int						m_maxEdges;
 
 		SurfaceFactory_p		m_pSurfaceFactory;
-		RastermapFactory_p		m_pRastermapFactory;
+		EdgemapFactory_p		m_pEdgemapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Compressor_p			m_pObjectCompressor;

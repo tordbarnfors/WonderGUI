@@ -122,7 +122,7 @@ bool backend_specific_init()
 	wg::Base::setDefaultDevice(pDevice);
 
 	wg::Base::setDefaultSurfaceFactory(g_pBackend->surfaceFactory());
-	wg::Base::setDefaultRastermapFactory(g_pBackend->rastermapFactory());
+	wg::Base::setDefaultEdgemapFactory(g_pBackend->edgemapFactory());
 	wg::Base::setDefaultWarpmapFactory(g_pBackend->warpmapFactory());
 
 	return true;

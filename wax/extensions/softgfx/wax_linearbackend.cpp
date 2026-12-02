@@ -752,7 +752,7 @@ namespace wax
 
 
 			case Command::WarpBlit:
-			case Command::WarpDrawRastermap:
+			case Command::WarpDrawEdgemap:
 			{
 				WarpParams params;
 				p = decodeWarp(cmd, p, params);
@@ -766,12 +766,12 @@ namespace wax
 				}
 
 				auto pWarpmap = static_cast<SoftWarpmap*>(m_pObjectsBeg[params.warpmap]);
-				auto pRastermap = (cmd == Command::WarpDrawRastermap) ? static_cast<Rastermap*>(m_pObjectsBeg[params.rastermap]) : nullptr;
+				auto pEdgemap = (cmd == Command::WarpDrawEdgemap) ? static_cast<Edgemap*>(m_pObjectsBeg[params.edgemap]) : nullptr;
 
 				const RectSPX* pMyRects = pRects;
 				pRects += params.nRects;
 
-				if (_beginWarp(params, pWarpmap, pRastermap))
+				if (_beginWarp(params, pWarpmap, pEdgemap))
 				{
 					for (int i = 0; i < params.nRects; i++)
 					{
@@ -797,14 +797,14 @@ namespace wax
 				break;
 			}
 
-			case Command::DrawRastermap:
-			case Command::TileRastermap:
+			case Command::DrawEdgemap:
+			case Command::TileEdgemap:
 			{
 				int32_t nRects = *p++;
 				GfxFlip flip = GfxFlip(*p++);
 				p++;						// padding
 
-				auto pRastermap = static_cast<Rastermap*>(m_pObjectsBeg[readObjectIndex(p)]);
+				auto pEdgemap = static_cast<Edgemap*>(m_pObjectsBeg[readObjectIndex(p)]);
 
 				auto p32 = (const spx *) p;
 				CoordI dest = { Util::roundToPixels(p32[0]), Util::roundToPixels(p32[1]) };
@@ -813,7 +813,7 @@ namespace wax
 				const RectSPX* pMyRects = pRects;
 				pRects += nRects;
 
-				if (_beginRastermap(pRastermap, dest, flip))
+				if (_beginEdgemap(pEdgemap, dest, flip))
 				{
 					for (int i = 0; i < nRects; i++)
 					{
@@ -834,10 +834,10 @@ namespace wax
 
 						uint8_t* pOrigin = seg.pBuffer - seg.rect.y * seg.pitch - seg.rect.x * m_canvasPixelBytes;
 
-						if (cmd == Command::TileRastermap)
-							_tileRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
+						if (cmd == Command::TileEdgemap)
+							_tileEdgemap(pEdgemap, dest, flip, patch, pOrigin, seg.pitch);
 						else
-							_drawRastermap(pRastermap, dest, flip, patch, pOrigin, seg.pitch);
+							_drawEdgemap(pEdgemap, dest, flip, patch, pOrigin, seg.pitch);
 					}
 				}
 				break;

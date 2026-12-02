@@ -125,12 +125,12 @@ const uint16_t* Backend::decodeWarp(Command cmd, const uint16_t* p, WarpParams& 
 	params.nRects = *p++;
 
 	params.warpmap = readObjectIndex(p);
-	params.rastermap = 0;
+	params.edgemap = 0;
 	params.flip = GfxFlip::None;
 
-	if (cmd == Command::WarpDrawRastermap)
+	if (cmd == Command::WarpDrawEdgemap)
 	{
-		params.rastermap = readObjectIndex(p);
+		params.edgemap = readObjectIndex(p);
 		params.flip = GfxFlip(*p++);
 		p++;										// padding
 	}

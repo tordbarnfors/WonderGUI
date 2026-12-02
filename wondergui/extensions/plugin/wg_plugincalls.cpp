@@ -43,8 +43,8 @@ namespace wg
 	wg_tint_calls*				PluginCalls::tint			= nullptr;
 	wg_warpmap_calls*			PluginCalls::warpmap		= nullptr;
 	wg_warpmapfactory_calls*	PluginCalls::warpmapFactory	= nullptr;
-	wg_rastermap_calls*			PluginCalls::rastermap		= nullptr;
-	wg_rastermapfactory_calls*	PluginCalls::rastermapFactory = nullptr;
+	wg_edgemap_calls*			PluginCalls::edgemap		= nullptr;
+	wg_edgemapfactory_calls*	PluginCalls::edgemapFactory = nullptr;
 
 
 	//___ _init() ______________________________________________________________
@@ -111,10 +111,10 @@ namespace wg
 		if (pCallsCollection->pWarpmapFactory->structSize < sizeof(wg_warpmapfactory_calls))
 			goto	error_too_old_abi;
 
-		if (pCallsCollection->pRastermap->structSize < sizeof(wg_rastermap_calls))
+		if (pCallsCollection->pEdgemap->structSize < sizeof(wg_edgemap_calls))
 			goto	error_too_old_abi;
 
-		if (pCallsCollection->pRastermapFactory->structSize < sizeof(wg_rastermapfactory_calls))
+		if (pCallsCollection->pEdgemapFactory->structSize < sizeof(wg_edgemapfactory_calls))
 			goto	error_too_old_abi;
 
 
@@ -135,8 +135,8 @@ namespace wg
 		tint			= pCallsCollection->pTint;
 		warpmap			= pCallsCollection->pWarpmap;
 		warpmapFactory	= pCallsCollection->pWarpmapFactory;
-		rastermap		= pCallsCollection->pRastermap;
-		rastermapFactory = pCallsCollection->pRastermapFactory;
+		edgemap		= pCallsCollection->pEdgemap;
+		edgemapFactory = pCallsCollection->pEdgemapFactory;
 
 		return true;
 

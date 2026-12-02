@@ -21,7 +21,7 @@
 #include <waxgfxstream.h>
 
 #include <wax_softsurface.h>
-#include <wax_softrastermapfactory.h>
+#include <wax_softedgemapfactory.h>
 #include <wax_softsurfacefactory.h>
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
@@ -193,7 +193,7 @@ int main ( int argc, char** argv )
 
 	// Player
 
-	auto pStreamPlayer = StreamPlayer::create(pGfxBackend, SoftSurfaceFactory::create(), SoftRastermapFactory::create() );
+	auto pStreamPlayer = StreamPlayer::create(pGfxBackend, SoftSurfaceFactory::create(), SoftEdgemapFactory::create() );
 	 
 
 	// Streampump taking from buffer and feeding logger and/or player

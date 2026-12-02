@@ -33,10 +33,10 @@ set( PLUGIN_SOURCES
 	wg_pluginsurface.h
 	wg_pluginsurfacefactory.cpp
 	wg_pluginsurfacefactory.h
-	wg_pluginrastermap.cpp
-	wg_pluginrastermap.h
-	wg_pluginrastermapfactory.cpp
-	wg_pluginrastermapfactory.h
+	wg_pluginedgemap.cpp
+	wg_pluginedgemap.h
+	wg_pluginedgemapfactory.cpp
+	wg_pluginedgemapfactory.h
 	wg_pluginwarpmap.cpp
 	wg_pluginwarpmap.h
 	wg_pluginwarpmapfactory.cpp
@@ -79,10 +79,10 @@ set( LEGACYPLUGIN_SOURCES
 	wg_pluginsurface.h
 	wg_pluginsurfacefactory.cpp
 	wg_pluginsurfacefactory.h	
-	wg_pluginrastermap.cpp
-	wg_pluginrastermap.h
-	wg_pluginrastermapfactory.cpp
-	wg_pluginrastermapfactory.h
+	wg_pluginedgemap.cpp
+	wg_pluginedgemap.h
+	wg_pluginedgemapfactory.cpp
+	wg_pluginedgemapfactory.h
 	wg_pluginwarpmap.cpp
 	wg_pluginwarpmap.h
 	wg_pluginwarpmapfactory.cpp

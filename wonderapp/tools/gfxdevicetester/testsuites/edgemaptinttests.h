@@ -1,6 +1,6 @@
 #include "testsuite.h"
 
-// Tinted rastermaps in all twelve flips. Tints of their colors that vary in different
+// Tinted edgemaps in all twelve flips. Tints of their colors that vary in different
 // directions, device tints on top of them and Replace mode, with nothing left of the first
 // edge.
 
@@ -40,11 +40,11 @@ public:
 			for (int y = 0; y <= c_height; y++)
 				samples[e * (c_height + 1) + y] = 0.2f + 0.25f * e + 0.1f * sinf(y * 0.08f + e);
 
-		auto pFactory = pDevice->rastermapFactory();
+		auto pFactory = pDevice->edgemapFactory();
 
 		for (int k = 0; k < c_nbKinds; k++)
 		{
-			m_pEdgemaps[k] = pFactory->createRastermap(WGBP(Rastermap, _.colors = c_nbEdges, _.edges = c_nbEdges, _.layout = Rastermap::Layout::Simple, _.size = { c_width, c_height }));
+			m_pEdgemaps[k] = pFactory->createEdgemap(WGBP(Edgemap, _.colors = c_nbEdges, _.edges = c_nbEdges, _.layout = Edgemap::Layout::Simple, _.size = { c_width, c_height }));
 			m_pEdgemaps[k]->setColors(0, c_nbEdges, colors);
 			m_pEdgemaps[k]->importSamples(samples, 0, c_nbEdges, 0, c_height + 1);
 
@@ -154,7 +154,7 @@ private:
 		for (int flip = 0; flip < 12; flip++)
 		{
 			CoordSPX pos = { 64 * (8 + (flip % 4) * 126), 64 * (8 + (flip / 4) * 168) };
-			pDevice->flipDrawRastermap(pos, m_pEdgemaps[kind], GfxFlip(flip));
+			pDevice->flipDrawEdgemap(pos, m_pEdgemaps[kind], GfxFlip(flip));
 		}
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -168,7 +168,7 @@ private:
 
 	Color		m_colA, m_colB, m_colC, m_colD;
 
-	Rastermap_p	m_pEdgemaps[c_nbKinds];
+	Edgemap_p	m_pEdgemaps[c_nbKinds];
 	Tint_p		m_pVertical;
 	Tint_p		m_pHorizontal;
 	Tint_p		m_pRadial;

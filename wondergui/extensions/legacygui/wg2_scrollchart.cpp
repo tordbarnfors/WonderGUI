@@ -29,7 +29,7 @@
 #include <wg2_eventhandler.h>
 
 #include <wax_tint.h>
-#include <wax_rastermapwave.h>
+#include <wax_edgemapwave.h>
 
 #include <algorithm>
 #include <limits>
@@ -1009,17 +1009,17 @@ namespace
 		int			hold;
 	};
 
-	// Fills the area between two edges with a temporary RastermapWave, both edges outlined
+	// Fills the area between two edges with a temporary EdgemapWave, both edges outlined
 	// in outlineColor, as GfxDevice::drawWave() did before it was removed.
 
 	void renderWave(wg::GfxDevice* pDevice, const wg::RectSPX& dest, const WaveEdge& top, const WaveEdge& bottom, wg::Color outlineColor, wg::Color fill)
 	{
 		wg::RectI pixDest = dest / 64;
 
-		auto pWave = wg::RastermapWave::create( WGBP(RastermapWave,
+		auto pWave = wg::EdgemapWave::create( WGBP(EdgemapWave,
 			_.size = pixDest.size()*64,
 			_.color = fill,
-			_.factory = pDevice->rastermapFactory(),
+			_.factory = pDevice->edgemapFactory(),
 			_.topOutlineThickness = top.thickness,
 			_.bottomOutlineThickness = bottom.thickness,
 			_.outlineColor = outlineColor ) );

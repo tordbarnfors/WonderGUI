@@ -45,7 +45,7 @@ namespace wg
 
 	//____ setEdgemap() _______________________________________________________
 
-	void EdgemapDisplay::setEdgemap(Rastermap* pEdgemap)
+	void EdgemapDisplay::setEdgemap(Edgemap* pEdgemap)
 	{
 		if (pEdgemap == m_pEdgemap)
 			return;
@@ -127,7 +127,7 @@ namespace wg
 
 		RectSPX destRect = Util::placementToRect(m_placement, canvas, edgemapSize);
 
-		pDevice->drawRastermap(destRect.pos(), m_pEdgemap);
+		pDevice->drawEdgemap(destRect.pos(), m_pEdgemap);
 
 		popClipList(pDevice, clipPop);
 	}

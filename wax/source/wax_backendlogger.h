@@ -77,7 +77,7 @@ public:
 	const CanvasInfo *	canvasInfo(CanvasRef ref) const override;
 
 	SurfaceFactory_p	surfaceFactory() override;
-	RastermapFactory_p	rastermapFactory() override;
+	EdgemapFactory_p	edgemapFactory() override;
 	WarpmapFactory_p	warpmapFactory() override;
 
 	int		maxEdges() const override;

@@ -114,7 +114,7 @@ namespace wax
 		// We need to make sure our objects are destroyed before continuing.
 
 		s_pContext->pDefaultSurfaceFactory = nullptr;
-		s_pContext->pDefaultRastermapFactory = nullptr;
+		s_pContext->pDefaultEdgemapFactory = nullptr;
 		s_pContext->pDefaultWarpmapFactory = nullptr;
 		s_pContext->pDefaultDevice = nullptr;
 		s_pContext->pDefaultBitmapCache = nullptr;
@@ -307,11 +307,11 @@ namespace wax
 		s_pContext->pDefaultSurfaceFactory = pFactory;
 	}
 
-	//____ setDefaultRastermapFactory() __________________________________________
+	//____ setDefaultEdgemapFactory() __________________________________________
 
-	void Base::setDefaultRastermapFactory(RastermapFactory* pFactory)
+	void Base::setDefaultEdgemapFactory(EdgemapFactory* pFactory)
 	{
-		s_pContext->pDefaultRastermapFactory = pFactory;
+		s_pContext->pDefaultEdgemapFactory = pFactory;
 	}
 
 	//____ setDefaultWarpmapFactory() ____________________________________________

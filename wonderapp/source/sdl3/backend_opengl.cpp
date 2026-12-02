@@ -23,7 +23,7 @@
 
 #include <wax_glsurface.h>
 #include <wax_glsurfacefactory.h>
-#include <wax_glrastermapfactory.h>
+#include <wax_gledgemapfactory.h>
 #include <wax_glbackend.h>
 
 #ifndef __APPLE__
@@ -119,7 +119,7 @@ bool backend_specific_init()
 	auto pSurfaceFactory = GlSurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	wg::Base::setDefaultRastermapFactory(GlRastermapFactory::create());
+	wg::Base::setDefaultEdgemapFactory(GlEdgemapFactory::create());
 
 	wg::Base::setDefaultWarpmapFactory(g_pBackend->warpmapFactory());
 

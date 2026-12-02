@@ -23,14 +23,14 @@ set( SOURCES
 	testsuites/ringtests.h
 	testsuites/warptests.h
 	testsuites/linecaptests.h
-	testsuites/rastermappolylinetests.h
-	testsuites/rastermapfiguretests.h
-	testsuites/rastermapshapetests.h
-	testsuites/rastermaptests.h
-	testsuites/rastermapboxtests.h
-	testsuites/rastermapringtests.h
-	testsuites/rastermapwarptests.h
-	testsuites/rastermapwavetests.h
+	testsuites/edgemappolylinetests.h
+	testsuites/edgemapfiguretests.h
+	testsuites/edgemapshapetests.h
+	testsuites/edgemaptests.h
+	testsuites/edgemapboxtests.h
+	testsuites/edgemapringtests.h
+	testsuites/edgemapwarptests.h
+	testsuites/edgemapwavetests.h
 	testsuites/filltests.h
 	testsuites/flattenlayerstests.h
 	testsuites/layerroundtriptests.h

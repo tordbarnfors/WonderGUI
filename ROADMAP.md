@@ -101,117 +101,34 @@ For SdlGpuBackend, still to do, see "SdlGpuBackend" under Decided:
 - **`RGB_565` textures for sRGB pixels,** which Tord would rather have where the driver has them.
   No API has an sRGB 565 format, so it takes decoding in the shaders and pipelines for it.
 
-### Rastermaps
+### Edgemaps
 
-A first version is in place for the software backends, see "Rastermaps (2026-11-27)" under
-Decided for what it is and why. Left to do, roughly in the order it is needed:
+**A note on names.** On 2026-12-02 the edgemaps that were, made of columns of segments, were
+taken out, and rastermaps were given their name: `Rastermap` is `Edgemap`, `RastermapWave` is
+`EdgemapWave`, `drawRastermap()` is `drawEdgemap()` and so on, see "Edgemaps taken out, and
+rastermaps given their name" under Decided. What was written in this file before that date
+has the names of its time and is left so: there a rastermap is what the code now calls an
+edgemap, and an edgemap, `Edgemap`, `EdgemapWave`, `EdgemapRing` or `EdgemapBox` is one of
+those that were taken out. The sections named "Rastermaps" under Decided are those.
+KNOWN_ISSUES.md has the names of today. The state with both is the tag
+`rastermaps-checkpoint-3`.
 
-1. **GPU backends.** A buffer for the rows of a rastermap, uploaded when they change, with room
-   to grow as they do, and a pixel shader that goes through the bands and edges of the row of a
-   pixel. A class for each backend with what is shared in one place, as edgemaps have
-   GpuEdgemap, and a factory in Device and Backend to make them. Drawn as one rectangle a figure
-   such as a wire going across shades all of its bounding box, so the generator should give
-   tighter rectangles with the rows. The cost for a pixel grows with the edges left of it in
-   its row, which is fine for a wire and needs another look for a rastermap of many figures.
-2. **Stream, C API and plugin.** Chunks to make, write and delete rastermaps and set their
-   colors, the functions for C and the wrappers for plugins. A wire is about 10 KB each time it
-   changes.
-3. **Curves** flattened into polygons and polylines by shared code, for RastermapFigure and
-   RastermapPolyline to take, and an outline around a wire, which is a second outline inside
+Left to do, in the names of today:
+
+1. **Curves** flattened into polygons and polylines by shared code, for EdgemapFigure and
+   EdgemapPolyline to take, and an outline around a wire, which is a second outline inside
    the first.
-4. **Faster for figures of many shapes,** see "Rastermaps: figures of many shapes are slow" in
+2. **Faster for figures of many shapes,** see "Edgemaps: figures of many shapes are slow" in
    KNOWN_ISSUES.md: looking for crossings when a figure is generated, and rows of many short
-   runs in many colors when it is drawn.
-5. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
-   nothing has been timed there, and RastermapPolyline works out its outline in 64 bits.
-
-#### Rastermaps in place of edgemaps (direction decided with Tord 2026-11-30)
-
-Rastermaps are to take the place of edgemaps and their name, once they do all edgemaps do. The
-state before this work is the tag `rastermaps-checkpoint-1`, to go back to if it is a dead end.
-Decided:
-
-- **The Edgemap API may change,** what is wanted is that the same things can be done. New
-  edgemaps go along rows, and turning them is for the widget that draws them.
-- **Simple and complex, decided when the rastermap is created** and by nothing else: simple
-  is what edgemaps are today, with edge data that can be changed, complex is the generic
-  case. They are one structure, and simple is a guarantee about its layout, one value of an
-  enum that may get more (`Rastermap::Layout`, see "Rastermaps: lists" under Decided). GPU
-  backends may have a shader for each if that makes more than a little difference.
-- **Positions are 32 bits.**
-
-In this order:
-
-1. **Done:** positions at the top and at the bottom of bands as separate lists, shared between
-   bands and rows, see "Rastermaps: lists" under Decided.
-2. **Done:** changing part of the edge data of a simple rastermap, as
-   `Edgemap::importSamples()` does: a range of edges as well as of samples, and the existing
-   tests for edgemaps that have flat colors and don't tile run against it, see "Rastermaps:
-   samples" under Decided. For complex ones only if a use for it turns up.
-3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
-   is where it varies, see "Rastermaps: tints" under Decided.
-4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
-   and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
-   plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
-   drawn through a Warpmap, the C API, plugins and streams, see under Decided.
-   Decided with Tord 2026-12-01 for the GPU backends:
-   - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
-     those that runs here, then the others from the same shaders.
-   - One buffer for each rastermap with a strip worked out beforehand for each edge of each
-     band, as GpuEdgemap has for each edge of each column, though they can't be shared
-     between bands as the lists are: about 20 bytes an edge.
-   - The shader goes through all edges of the bands of a row, to begin with. A search, which
-     the lists being in order allows, if figures of many edges turn out to matter.
-   - Every class of rastermap has `create()`, as surfaces and edgemaps have. Factories are
-     for what is to work with any backend.
-
-5. **Done:** what is built on edgemaps has twins built on rastermaps, and the widgets and
-   skins draw with those, see "Rastermaps: the generators ported" under Decided.
-6. **Left: edgemaps taken out, and rastermaps given their name.** The state before it is the
-   tag `rastermaps-checkpoint-2`. Decided with Tord 2026-12-01:
-   - **Not before Tord has built and run MetalBackend and DX12Backend,** while the edgemap
-     suites of gfxdevicetester are there to compare with. DX12Backend is done (2026-12-01,
-     see "Rastermaps: GPU backends" under Decided). MetalBackend is left, which has never
-     been compiled with rastermaps. What to run, with and without `--performance`:
-     RastermapTests, RastermapFigureTests, RastermapShapeTests, RastermapEdgemapTests beside
-     EdgemapTests, RastermapWaveTests, RastermapRingTests beside EdgemapRingTests,
-     RastermapBoxTests beside EdgemapBoxTests and RastermapWarpTests. On the backends that
-     run here and on DX12Backend all of them pass.
-   - **The plugin interface loses its edgemap calls and breaks:** `wg_edgemap_calls`,
-     `wg_edgemapfactory_calls` and the edgemap draws of `wg_gfxdevice_calls` go, no stubs.
-     Plugins are rebuilt.
-   - **A StreamPlayer refuses streams older than 3.6,** as it does those older than 3.5
-     today, in place of skipping their edgemaps.
-
-An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
-same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
-EdgemapCompareTests writes the samples of a wave into both and gets the same pixels, within 2
-levels. So rastermaps can hold all that edgemaps do, and what edgemaps can't: shapes that aren't
-a height for each x, more than 16 segments, and rings and boxes in one piece where EdgemapRing
-and EdgemapBox turn and mirror several.
-
-What rastermaps lack to stand in for them:
-
-- **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
-  good, see "Rastermaps: samples" under Decided.)
-
-Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
-rastermap strip kernel and turned drawing in place (see Decided):
-
-- Upright, down columns: 181 us as edgemap, 192 as a simple rastermap turned. With new
-  samples for every draw 198 and 211.
-- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us as
-  edgemap, 55 as rastermap.
-- Upright as a RastermapFigure of three polygons, with rows across the wave: 153 us to draw,
-  less than either, but 0.7 ms to generate, so not for a chart that moves.
-- Size: 7.7 KB as edgemap, 13.5 KB as rastermap, simple or written row by row, of which 7.7
-  are its samples. 32 KB as the upright figure.
-
-Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
-
-Edgemaps are in AreaChart, AreaScrollChart, EdgemapDisplay, the rings PieMeterSkin and
-CircleSkin draw when given an edgemap factory, the legacy charts, the plugin interface, the
-stream and all backends: about 2700 lines for backends, C API, plugin and shaders alone.
+   runs in many colors when it is drawn. On GPU a search for the first edge at a pixel, as a
+   shader of its own, see "Rastermaps: the generators ported" under Decided.
+3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
+   nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
+4. **MetalBackend built and run,** which it has never been with these edgemaps, and
+   DX12Backend again after the names changed, see KNOWN_ISSUES.md.
+5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
+   took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
+   is left but the tag.
 
 ### Warpmaps
 
@@ -1499,6 +1416,178 @@ order itself.
 - **EdgemapDisplay needs no twin:** it draws an edgemap it is given and asks it for its size,
   which is the same with the class that takes over the name.
 - **Left:** the names: edgemaps taken out, and rastermaps given their name.
+
+### Rastermaps in place of edgemaps: the plan that was followed (2026-11-30 to 2026-12-02)
+
+Rastermaps are to take the place of edgemaps and their name, once they do all edgemaps do. The
+state before this work is the tag `rastermaps-checkpoint-1`, to go back to if it is a dead end.
+Decided:
+
+- **The Edgemap API may change,** what is wanted is that the same things can be done. New
+  edgemaps go along rows, and turning them is for the widget that draws them.
+- **Simple and complex, decided when the rastermap is created** and by nothing else: simple
+  is what edgemaps are today, with edge data that can be changed, complex is the generic
+  case. They are one structure, and simple is a guarantee about its layout, one value of an
+  enum that may get more (`Rastermap::Layout`, see "Rastermaps: lists" under Decided). GPU
+  backends may have a shader for each if that makes more than a little difference.
+- **Positions are 32 bits.**
+
+In this order:
+
+1. **Done:** positions at the top and at the bottom of bands as separate lists, shared between
+   bands and rows, see "Rastermaps: lists" under Decided.
+2. **Done:** changing part of the edge data of a simple rastermap, as
+   `Edgemap::importSamples()` does: a range of edges as well as of samples, and the existing
+   tests for edgemaps that have flat colors and don't tile run against it, see "Rastermaps:
+   samples" under Decided. For complex ones only if a use for it turns up.
+3. **Done:** all tinting and gradients: a Tint for each color, and the tint of the device as it
+   is where it varies, see "Rastermaps: tints" under Decided.
+4. Asked for 2026-11-30, needed before the name can change, as edgemaps are to be replaced
+   and removed in full: GPU backends, being drawn through a Warpmap, stream, C API and
+   plugin. **Done of these:** tiling, factories, render edges, the GPU backends and being
+   drawn through a Warpmap, the C API, plugins and streams, see under Decided.
+   Decided with Tord 2026-12-01 for the GPU backends:
+   - Vulkan, Metal and DX12 are the ones that matter most. Vulkan first, as it is the one of
+     those that runs here, then the others from the same shaders.
+   - One buffer for each rastermap with a strip worked out beforehand for each edge of each
+     band, as GpuEdgemap has for each edge of each column, though they can't be shared
+     between bands as the lists are: about 20 bytes an edge.
+   - The shader goes through all edges of the bands of a row, to begin with. A search, which
+     the lists being in order allows, if figures of many edges turn out to matter.
+   - Every class of rastermap has `create()`, as surfaces and edgemaps have. Factories are
+     for what is to work with any backend.
+
+5. **Done:** what is built on edgemaps has twins built on rastermaps, and the widgets and
+   skins draw with those, see "Rastermaps: the generators ported" under Decided.
+6. **Done 2026-12-02:** edgemaps taken out, and rastermaps given their name, see "Edgemaps
+   taken out, and rastermaps given their name" below. Decided with Tord 2026-12-01:
+   - **Not before Tord has built and run MetalBackend and DX12Backend,** while the edgemap
+     suites of gfxdevicetester are there to compare with. DX12Backend was run 2026-12-01,
+     see "Rastermaps: GPU backends". For MetalBackend Tord said 2026-12-02 to go ahead and
+     that he tests it later, so it has never been compiled with rastermaps.
+   - **The plugin interface loses its edgemap calls and breaks:** `wg_edgemap_calls`,
+     `wg_edgemapfactory_calls` and the edgemap draws of `wg_gfxdevice_calls` go, no stubs.
+     Plugins are rebuilt.
+   - **A StreamPlayer refuses older streams,** in place of skipping their edgemaps.
+
+An edgemap is a rastermap turned a quarter: a row for each column, one band of a whole row, the
+same number of edges in each, and each edge going from one sample to the next. gfxdevicetester's
+EdgemapCompareTests writes the samples of a wave into both and gets the same pixels, within 2
+levels. So rastermaps can hold all that edgemaps do, and what edgemaps can't: shapes that aren't
+a height for each x, more than 16 segments, and rings and boxes in one piece where EdgemapRing
+and EdgemapBox turn and mirror several.
+
+What rastermaps lack to stand in for them:
+
+- **`exportSamples()`,** which edgemaps declare and don't have. (A sample origo is left out for
+  good, see "Rastermaps: samples" under Decided.)
+
+Timed on SoftBackend (Core i5-12500T), the wave of 480 x 300 pixels with four edges, with the
+rastermap strip kernel and turned drawing in place (see Decided):
+
+- Upright, down columns: 181 us as edgemap, 192 as a simple rastermap turned. With new
+  samples for every draw 198 and 211.
+- Along rows, which is turned for the edgemap and as it is for the rastermap: 66 us as
+  edgemap, 55 as rastermap.
+- Upright as a RastermapFigure of three polygons, with rows across the wave: 153 us to draw,
+  less than either, but 0.7 ms to generate, so not for a chart that moves.
+- Size: 7.7 KB as edgemap, 13.5 KB as rastermap, simple or written row by row, of which 7.7
+  are its samples. 32 KB as the upright figure.
+
+Before the kernel the rastermap took 106 us along rows, and it couldn't be turned.
+
+Edgemaps are in AreaChart, AreaScrollChart, EdgemapDisplay, the rings PieMeterSkin and
+CircleSkin draw when given an edgemap factory, the legacy charts, the plugin interface, the
+stream and all backends: about 2700 lines for backends, C API, plugin and shaders alone.
+
+### Edgemaps taken out, and rastermaps given their name (2026-12-02)
+
+Tord's go-ahead 2026-12-02, with MetalBackend to be tested by him later. Done in two commits:
+the edgemaps that were taken out, with everything that drew, made, sent or tested them, and
+then the names changed. The tag `rastermaps-checkpoint-3` is the state before, with both.
+
+- **What went:** Edgemap, EdgemapFactory, EdgemapWave, EdgemapRing, EdgemapBox and EdgemapShape
+  as they were, the edgemap classes and factories of every backend, GpuEdgemap, StreamEdgemap
+  and PluginEdgemap with their factories, their part of the C API and of the plugin interface,
+  `drawEdgemap()` and the other draws of Device, the commands DrawEdgemap, TileEdgemap and
+  WarpDrawEdgemap of Backend with what drew them in every backend, the segment strip kernels
+  of SoftBackend with `setSegmentStripKernel()`, the pixel shaders `ps_segments.hlsl` and
+  `ps_warp_edgemap.hlsl`, the stream chunks 21 to 26 and 29, and their tests. About 16000
+  lines.
+- **The names:** every `Rastermap` is `Edgemap` and every `rastermap` is `edgemap`, in classes,
+  functions, files and folders: Edgemap, EdgemapFactory, EdgemapFigure, EdgemapPolyline,
+  EdgemapOutline, EdgemapWave, EdgemapShape, EdgemapRing, EdgemapBox, GpuEdgemap, SoftEdgemap
+  and so on for the backends, StreamEdgemap, PluginEdgemap, `Device::drawEdgemap()`,
+  `flipDrawEdgemap()`, `tileEdgemap()`, `flipTileEdgemap()`, `warpDrawEdgemap()` and
+  `flipWarpDrawEdgemap()`, `Base::setDefaultEdgemapFactory()`, `wax_createEdgemap()`. The
+  vertex shader the old pixel shader shared with the new one, `vs_segments.hlsl`, is
+  `vs_edgemap.hlsl`. Most of what was written against the old class by name keeps its name
+  and gets another class under it, see "Edgemaps" in MIGRATION_GUIDE.md for what to change.
+- **`Blueprint::edgemapFactory`** of AreaChart, AreaScrollChart, CircleSkin and PieMeterSkin is
+  what it was called before the generators were ported, at its place among the members.
+- **The stream protocol is 3.7, and a StreamPlayer refuses what is older.** Tord decided
+  that older streams are refused, not skipped through, and the number then was 3.6. But 3.6
+  was what this branch wrote while it had both kinds, and with the old commands gone from
+  `Backend::Command` those after them have other numbers, so a stream of 3.6 would be played
+  wrong without a word. The chunks of the new edgemaps keep their numbers, 36 to 43. Those of
+  the old, 21 to 26 and 29, are left out of use, so that a chunk number never means two things.
+- **The plugin interface breaks, with no stubs,** as decided: `wg_edgemap_calls` and
+  `wg_edgemapfactory_calls` are those of the new edgemaps, the old edgemap calls of
+  `wg_gfxdevice_calls` are gone from the middle of it and the new ones are at its end.
+  `PluginGfxDevice::create()` takes the factory of the new edgemaps where it took that of the
+  old, and a plugin's `init()` gets its handle as before.
+- **`StreamPlayer::create()` takes the factory to make edgemaps with,** as it did. While there
+  were both it asked the backend for the factory of rastermaps.
+- **The C API of the software backend and of the stream** had functions to make an edgemap
+  without a factory, with and without samples. They are `wax_createSoftEdgemap()` and
+  `wax_createStreamEdgemap()`, with a blueprint only.
+- **`Backend::maxEdges()` is left,** returning `Edgemap::maxBandEdges()` from every backend. It
+  has nothing to tell any more, see KNOWN_ISSUES.md.
+- **streamanalyzer lists the edgemaps of a stream** with EdgemapDisplay, which shows the new
+  ones. It listed the old ones only.
+- **gfxdevicetester:** the suites are EdgemapTests (the waves from samples, with the test names
+  the suite of that name had), EdgemapPolylineTests, EdgemapFigureTests, EdgemapShapeTests,
+  EdgemapWaveTests, EdgemapRingTests, EdgemapBoxTests, EdgemapWarpTests and EdgemapTintTests.
+  The tests that drew an old edgemap among other things, BlendRuleTests, LayerRoundTripTests
+  and WarpTests, draw the same picture with a new one, turned over and drawn turned back.
+  TintTests and EdgemapTintTests have theirs along rows, so their pictures are others than
+  they were.
+- **Unit tests:** those of the old classes went, after what they tested that the new did not
+  was moved: a ring and a box against `drawRing()` and `drawRoundedBox()`, with the bounds
+  they had, and the middle of the rows where a circle begins. Where a rastermap was
+  compared with an edgemap there is now something else that is known of it, see "What the
+  unit tests compare with" in KNOWN_ISSUES.md. Measured for the bounds that are new:
+  SoftBackend is within 2 levels of ReferenceBackend for a wave without Tints and up to 8
+  with a radial Tint, which is the table SoftBackend has Tints in, while a Tint of a wave is
+  within 1 level of the same Tint on the device. A wave is within 2 levels of the polygon
+  between its lines made by EdgemapFigure. Through a Warpmap at most 40 values of a 128 x 128
+  canvas are more than 8 levels from ReferenceBackend. A ring with slices is up to 78% off
+  `drawRing()` in single pixels where lines between slices end, which the old rings were
+  too: the test that had the two the same to the pixel said so.
+- **What the old had that the new has not:** see KNOWN_ISSUES.md. No `exportSamples()`,
+  which the old only declared, and no kernel by hand for RGB_565_sRGB.
+
+Run after each of the two commits, on a Core i5-12500T with an Intel UHD 770 (Mesa):
+
+- **unittester passes.**
+- **gfxdevicetester on SoftBackend differs in 10 tests of 309,** the 10 it differed in of
+  351 before: CanvasWithoutAlpha and PaintEdges of BlendRuleTests, BlendModes of
+  RoundedBoxTests, Perspective of WarpTests and six of LineCapTests. By the same amounts
+  but for the three that draw an edgemap, those of BlendRuleTests and WarpTests, which
+  are a little closer than they were. The 42 tests fewer are
+  the suites of the old edgemaps and the halves of tests that drew the same by both.
+- **VulkanBackend and SdlGpuBackend differ in 4,** GlBackend in 5, which are those in
+  KNOWN_ISSUES.md from before: Mipmapped_0.4, the two of ReadbackTests and
+  CanvasWithoutAlpha, and DrawToRGB_565_linear on GL. Run after the names changed, with the
+  shaders made again from the HLSL under its new names.
+- **Not built:** MetalBackend and DX12Backend, and what is only built on macOS or Windows.
+  Their code was changed by the same edits as the others and read through. The Metal
+  shaders are made again here. The DX12 bytecode is not, see KNOWN_ISSUES.md.
+- **Timed on VulkanBackend, where it is as before the names changed:** rings 230, 208, 273
+  and 161 us for 229, 209, 273 and 160, the chart 2.25 ms for 2.26, the mosaic 15.9 ms for
+  15.9, boxes 161, 139 and 21.8 us for 160, 138 and 21.8, a wave 178 us for 179, and through
+  a Warpmap 282, 176, 429, 546 and 1283 us for 281, 174, 424, 543 and 1282. Not timed on the
+  software backends, whose kernels are those that drew rastermaps.
 
 ### Build setup (2026-11)
 

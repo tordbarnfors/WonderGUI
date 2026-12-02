@@ -25,8 +25,8 @@
 #include <wax_softbackend.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softrastermap.h>
-#include <wax_softrastermapfactory.h>
+#include <wax_softedgemap.h>
+#include <wax_softedgemapfactory.h>
 #include <wax_softwarpmapfactory.h>
 
 using namespace wax;
@@ -96,12 +96,12 @@ wax_obj wax_createSoftSurfaceFactory()
 }
 
 
-wax_obj wax_createSoftRastermap( const wax_rastermapBP* blueprint )
+wax_obj wax_createSoftEdgemap( const wax_edgemapBP* blueprint )
 {
-	Rastermap::Blueprint	bp;
-	convertRastermapBlueprint(&bp, blueprint);
+	Edgemap::Blueprint	bp;
+	convertEdgemapBlueprint(&bp, blueprint);
 
-	auto p = SoftRastermap::create(bp);
+	auto p = SoftEdgemap::create(bp);
 	if( !p )
 		return nullptr;
 
@@ -109,9 +109,9 @@ wax_obj wax_createSoftRastermap( const wax_rastermapBP* blueprint )
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
 
-wax_obj wax_createSoftRastermapFactory(void)
+wax_obj wax_createSoftEdgemapFactory(void)
 {
-	auto p = SoftRastermapFactory::create();
+	auto p = SoftEdgemapFactory::create();
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

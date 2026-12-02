@@ -7,11 +7,10 @@
 // of the canvas. Coverage is worked out from those, taking each border of the source and
 // each edge of an edgemap as straight over the pixel. Extras of a warp, three entries:
 //
-//   0: size of source in pixels, number of edges, 0.
+//   0: size of source in pixels, then by the shader: see ps_warp_edgemap.hlsl for an edgemap.
 //   1: source offset plus u and v of the first vertex (brought into the periods) in pixels
 //      of the source, periods in pixels of the source (0 if none).
-//   2: edgemaps: edges per column, offsets of flat colors, tint table and raw samples in
-//      the edgemap buffer. Blits: position of source rectangle in the surface, how far inside
+//   2: edgemaps: see ps_warp_edgemap.hlsl. Blits: position of source rectangle in the surface, how far inside
 //      its edges positions are kept (0 for a tiling surface, see warpBlitCoverage()).
 //
 // The mesh of the Warpmap is in its buffer, see DX12Warpmap and vs_warp.hlsl.

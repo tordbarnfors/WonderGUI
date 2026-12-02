@@ -1094,10 +1094,10 @@ void WgChart::_renderWave( Wave& wave, wg::GfxDevice * pDevice, const WgRect& wa
 	{
 		if( !wave.m_pWave || wave.m_pWave->size() != waveCanvas.size()*64 )
 		{
-			wg::RastermapWave::Blueprint bp;
+			wg::EdgemapWave::Blueprint bp;
 			
 			bp.size = waveCanvas.size()*64;
-			bp.factory = pDevice->rastermapFactory();
+			bp.factory = pDevice->edgemapFactory();
 			bp.color = wave.fillColor;
 			bp.bottomOutlineThickness = wave.bottomLineThickness*64*m_scale/WG_SCALE_BASE;
 			bp.optimize = true;
@@ -1110,7 +1110,7 @@ void WgChart::_renderWave( Wave& wave, wg::GfxDevice * pDevice, const WgRect& wa
 				bp.outlineTint = wave.m_pWaveTint;
 			}
 
-			wave.m_pWave = wg::RastermapWave::create(bp);
+			wave.m_pWave = wg::EdgemapWave::create(bp);
 		}
 
 		if( wave.resampledTop.empty() )

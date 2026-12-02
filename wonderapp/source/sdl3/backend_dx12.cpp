@@ -129,7 +129,7 @@ bool backend_specific_init()
 	auto pSurfaceFactory = DX12SurfaceFactory::create();
 	wg::Base::setDefaultSurfaceFactory(pSurfaceFactory);
 
-	wg::Base::setDefaultRastermapFactory(pBackend->rastermapFactory());
+	wg::Base::setDefaultEdgemapFactory(pBackend->edgemapFactory());
 	wg::Base::setDefaultWarpmapFactory(pBackend->warpmapFactory());
 
 	return true;

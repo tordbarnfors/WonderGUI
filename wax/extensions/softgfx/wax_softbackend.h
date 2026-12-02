@@ -45,7 +45,7 @@ namespace wax
 #endif
 
 	class SoftBackend;
-	class SoftRastermap;
+	class SoftEdgemap;
 	typedef	StrongPtr<SoftBackend>	SoftBackend_p;
 	typedef	WeakPtr<SoftBackend>	SoftBackend_wp;
 
@@ -109,7 +109,7 @@ namespace wax
 		const CanvasInfo *	canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		RastermapFactory_p	rastermapFactory() override;
+		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 
@@ -169,10 +169,10 @@ namespace wax
 			CoordI		blurOfsPixel[9];
 		};
 
-		// A row of a rastermap for the rastermap strip kernels: its bands, each with its height
+		// A row of an edgemap for the edgemap strip kernels: its bands, each with its height
 		// and its edges in order along the row. Positions are pixels along the row in 24.8.
 
-		struct RastermapEdge
+		struct EdgemapEdge
 		{
 			int			begin;				// Where the edge is at one end of its band and at the other,
 			int			end;				// the lower one first.
@@ -182,17 +182,17 @@ namespace wax
 			int			color;				// After the edge, 0 for none.
 		};
 
-		struct RastermapBand
+		struct EdgemapBand
 		{
 			int						weight;		// Height, 0 -> 64 for a whole row.
 			int						color;		// For the kernel: the color before the next edge not passed...
-			const RastermapEdge*	pNext;		// ...and that edge.
-			const RastermapEdge*	pEdges;
-			const RastermapEdge*	pEdgesEnd;
+			const EdgemapEdge*	pNext;		// ...and that edge.
+			const EdgemapEdge*	pEdges;
+			const EdgemapEdge*	pEdgesEnd;
 		};
 
-		static constexpr uint8_t	c_rastermapTransparent = 1;		// Color has no effect, pixels all in it are skipped.
-		static constexpr uint8_t	c_rastermapOpaque = 2;			// Color replaces what was there, pixels all in it are written.
+		static constexpr uint8_t	c_edgemapTransparent = 1;		// Color has no effect, pixels all in it are skipped.
+		static constexpr uint8_t	c_edgemapOpaque = 2;			// Color replaces what was there, pixels all in it are written.
 
 		// A pixel only partly covered by a shape, for coverage kernels, see SoftShapes::CoveragePixel.
 		// Colors are weighted by coverage and alpha, as premultiplied colors:
@@ -207,20 +207,20 @@ namespace wax
 		typedef	void(*StraightBlitOp_p)(const uint8_t* pSrc, uint8_t* pDst, const SoftSurface* pSrcSurf, const Pitches& pitches, int nLines, int lineLength, const ColTrans& tint, CoordI patchPos, const Transform * pMatrix);
 		typedef	void(*TransformBlitOp_p)(const SoftSurface* pSrcSurf, BinalCoord pos, const binalInt matrix[2][2], uint8_t* pDst, int dstPitchX, int dstPitchY, int nLines, int lineLength, const ColTrans& tint, CoordI patchPos);
 		typedef void(*CoverageOp_p)(uint8_t* pDst, int pixelPitch, int length, const CoveragePixel* pPixels, const ColTrans& tint);
-		// What is the same for all rows of a rastermap being drawn, for the rastermap strip kernels.
+		// What is the same for all rows of an edgemap being drawn, for the edgemap strip kernels.
 
-		struct RastermapStrips
+		struct EdgemapStrips
 		{
 			int						colBeg, colEnd;			// Pixels of each strip to draw.
 			int						pixelPitch;				// Bytes from a pixel of a strip to the next...
 			int						stripPitch;				// ...and from a strip to the next, where rows that are the same are drawn together.
 			const int16_t*			pColors;				// Eight values for each color, none first.
-			const uint8_t*			pColorFlags;			// c_rastermapTransparent, c_rastermapOpaque.
+			const uint8_t*			pColorFlags;			// c_edgemapTransparent, c_edgemapOpaque.
 			const Color* const*		pColorRows;				// For each color its row of colors for each pixel, or null. Null if no color has.
 			const Color*			pDeviceRow;				// The tint of the device for each pixel, or null.
 		};
 
-		typedef void(*RastermapOp_p)(const RastermapStrips& strips, uint8_t* pStripStart, int nStrips, int nBands, RastermapBand* pBands, const ColTrans& tint);
+		typedef void(*EdgemapOp_p)(const EdgemapStrips& strips, uint8_t* pStripStart, int nStrips, int nBands, EdgemapBand* pBands, const ColTrans& tint);
 
 		alignas(kCacheLineSize) static const int16_t s_channel_5_linear[32];
 		alignas(kCacheLineSize) static const int16_t s_channel_6_linear[64];
@@ -239,7 +239,7 @@ namespace wax
 		alignas(kCacheLineSize) static int16_t s_limit4096Tab[4097 * 3];
 		alignas(kCacheLineSize) static uint32_t s_reciprocalTab[4097];	// (2^32 - 1) / i for 12-bit values, 0 for 0.
 
-		const static int	c_warpColorBuffers = 16;		// Colors of a rastermap that have a Tint and get a buffer for a span drawn through a Warpmap.
+		const static int	c_warpColorBuffers = 16;		// Colors of an edgemap that have a Tint and get a buffer for a span drawn through a Warpmap.
 
 
 		//.____ Control ______________________________________________________
@@ -254,7 +254,7 @@ namespace wax
 		bool	setLineKernel(BlendMode blendMode, SoftFormat destFormat, LineOp_p pKernel);
 		bool	setClipLineKernel(BlendMode blendMode, SoftFormat destFormat, ClipLineOp_p pKernel);
 
-		bool	setRastermapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, RastermapOp_p pKernel);		// bPerPixel for the kernel that takes colors for each pixel, see _draw_rastermap_strip().
+		bool	setEdgemapStripKernel(bool bPerPixel, BlendMode blendMode, SoftFormat destFormat, EdgemapOp_p pKernel);		// bPerPixel for the kernel that takes colors for each pixel, see _draw_edgemap_strip().
 
 		bool	setCoverageKernel(BlendMode blendMode, SoftFormat destFormat, CoverageOp_p pKernel);
 
@@ -334,14 +334,14 @@ namespace wax
 		void	_setupShapeSegment(ShapeSegment& seg, bool bActive, Color color, bool bTint, const uint16_t*& pTintWords, const Color*& pTintColors);
 		void	_drawShape(const RectI& clip, uint8_t* pOrigin, int pitch);
 
-		// Rastermaps (Command::DrawRastermap), shared with LinearBackend. _beginRastermap()
-		// prepares the colors, _drawRastermap() draws within one clip rectangle onto pixels
+		// Edgemaps (Command::DrawEdgemap), shared with LinearBackend. _beginEdgemap()
+		// prepares the colors, _drawEdgemap() draws within one clip rectangle onto pixels
 		// where pixel (x,y) of the canvas is at pOrigin + y * pitch + x * pixel bytes.
 		//
-		// They are drawn by the rastermap strip kernels, a row of the rastermap at a time,
+		// They are drawn by the edgemap strip kernels, a row of the edgemap at a time,
 		// along rows or columns of the canvas as flip has it, and nothing is drawn without one.
 		//
-		// A color of the rastermap is flat or a Tint over the rastermap, and the tint of the
+		// A color of the edgemap is flat or a Tint over the edgemap, and the tint of the
 		// device is over the canvas. Each color is of one kind for a draw, by how it comes out
 		// along the strips: the same for all of them (Fixed), the same along a strip but not
 		// from one to the next (PerStrip), or different along a strip, as a row of colors that
@@ -350,16 +350,16 @@ namespace wax
 		// one color, is a row of its own if it varies along the strips or any color has a
 		// row, and otherwise part of each color, which are PerStrip then.
 
-		static constexpr uint8_t	c_rastermapFixed = 0;
-		static constexpr uint8_t	c_rastermapPerStrip = 1;
-		static constexpr uint8_t	c_rastermapRow = 2;
-		static constexpr uint8_t	c_rastermapRowPerStrip = 3;
+		static constexpr uint8_t	c_edgemapFixed = 0;
+		static constexpr uint8_t	c_edgemapPerStrip = 1;
+		static constexpr uint8_t	c_edgemapRow = 2;
+		static constexpr uint8_t	c_edgemapRowPerStrip = 3;
 
-		void	_setRastermapColor(int index, Color color);
-		bool	_missingRastermapKernel();
-		bool	_beginRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip);
-		void	_drawRastermap(Rastermap* pRastermap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
-		void	_tileRastermap(Rastermap* pRastermap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
+		void	_setEdgemapColor(int index, Color color);
+		bool	_missingEdgemapKernel();
+		bool	_beginEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip);
+		void	_drawEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
+		void	_tileEdgemap(Edgemap* pEdgemap, CoordI origo, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_drawShapeRuns(uint8_t* pOrigin, int pitch, int yBeg, int yEnd, int nRuns, const SoftShapes::Run* pRuns, const CoveragePixel* pPixels, int prefetchRow);
 		void	_shapeSegmentColors(int segment, int x, int y, int length, Color* pOutput);
 		Color* _shapeBuffer(int index, int length);
@@ -381,7 +381,7 @@ namespace wax
 		bool	_beginCappedLine(CoordSPX begin, CoordSPX end, spx thickness, LineCaps caps, Color color);
 		void	_drawCappedLine(const RectI& clip, uint8_t* pOrigin, int pitch);
 
-		// Warps (Command::WarpBlit and WarpDrawRastermap), shared with LinearBackend. _beginWarp()
+		// Warps (Command::WarpBlit and WarpDrawEdgemap), shared with LinearBackend. _beginWarp()
 		// prepares a command, _drawWarp() draws it within one clip rectangle onto pixels where
 		// pixel (x,y) is at pOrigin + y * pitch + x * m_canvasPixelBytes. See wax_softbackend_warp.cpp.
 
@@ -395,7 +395,7 @@ namespace wax
 		{
 			int			x;				// First pixel column of the span on the canvas.
 			int			w;				// Width of span in pixels.
-			int			kind;			// c_warpOutside, c_warpMixed or the color of a rastermap (0 for WarpBlit) fully covering the span.
+			int			kind;			// c_warpOutside, c_warpMixed or the color of an edgemap (0 for WarpBlit) fully covering the span.
 
 			int64_t		pos[2];			// Position at the center of the first pixel.
 			int64_t		step[2];		// Change of position from one pixel to the next along the row.
@@ -439,7 +439,7 @@ namespace wax
 		struct WarpSetup
 		{
 			SoftWarpmap*	pWarpmap;
-			SoftRastermap*	pRastermap;			// nullptr unless WarpDrawRastermap.
+			SoftEdgemap*	pEdgemap;			// nullptr unless WarpDrawEdgemap.
 			CoordI			dest;				// Top-left pixel of the Warpmap.
 
 			// Per axis (x, y), in pixels of the source with 16 binals.
@@ -452,15 +452,15 @@ namespace wax
 			bool			bAlwaysInside[2];	// Periodic with period <= size, always inside.
 			int64_t			offset[2];			// Source offset, wrapped into period.
 
-			WarpColor*		pColors;			// For none (0) and each color of the rastermap, in m_warpColors. One for a blit.
+			WarpColor*		pColors;			// For none (0) and each color of the edgemap, in m_warpColors. One for a blit.
 
-			// WarpDrawRastermap. The source is the rastermap as flipped.
+			// WarpDrawEdgemap. The source is the edgemap as flipped.
 
-			int				mapFlip[4];			// xx, xy, yx, yy of the flip: a step in the source as a step in the rastermap.
-			int64_t			mapCorner[2];		// Where in the rastermap the source begins.
-			int				mapAxis[2];			// Axis of the source that x and y of the rastermap is along...
+			int				mapFlip[4];			// xx, xy, yx, yy of the flip: a step in the source as a step in the edgemap.
+			int64_t			mapCorner[2];		// Where in the edgemap the source begins.
+			int				mapAxis[2];			// Axis of the source that x and y of the edgemap is along...
 			int				mapSign[2];			// ...and whether the same way (1) or the other (-1).
-			int64_t			mapLo[2];			// Part of the rastermap inside the source, along its x and y.
+			int64_t			mapLo[2];			// Part of the edgemap inside the source, along its x and y.
 			int64_t			mapHi[2];
 			bool			bMapSimple;			// Layout::Simple.
 
@@ -478,7 +478,7 @@ namespace wax
 			TransformBlitOp_p	pDirectOp;		// Draws straight onto the canvas, for cells inside the source. Null if not usable, see _beginWarp().
 		};
 
-		bool	_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, Rastermap* pRastermap = nullptr);
+		bool	_beginWarp(const WarpParams& params, SoftWarpmap* pWarpmap, Edgemap* pEdgemap = nullptr);
 		void	_drawWarp(const RectI& clip, uint8_t* pOrigin, int pitch);
 		void	_beginWarpTriangle(WarpTriangle& triangle, int row);
 		void	_warpTriangleRow(WarpTriangle& triangle);
@@ -489,8 +489,8 @@ namespace wax
 		WarpSpan& _newWarpSpan();
 		int		_warpClassify(const int64_t lo[2], const int64_t hi[2]) const;
 		int		_warpSolidColor(const int64_t lo[2], const int64_t hi[2], const int64_t copy[2]) const;
-		int		_warpRastermapSolid(int64_t xlo, int64_t xhi, int64_t ylo, int64_t yhi, int maxRows) const;
-		int		_warpRastermapCoverage(int64_t sx, int64_t sy, int64_t ax, int64_t bx, int64_t ay, int64_t by, int& solidColor);
+		int		_warpEdgemapSolid(int64_t xlo, int64_t xhi, int64_t ylo, int64_t yhi, int maxRows) const;
+		int		_warpEdgemapCoverage(int64_t sx, int64_t sy, int64_t ax, int64_t bx, int64_t ay, int64_t by, int& solidColor);
 		const SoftTint& _warpColorTint(int index) const;
 		void	_drawWarpRow(int y, int xBeg, int xEnd, uint8_t* pOrigin, int pitch, int prefetchRow);
 		int		_warpAxisCoverage(int axis, int64_t s, int64_t gx, int64_t gy) const;
@@ -507,7 +507,7 @@ namespace wax
 		std::vector<CanvasInfo>	m_definedCanvases;
 
 		SurfaceFactory_p	m_pSurfaceFactory;
-		RastermapFactory_p	m_pRastermapFactory;
+		EdgemapFactory_p	m_pEdgemapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Object * const *	m_pObjectsBeg = nullptr;		// Object table, commands refer to objects by index.
@@ -557,32 +557,32 @@ namespace wax
 
 		SoftShapes					m_shapes;
 
-		RastermapOp_p				m_pRastermapOp = nullptr;		// Kernel for the rastermap being drawn.
-		std::vector<int16_t>		m_rastermapColors;				// Eight values for each color, see the rastermap strip kernels, none first.
-		std::vector<uint8_t>		m_rastermapFlags;
-		std::vector<uint8_t>		m_rastermapKinds;				// c_rastermapFixed etc for each color.
-		std::vector<Color>			m_rastermapBase;				// Flat colors, linear.
-		const SoftTint*				m_pRastermapTints = nullptr;	// Those of the rastermap being drawn, for the colors that have one.
-		Color						m_rastermapDeviceColor;			// The tint of the device where it is one color, which colors made from a Tint are multiplied by...
-		bool						m_bRastermapDeviceColor = false;	// ...if it is not white.
-		std::vector<int>			m_rastermapSlots;				// Which row of m_rastermapRowBuffer a color with a row has, or which column of m_rastermapColumnBuffer.
-		std::vector<int>			m_rastermapStamps;				// Row of the rastermap each color was last made for.
-		std::vector<int>			m_rastermapSpans;				// First pixel and the one after the last that each color has in the row being set up.
-		std::vector<int>			m_rastermapTouched;				// Colors to make for the row being set up.
-		std::vector<const Color*>	m_rastermapRows;				// For the kernel: the row of each color, null if it has none.
-		std::vector<Color>			m_rastermapRowBuffer;			// The rows, and last that of the tint of the device.
-		std::vector<Color>			m_rastermapColumnBuffer;		// For colors that are the same along a strip: what each is for each row drawn, and last the tint of the device.
-		int							m_nRastermapColumnSlots = 0;
-		int							m_nRastermapRowSlots = 0;
-		bool						m_bRastermapSkipTransparent = false;
-		bool						m_bRastermapPerPixel = false;			// Drawn by the kernel for colors for each pixel.
-		bool						m_bRastermapDynamic = false;			// Some color is not Fixed.
-		bool						m_bRastermapPerStrip = false;			// Something is made for each strip, so rows are drawn one at a time.
-		bool						m_bRastermapDeviceRow = false;			// The tint of the device as a row...
-		bool						m_bRastermapDeviceRowPerStrip = false;	// ...made for each strip.
-		bool						m_bRastermapDevicePerStrip = false;		// The tint of the device as part of each color, for each strip.
-		std::vector<RastermapBand>	m_rastermapBands;
-		std::vector<RastermapEdge>	m_rastermapEdges;
+		EdgemapOp_p				m_pEdgemapOp = nullptr;		// Kernel for the edgemap being drawn.
+		std::vector<int16_t>		m_edgemapColors;				// Eight values for each color, see the edgemap strip kernels, none first.
+		std::vector<uint8_t>		m_edgemapFlags;
+		std::vector<uint8_t>		m_edgemapKinds;				// c_edgemapFixed etc for each color.
+		std::vector<Color>			m_edgemapBase;				// Flat colors, linear.
+		const SoftTint*				m_pEdgemapTints = nullptr;	// Those of the edgemap being drawn, for the colors that have one.
+		Color						m_edgemapDeviceColor;			// The tint of the device where it is one color, which colors made from a Tint are multiplied by...
+		bool						m_bEdgemapDeviceColor = false;	// ...if it is not white.
+		std::vector<int>			m_edgemapSlots;				// Which row of m_edgemapRowBuffer a color with a row has, or which column of m_edgemapColumnBuffer.
+		std::vector<int>			m_edgemapStamps;				// Row of the edgemap each color was last made for.
+		std::vector<int>			m_edgemapSpans;				// First pixel and the one after the last that each color has in the row being set up.
+		std::vector<int>			m_edgemapTouched;				// Colors to make for the row being set up.
+		std::vector<const Color*>	m_edgemapRows;				// For the kernel: the row of each color, null if it has none.
+		std::vector<Color>			m_edgemapRowBuffer;			// The rows, and last that of the tint of the device.
+		std::vector<Color>			m_edgemapColumnBuffer;		// For colors that are the same along a strip: what each is for each row drawn, and last the tint of the device.
+		int							m_nEdgemapColumnSlots = 0;
+		int							m_nEdgemapRowSlots = 0;
+		bool						m_bEdgemapSkipTransparent = false;
+		bool						m_bEdgemapPerPixel = false;			// Drawn by the kernel for colors for each pixel.
+		bool						m_bEdgemapDynamic = false;			// Some color is not Fixed.
+		bool						m_bEdgemapPerStrip = false;			// Something is made for each strip, so rows are drawn one at a time.
+		bool						m_bEdgemapDeviceRow = false;			// The tint of the device as a row...
+		bool						m_bEdgemapDeviceRowPerStrip = false;	// ...made for each strip.
+		bool						m_bEdgemapDevicePerStrip = false;		// The tint of the device as part of each color, for each strip.
+		std::vector<EdgemapBand>	m_edgemapBands;
+		std::vector<EdgemapEdge>	m_edgemapEdges;
 		SoftShapes::RoundedBox		m_roundedBox;
 		SoftShapes::Ring			m_ring;
 		std::vector<uint32_t>		m_ringSliceSizes;
@@ -624,11 +624,11 @@ namespace wax
 		std::vector<CoveragePixel>	m_warpPixels;
 		std::vector<int>			m_warpCoverage;
 		std::vector<WarpColor>		m_warpColors;						// WarpSetup::pColors.
-		std::vector<int>			m_warpMapCoverage;					// Of each color of a rastermap in a pixel, see _warpRastermapCoverage()...
+		std::vector<int>			m_warpMapCoverage;					// Of each color of an edgemap in a pixel, see _warpEdgemapCoverage()...
 		std::vector<int>			m_warpMapTouched;					// ...and the colors that have any.
 		int							m_nWarpMapTouched = 0;
 		std::vector<uint8_t>		m_warpDrawn;						// Pixels of a span drawn by WarpSetup::pDirectOp.
-		std::vector<Color>		m_warpBuffers[c_warpColorBuffers + 2];	// Colors of the rastermap, then source or device tint.
+		std::vector<Color>		m_warpBuffers[c_warpColorBuffers + 2];	// Colors of the edgemap, then source or device tint.
 
 
 //		PixelBuffer		m_canvasPixelBuffer;
@@ -685,7 +685,7 @@ namespace wax
 			ClipLineOp_p			pClipLineKernels[BlendMode_size];
 			FillOp_p				pFillKernels[TintMode_size][BlendMode_size];
 			CoverageOp_p			pCoverageKernels[BlendMode_size];
-			RastermapOp_p			pRastermapKernels[2][BlendMode_size];		// Colors that are the same along a strip, and for each pixel.
+			EdgemapOp_p			pEdgemapKernels[2][BlendMode_size];		// Colors that are the same along a strip, and for each pixel.
 
 			StraightBlitOp_p		pStraightBlitFromHiColorKernels[TintMode_size][BlendMode_size];
 			StraightBlitOp_p		pStraightBlitFromBGRA8Kernels[TintMode_size][BlendMode_size];

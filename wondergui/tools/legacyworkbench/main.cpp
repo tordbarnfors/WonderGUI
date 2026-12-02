@@ -32,7 +32,7 @@
 
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softrastermapfactory.h>
+#include <wax_softedgemapfactory.h>
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
 #include <wg_boxskin.h>
@@ -267,7 +267,7 @@ int main ( int argc, char** argv )
 	WgBase::setDefaultSurfaceFactory(g_pSurfaceFactory);
 
 #ifndef USE_OPEN_GL
-	WgBase::setDefaultRastermapFactory(wax::SoftRastermapFactory::create());			// The charts draw with rastermaps.
+	WgBase::setDefaultEdgemapFactory(wax::SoftEdgemapFactory::create());			// The charts draw with edgemaps.
 #endif
 
 	

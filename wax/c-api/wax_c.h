@@ -34,8 +34,8 @@
 #include <wax_c_blurbrush.h>
 #include <wax_c_canvaslayers.h>
 #include <wax_c_color.h>
-#include <wax_c_rastermap.h>
-#include <wax_c_rastermapfactory.h>
+#include <wax_c_edgemap.h>
+#include <wax_c_edgemapfactory.h>
 #include <wax_c_warpmap.h>
 #include <wax_c_warpmapfactory.h>
 #include <wax_c_warpgenerator.h>

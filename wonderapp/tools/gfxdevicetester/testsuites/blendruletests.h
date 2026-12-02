@@ -87,13 +87,13 @@ public:
 
 		Color colors[3] = { Color::Transparent, Color(4096, 1024, 0, 2400), Color(0, 2048, 4096, 4096) };
 
-		// The samples are for the columns of what is drawn, so the rastermap is that turned
+		// The samples are for the columns of what is drawn, so the edgemap is that turned
 		// over, with a row for each column, and is drawn turned back.
 
-		m_pEdgemap = pDevice->rastermapFactory()->createRastermap(WGBP(Rastermap,
+		m_pEdgemap = pDevice->edgemapFactory()->createEdgemap(WGBP(Edgemap,
 			_.colors = nEdges,
 			_.edges = nEdges,
-			_.layout = Rastermap::Layout::Simple,
+			_.layout = Edgemap::Layout::Simple,
 			_.size = { c_edgemapHeight, c_edgemapWidth }));
 
 		m_pEdgemap->setColors(0, nEdges, colors + 1);
@@ -176,7 +176,7 @@ public:
 			pDevice->drawLine({ 225 * 64, y + 8 * 64 }, { 330 * 64, y + rowHeight - 8 * 64 }, color.withAlpha(2600), 5 * 64 + 20);
 			pDevice->drawLine({ 225 * 64, y + rowHeight - 8 * 64 }, { 330 * 64, y + 8 * 64 }, color, 2 * 64 + 40);
 
-			pDevice->flipDrawRastermap({ 345 * 64, y + 4 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
+			pDevice->flipDrawEdgemap({ 345 * 64, y + 4 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
 		}
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -251,7 +251,7 @@ public:
 			pDevice->fill(RectSPX(10 * 64 + 21, y + 6 * 64 + 40, canvas.w - 20 * 64 - 50, rowHeight / 2 - 8 * 64 + 7), Color(0, 0, 0, 1600));
 			pDevice->fill(RectSPX(40 * 64 + 50, y + rowHeight / 2 + 2 * 64 + 10, 150 * 64 + 13, rowHeight / 2 - 8 * 64 - 30), Color(0, 0, 0, 3500));
 			pDevice->drawLine({ 200 * 64, y + rowHeight - 4 * 64 }, { 330 * 64, y + rowHeight / 2 + 4 * 64 }, Color(0, 0, 0, 3000), 3 * 64 + 20);
-			pDevice->flipDrawRastermap({ 360 * 64, y + rowHeight / 2 - 10 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
+			pDevice->flipDrawEdgemap({ 360 * 64, y + rowHeight / 2 - 10 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
 		}
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -316,7 +316,7 @@ public:
 		}
 
 		pDevice->setBlendMode(BlendMode::Replace);
-		pDevice->flipDrawRastermap({ 380 * 64, 30 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
+		pDevice->flipDrawEdgemap({ 380 * 64, 30 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
 		pDevice->drawLine({ 370 * 64, 120 * 64 }, { 500 * 64, 300 * 64 }, Color(Color8(255, 255, 255, 128)), 6 * 64 + 20);
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -362,7 +362,7 @@ public:
 			}
 
 			pDevice->drawLine({ x + 100 * 64, canvas.h / 2 - 160 * 64 }, { x + columnWidth - 10 * 64, canvas.h / 2 + 160 * 64 }, colors[i], 4 * 64 + 20);
-			pDevice->flipDrawRastermap({ x + 10 * 64, canvas.h / 2 - 22 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
+			pDevice->flipDrawEdgemap({ x + 10 * 64, canvas.h / 2 - 22 * 64 }, m_pEdgemap, GfxFlip::Rot90FlipX);
 		}
 
 		pDevice->setBlendMode(BlendMode::Blend);
@@ -429,5 +429,5 @@ private:
 	Surface_p		m_pAlphaCanvas;
 	Surface_p		m_pOpaqueCanvas;
 	Surface_p		m_pSpot;
-	Rastermap_p		m_pEdgemap;
+	Edgemap_p		m_pEdgemap;
 };

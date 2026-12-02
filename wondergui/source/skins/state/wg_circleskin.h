@@ -26,7 +26,7 @@
 
 #include <wg_stateskin.h>
 #include <wax_color.h>
-#include <wax_rastermapring.h>
+#include <wax_edgemapring.h>
 
 #include <vector>
 
@@ -78,14 +78,14 @@ namespace wg
 
 			Color			color = Color::White;
 
-			// If set, the circle is drawn as a rastermap made by it, kept by the skin and only changed
+			// If set, the circle is drawn as an edgemap made by it, kept by the skin and only changed
 			// where needed. Faster where shapes are slow to draw, such as with SoftwareBackend.
-			// A skin using a rastermap remakes it each time the render parameters change
+			// A skin using an edgemap remakes it each time the render parameters change
 			// and should therefore only be used by a single widget or multiple identical
 			// widgets that renders exactly the same. Failing to do so can result in massive performance
 			// loss.
 
-			RastermapFactory_p rastermapFactory;
+			EdgemapFactory_p edgemapFactory;
 			Finalizer_p		finalizer = nullptr;
 			int				layer = -1;
 			int				markAlpha = 1;
@@ -194,8 +194,8 @@ namespace wg
 		uint8_t*	m_pOutlineColorIndexTab;
 		Color*	m_pOutlineColors;
 
-		RastermapFactory_p		m_pRastermapFactory;
-		mutable RastermapRing_p	m_pRastermapRings[2];	// Kept between renders, so only changes are remade.
+		EdgemapFactory_p		m_pEdgemapFactory;
+		mutable EdgemapRing_p	m_pEdgemapRings[2];	// Kept between renders, so only changes are remade.
 	};
 
 

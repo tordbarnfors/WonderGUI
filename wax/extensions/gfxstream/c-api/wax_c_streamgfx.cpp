@@ -24,8 +24,8 @@
 
 #include <wax_streambackend.h>
 #include <wax_streamwarpmapfactory.h>
-#include <wax_streamrastermap.h>
-#include <wax_streamrastermapfactory.h>
+#include <wax_streamedgemap.h>
+#include <wax_streamedgemapfactory.h>
 #include <wax_remotesurface.h>
 #include <wax_remotesurfacefactory.h>
 #include <wax_mirrorsurface.h>
@@ -169,13 +169,13 @@ void wax_streamMirrorSurfacesAsNew(wax_obj mirrorSurfaceFactory)
 	static_cast<MirrorSurfaceFactory*>(reinterpret_cast<Object*>(mirrorSurfaceFactory))->streamAllAsNew();
 }
 
-wax_obj wax_createStreamRastermap(wax_obj streamEncoder, const wax_rastermapBP* blueprint )
+wax_obj wax_createStreamEdgemap(wax_obj streamEncoder, const wax_edgemapBP* blueprint )
 {
-	Rastermap::Blueprint	bp;
-	convertRastermapBlueprint(&bp, blueprint);
+	Edgemap::Blueprint	bp;
+	convertEdgemapBlueprint(&bp, blueprint);
 
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
-	auto p = StreamRastermap::create(pEncoder, bp);
+	auto p = StreamEdgemap::create(pEncoder, bp);
 	if( !p )
 		return nullptr;
 
@@ -191,10 +191,10 @@ wax_obj wax_createStreamWarpmapFactory(wax_obj streamEncoder)
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
 
-wax_obj wax_createStreamRastermapFactory(wax_obj streamEncoder)
+wax_obj wax_createStreamEdgemapFactory(wax_obj streamEncoder)
 {
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
-	auto p = StreamRastermapFactory::create(pEncoder);
+	auto p = StreamEdgemapFactory::create(pEncoder);
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

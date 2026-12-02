@@ -28,8 +28,8 @@
 #include <wax_remotesurfacefactory.h>
 #include <wax_streamwarpmap.h>
 #include <wax_streamwarpmapfactory.h>
-#include <wax_streamrastermap.h>
-#include <wax_streamrastermapfactory.h>
+#include <wax_streamedgemap.h>
+#include <wax_streamedgemapfactory.h>
 #include <wax_base.h>
 
 #include <assert.h>
@@ -196,8 +196,8 @@ namespace wax
 				*it++ = static_cast<MirrorSurface*>(pObj)->inStreamId();
 			else if( pObj->typeInfo() == StreamWarpmap::TYPEINFO )
 				* it++ = static_cast<StreamWarpmap*>(pObj)->inStreamId();
-			else if( pObj->typeInfo() == StreamRastermap::TYPEINFO )
-				* it++ = static_cast<StreamRastermap*>(pObj)->inStreamId();
+			else if( pObj->typeInfo() == StreamEdgemap::TYPEINFO )
+				* it++ = static_cast<StreamEdgemap*>(pObj)->inStreamId();
 			else
 			{
 				Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Unknown object type in object list.", this, &StreamBackend::TYPEINFO, __func__, __FILE__, __LINE__);				
@@ -347,14 +347,14 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ rastermapFactory() ____________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
-	RastermapFactory_p StreamBackend::rastermapFactory()
+	EdgemapFactory_p StreamBackend::edgemapFactory()
 	{
-		if( !m_pRastermapFactory )
-			m_pRastermapFactory = StreamRastermapFactory::create(m_pEncoder);
+		if( !m_pEdgemapFactory )
+			m_pEdgemapFactory = StreamEdgemapFactory::create(m_pEncoder);
 
-		return m_pRastermapFactory;
+		return m_pEdgemapFactory;
 	}
 
 	//____ warpmapFactory() ______________________________________________________

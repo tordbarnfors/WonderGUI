@@ -37,8 +37,8 @@
 #include <wax_c_object.h>
 #include <wax_c_surface.h>
 #include <wax_c_surfacefactory.h>
-#include <wax_c_rastermap.h>
-#include <wax_c_rastermapfactory.h>
+#include <wax_c_edgemap.h>
+#include <wax_c_edgemapfactory.h>
 #include <wax_c_warpmap.h>
 #include <wax_c_warpmapfactory.h>
 #include <wg_c_plugincapsule.h>
@@ -87,8 +87,8 @@ struct wg_c_calls_body
 	wg_tint_calls				tint;
 	wg_warpmap_calls			warpmap;
 	wg_warpmapfactory_calls		warpmapFactory;
-	wg_rastermap_calls			rastermap;
-	wg_rastermapfactory_calls	rastermapFactory;
+	wg_edgemap_calls			edgemap;
+	wg_edgemapfactory_calls	edgemapFactory;
 };
 
 static wg_c_calls_body	body;
@@ -231,13 +231,13 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->gfxDevice.warpBlitRect			= LOCKED(wax_warpBlitRect);
 	pBody->gfxDevice.drawLineWithCaps		= LOCKED(wax_drawLineWithCaps);
 	pBody->gfxDevice.drawStraightLineWithCaps = LOCKED(wax_drawStraightLineWithCaps);
-	pBody->gfxDevice.rastermapFactory		= LOCKED(wax_rastermapFactory);
-	pBody->gfxDevice.drawRastermap			= LOCKED(wax_drawRastermap);
-	pBody->gfxDevice.flipDrawRastermap		= LOCKED(wax_flipDrawRastermap);
-	pBody->gfxDevice.tileRastermap			= LOCKED(wax_tileRastermap);
-	pBody->gfxDevice.flipTileRastermap		= LOCKED(wax_flipTileRastermap);
-	pBody->gfxDevice.warpDrawRastermap		= LOCKED(wax_warpDrawRastermap);
-	pBody->gfxDevice.flipWarpDrawRastermap	= LOCKED(wax_flipWarpDrawRastermap);
+	pBody->gfxDevice.edgemapFactory		= LOCKED(wax_edgemapFactory);
+	pBody->gfxDevice.drawEdgemap			= LOCKED(wax_drawEdgemap);
+	pBody->gfxDevice.flipDrawEdgemap		= LOCKED(wax_flipDrawEdgemap);
+	pBody->gfxDevice.tileEdgemap			= LOCKED(wax_tileEdgemap);
+	pBody->gfxDevice.flipTileEdgemap		= LOCKED(wax_flipTileEdgemap);
+	pBody->gfxDevice.warpDrawEdgemap		= LOCKED(wax_warpDrawEdgemap);
+	pBody->gfxDevice.flipWarpDrawEdgemap	= LOCKED(wax_flipWarpDrawEdgemap);
 
 /*
 	pBody->streamBuffer.structSize				= sizeof(wg_streambuffer_calls);
@@ -363,16 +363,16 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->warpmapFactory.createWarpmap		= LOCKED(wax_createWarpmap);
 	pBody->warpmapFactory.createWarpmapFromMesh = LOCKED(wax_createWarpmapFromMesh);
 
-	pBody->rastermap.structSize				= sizeof(wg_rastermap_calls);
-	pBody->rastermap.setRastermapColors		= LOCKED(wax_setRastermapColors);
-	pBody->rastermap.setRastermapTints		= LOCKED(wax_setRastermapTints);
-	pBody->rastermap.importRastermapContent	= LOCKED(wax_importRastermapContent);
-	pBody->rastermap.importRastermapSpxSamples = LOCKED(wax_importRastermapSpxSamples);
-	pBody->rastermap.setRastermapEdgeColor	= LOCKED(wax_setRastermapEdgeColor);
-	pBody->rastermap.setRenderEdges			= LOCKED(wax_setRenderEdges);
+	pBody->edgemap.structSize				= sizeof(wg_edgemap_calls);
+	pBody->edgemap.setEdgemapColors		= LOCKED(wax_setEdgemapColors);
+	pBody->edgemap.setEdgemapTints		= LOCKED(wax_setEdgemapTints);
+	pBody->edgemap.importEdgemapContent	= LOCKED(wax_importEdgemapContent);
+	pBody->edgemap.importEdgemapSpxSamples = LOCKED(wax_importEdgemapSpxSamples);
+	pBody->edgemap.setEdgemapEdgeColor	= LOCKED(wax_setEdgemapEdgeColor);
+	pBody->edgemap.setRenderEdges			= LOCKED(wax_setRenderEdges);
 
-	pBody->rastermapFactory.structSize		= sizeof(wg_rastermapfactory_calls);
-	pBody->rastermapFactory.createRastermap	= LOCKED(wax_createRastermap);
+	pBody->edgemapFactory.structSize		= sizeof(wg_edgemapfactory_calls);
+	pBody->edgemapFactory.createEdgemap	= LOCKED(wax_createEdgemap);
 
 	pBody->hostBridge.structSize			= sizeof(wg_hostbridge_calls);
 	pBody->hostBridge.hidePointer			= LOCKED(wg_hidePointer);
@@ -446,8 +446,8 @@ void wg_populatePluginInterface(wg_plugin_interface * pHeader)
 	pHeader->pSurfaceFactory	= &pBody->surfaceFactory;
 	pHeader->pWarpmap			= &pBody->warpmap;
 	pHeader->pWarpmapFactory	= &pBody->warpmapFactory;
-	pHeader->pRastermap			= &pBody->rastermap;
-	pHeader->pRastermapFactory	= &pBody->rastermapFactory;
+	pHeader->pEdgemap			= &pBody->edgemap;
+	pHeader->pEdgemapFactory	= &pBody->edgemapFactory;
 	pHeader->pHostBridge		= &pBody->hostBridge;
 	pHeader->pPluginCapsule		= &pBody->pluginCapsule;
 	pHeader->pBlurbrush			= &pBody->blurbrush;

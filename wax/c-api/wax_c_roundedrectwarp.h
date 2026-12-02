@@ -39,7 +39,7 @@ extern "C" {
 		float				precision;				// Higher gives more triangles, positions within 1 / precision pixels, curved outlines within at most 0.5. 0 = default (1).
 		wax_rectSPX			rect;					// Mandatory. The outline, relative to the top-left corner of the Warpmap.
 		wax_sizeI			size;					// Mandatory. Size of the Warpmap in pixels.
-		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (rastermap or source rectangle) in spx.
+		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (edgemap or source rectangle) in spx.
 		float				start;					// Where the left side of the source is placed, as a part of the outline from the middle of the top side.
 		float				sweep;					// Part of the outline covered by the width of the source. Negative goes counter clockwise. 0 = default (1.0).
 		wax_spx				topDistance;			// Distance from the outline of the top of the source, positive outwards.

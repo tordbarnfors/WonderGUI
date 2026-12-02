@@ -64,6 +64,8 @@ Then, on v4:
 - [ ] `Surface::Blueprint::buffered` is gone: delete it, or give a `restorer`.
 - [ ] Call `pushPixels()` before reading the pixels of a canvas.
 - [ ] C API: `wg_` → `wax_` for everything in the graphics library.
+- [ ] Edgemaps: a row for each sample where there was a column, see "Edgemaps". Record streams
+      anew.
 - [ ] Rebuild plugins together with their hosts.
 
 ## Build and repository layout
@@ -339,9 +341,9 @@ wax::Base::exit();
 
 ### Smaller changes
 
-- **`EdgemapWave`:** `setPos()`, `pos()`, `Blueprint::pos` and `setFlip()` are removed. The wave
-  is at 0,0: place it with the offset you draw it at. The flip is only set through
-  `Blueprint::flip`; create a new wave to change it.
+- **`EdgemapWave`:** `setPos()`, `pos()`, `Blueprint::pos`, `setFlip()` and `Blueprint::flip`
+  are removed. The wave is at 0,0: place it with the offset you draw it at, and give the flip
+  there too, see "Edgemaps".
 - **`TintTools`:** `positionAt()`, `layerColorAt()` with a float position, the float `buildLUT()`
   and `TintLayer::stopPos[]` are removed. Use `stopPos16[i] / 65535.f` where you need a float.
 - **SoftBackend kernels:** `addDefaultSoftKernels()` and the other preset functions are as before,
@@ -830,6 +832,116 @@ Only the pass on the default canvas goes in your command buffer. The backend use
 to 3 of both stages: push yours again if you draw after it. SDL GPU has no dual source blending,
 so `Replace` and `Morph` are drawn in two passes, and pixels where triangles meet can differ a
 little. `WAPP_GPU_DIRECT=1` in `wappsdl3gpu` shows all of it working.
+
+## Edgemaps
+
+`Edgemap` is a new class under the old name. It has a row for each row of pixels where it had a
+column for each column, and in a row any number of edges with a color right of each, where a
+column had segments stacked from the top. So it holds any figure, not only waves over each
+other, and has room for 255 edges in a row where there were 16 segments. The classes built on
+it, the widgets that draw with it and the calls that draw it have the names they had.
+
+What only draws edgemaps made by `EdgemapWave`, `EdgemapRing`, `EdgemapBox`, a chart or a skin
+needs little: see "The classes built on edgemaps" below. What makes edgemaps and gives them
+samples has to be changed.
+
+### An edgemap of samples
+
+What an edgemap was is now one with `Edgemap::Layout::Simple`, turned over: a row for each
+sample, with the positions of its edges from the left where they were from the top.
+
+| breaking-changes | v4 |
+|---|---|
+| `Blueprint::segments` | `Blueprint::edges`, the edges of each row, and `Blueprint::colors`, the number of colors. `Blueprint::layout = Edgemap::Layout::Simple` |
+| `Blueprint::size = { w, h }`, a sample for each column | `Blueprint::size = { h, w }`, a sample for each row. Drawn with `GfxFlip::Rot90FlipX` it is as it was; `EdgemapWave::edgemapFlip(flip)` gives the flip to draw with for any flip it had |
+| `Blueprint::colors`, `Blueprint::tints` | `setColors()` and `setTints()` on the edgemap |
+| the first segment is above the first edge | nothing is left of the first edge. For a color there, one edge more, at 0 |
+| a color for the last segment | edge i has color i + 1 right of it, none if there is no such color. `setEdgeColor()` changes it |
+| `createEdgemap(blueprint, origo, pSamples, edges, ...)` | `createEdgemap(blueprint)`, then `importSamples()` |
+| `importSamples(origo, pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch)` | the same without `origo`: positions are from the left side. Float samples are fractions of the width |
+| `setRenderSegments(n)`, `renderSegments()` | `setRenderEdges(n - 1)`, `renderEdges()` |
+| `setColors(begin, end, const Tint_p*)` | `setTints(begin, end, pTints)`, `setTint(index, pTint)` |
+| `segments()`, `samples()`, `flatColors()` | `rowEdges()`, `nbSamples()`, `colors()` |
+| `exportBounds()` | as before, with rows for columns |
+| `Edgemap::maxSegments`, 16 | `Edgemap::maxBandEdges()` and `Edgemap::maxColors()`, 255 |
+| `Edgemap::convertSample()` | gone, with the origo |
+
+Other differences:
+
+- **A Tint is over the edgemap as it is kept,** so it is turned over with it: x and y of where a
+  gradient begins and ends, and of the center and radius of a radial one, change places.
+- **Edges that cross are put in order when they are imported,** among those imported in the
+  same call: an edge left of the one before it is moved to it. They were pushed down when
+  drawn. Import all edges of a sample together where they may cross.
+- **Where an edgemap has no color nothing is drawn,** whatever the blend mode. A segment
+  with a transparent color was drawn, which with `BlendMode::Replace` wrote transparent
+  over what was there. A color that is transparent still does.
+- **The rule for a pixel with several colors is the same,** see "Blending and transparency"
+  in the guide, but the kernels and shaders are others: within 2 levels of what was drawn
+  in the tests.
+- **An edgemap made with `Blueprint::tiling`** has a sample for each row, as it had one for
+  each column, and `importSamples()` refuses one more.
+
+### Any figure
+
+An edgemap with `Layout::Complex`, the default, has rows of bands, each with its own edges: see
+`wax_edgemap.h`. `EdgemapFigure` makes one of polygons, rectangles, ellipses, rings and thick
+lines, `EdgemapPolyline` one of a line with caps and joins, and `beginContent()`, `beginRow()`,
+`addBand()`, `addEdge()` and `endContent()` write one directly.
+
+### Drawing
+
+`drawEdgemap()`, `flipDrawEdgemap()`, `tileEdgemap()`, `flipTileEdgemap()` and
+`warpDrawEdgemap()` of `Device` are as before. `flipWarpDrawEdgemap()` is new: a Warpmap has
+positions in the edgemap as flipped, so a Warpmap made for an edgemap of columns draws the
+turned one with `GfxFlip::Rot90FlipX`.
+
+`Device::edgemapFactory()`, `Backend::edgemapFactory()`, `Base::setDefaultEdgemapFactory()` and
+the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are as before.
+`Backend::maxEdges()` is 255 for every backend.
+
+### The classes built on edgemaps
+
+- **`EdgemapWave`:** `Blueprint::flip` and `flip()` are gone. The flip is given when it is
+  drawn: `draw(pDevice, offset, flip)`. `edgemap()` is the wave turned over, to be drawn with
+  `EdgemapWave::edgemapFlip(flip)` by what doesn't use `draw()`. `Blueprint::origo`,
+  `setSamples()` and the rest are as they were.
+- **`EdgemapRing`, `EdgemapBox`, `EdgemapShape`:** one edgemap for all of a shape, where there
+  were several pieces. `pieces()` is gone: `edgemap()` is the edgemap, null if there is nothing
+  to draw, and `offset()` where its top-left corner goes. `draw()` is as before. Where the shape
+  has no color nothing is drawn: with `BlendMode::Replace` the corners outside a ring are left
+  as they were, where they were written transparent. A ring takes any number of slices, up to
+  64 in a quarter.
+- **`AreaChart`, `AreaScrollChart`, `EdgemapDisplay`, `CircleSkin`, `PieMeterSkin`** and the
+  legacy charts have the interface they had. `EdgemapDisplay` shows the new edgemaps.
+
+### Backends and kernels of your own
+
+- `Backend::Command::DrawEdgemap`, `TileEdgemap` and `WarpDrawEdgemap` have other payloads and
+  other numbers, see `wax_backend.h`.
+- `SoftBackend::setSegmentStripKernel()` and its `SegmentOp_p`, `SegmentEdge` and `StripSource`
+  are gone. Edgemaps are drawn by `setEdgemapStripKernel()` kernels, which the kernel sets
+  have. The kernel `addExtraSoftKernelsForBGR565sRGBCanvas()` had for segments is gone with
+  them, and no kernel for edgemaps has taken its place there.
+- `GpuBackend`: `_isNativeEdgemap()` and `_bindEdgemap()` are for the new class, `GpuEdgemap`
+  is its buffer for the shaders. `PipelineKind::Segments` is gone.
+
+### C API, plugins and streams
+
+- **C API:** `wax_edgemapBP` has `size`, `colors` (a number), `edges`, `layout` and `tiling`.
+  `wax_createEdgemap(factory, blueprint)` is the one way to make one:
+  `wax_createEdgemapFromFloats()` and `wax_createEdgemapFromSpx()` are gone, as are those of
+  the software backend and the stream, which have `wax_createSoftEdgemap(blueprint)` and
+  `wax_createStreamEdgemap(encoder, blueprint)`. Samples go in with
+  `wax_importEdgemapSpxSamples()` and `wax_importEdgemapFloatSamples()`, without an origo.
+  `wax_setRenderSegments()` and `wax_getRenderSegments()` are `wax_setRenderEdges()` and
+  `wax_getRenderEdges()`. See `wax_c_edgemap.h` for the rest.
+- **Plugins:** `wg_edgemap_calls` and `wg_edgemapfactory_calls` have other calls, and the
+  edgemap calls of `wg_gfxdevice_calls` are at its end. Hosts and plugins must be rebuilt
+  together: this breaks the interface, with no stubs for what is gone.
+- **Streams:** the protocol is 3.7. Edgemaps have chunks 36 to 43, and those they had (21 to
+  26 and 29) are not in use. `StreamPlayer` refuses older streams, as their commands have
+  other numbers. `StreamPlayer::create()` takes the factory of the new edgemaps.
 
 ## Warpmaps
 

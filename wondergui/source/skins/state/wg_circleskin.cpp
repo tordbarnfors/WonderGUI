@@ -47,7 +47,7 @@ namespace wg
 	CircleSkin::CircleSkin(const Blueprint& bp) : StateSkin(bp)
 	{
 		m_blendMode		= bp.blendMode;
-		m_pRastermapFactory = bp.rastermapFactory;
+		m_pEdgemapFactory = bp.edgemapFactory;
 
 		// Generate lists of states that affects shift, color and surface.
 
@@ -292,8 +292,8 @@ namespace wg
 
 		auto draw = [&](int index)
 		{
-			if (m_pRastermapFactory)
-				drawRingWithRastermap(pDevice, ring, m_pRastermapFactory, m_pRastermapRings[index]);
+			if (m_pEdgemapFactory)
+				drawRingWithEdgemap(pDevice, ring, m_pEdgemapFactory, m_pEdgemapRings[index]);
 			else
 				pDevice->drawRing(ring);
 		};

@@ -25,8 +25,8 @@
 #include <wax_dx12backend.h>
 #include <wax_dx12surface.h>
 #include <wax_dx12surfacefactory.h>
-#include <wax_dx12rastermap.h>
-#include <wax_dx12rastermapfactory.h>
+#include <wax_dx12edgemap.h>
+#include <wax_dx12edgemapfactory.h>
 #include <wax_dx12warpmap.h>
 #include <wax_dx12warpmapfactory.h>
 #include <wax_dx12bufferpool.h>
@@ -193,7 +193,7 @@ namespace wax
 			// wait for what is still recorded.
 
 			DX12Surface::evacuateAll();
-			DX12Rastermap::_evacuateAll();
+			DX12Edgemap::_evacuateAll();
 
 			for (auto pBackend : s_backends)
 				pBackend->_releaseDeviceObjects();
@@ -235,7 +235,7 @@ namespace wax
 				pBackend->_createDeviceObjects(pDX12Device, pDX12CommandQueue);
 
 			DX12Surface::migrateAll();
-			DX12Rastermap::_migrateAll();
+			DX12Edgemap::_migrateAll();
 		}
 
 		return true;
@@ -528,7 +528,7 @@ namespace wax
 	DX12Backend::DX12Backend(ID3D12Device* pDX12Device, ID3D12CommandQueue* pDX12CommandQueue)
 	{
 		m_pSurfaceFactory = DX12SurfaceFactory::create();
-		m_pRastermapFactory = DX12RastermapFactory::create();
+		m_pEdgemapFactory = DX12EdgemapFactory::create();
 
 		s_backends.push_back(this);
 
@@ -1035,11 +1035,11 @@ namespace wax
 		return pObject && _isOfType(pObject->typeInfo(), DX12Surface::TYPEINFO);
 	}
 
-	//____ _isNativeRastermap() __________________________________________________
+	//____ _isNativeEdgemap() __________________________________________________
 
-	bool DX12Backend::_isNativeRastermap(const Object* pObject) const
+	bool DX12Backend::_isNativeEdgemap(const Object* pObject) const
 	{
-		return pObject && _isOfType(pObject->typeInfo(), DX12Rastermap::TYPEINFO);
+		return pObject && _isOfType(pObject->typeInfo(), DX12Edgemap::TYPEINFO);
 	}
 
 	//____ _isNativeWarpmap() ____________________________________________________
@@ -1842,17 +1842,17 @@ namespace wax
 			entry = SRVSlot();
 	}
 
-	//____ _bindRastermap() ___________________________________________________
+	//____ _bindEdgemap() ___________________________________________________
 	// Kept by DX12BufferPool until the GPU is done with what is recorded.
 
-	bool DX12Backend::_bindRastermap(GpuRastermap* pRastermap)
+	bool DX12Backend::_bindEdgemap(GpuEdgemap* pEdgemap)
 	{
-		auto pDX12Rastermap = static_cast<DX12Rastermap*>(pRastermap);
+		auto pDX12Edgemap = static_cast<DX12Edgemap*>(pEdgemap);
 
-		if (!m_bCommandListOpen || pDX12Rastermap->_gpuAddress() == 0)
+		if (!m_bCommandListOpen || pDX12Edgemap->_gpuAddress() == 0)
 			return false;
 
-		m_commandList->SetGraphicsRootShaderResourceView(5, pDX12Rastermap->_gpuAddress());
+		m_commandList->SetGraphicsRootShaderResourceView(5, pDX12Edgemap->_gpuAddress());
 		return true;
 	}
 
@@ -2053,11 +2053,11 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ rastermapFactory() ____________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
-	RastermapFactory_p DX12Backend::rastermapFactory()
+	EdgemapFactory_p DX12Backend::edgemapFactory()
 	{
-		return m_pRastermapFactory;
+		return m_pEdgemapFactory;
 	}
 
 	//____ warpmapFactory() _____________________________________________________

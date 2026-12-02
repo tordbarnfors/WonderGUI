@@ -22,7 +22,7 @@
 #include <wg_plugincalls.h>
 #include <wg_plugingfxdevice.h>
 #include <wg_pluginwarpmap.h>
-#include <wg_pluginrastermap.h>
+#include <wg_pluginedgemap.h>
 #include <algorithm>
 #include <wg_pluginsurface.h>
 #include <wg_pluginsurfacefactory.h>
@@ -42,21 +42,21 @@ namespace wg
 
 	//____ create() _______________________________________________________________
 
-	PluginGfxDevice_p PluginGfxDevice::create( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginRastermapFactory * pRastermapFactory )
+	PluginGfxDevice_p PluginGfxDevice::create( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginEdgemapFactory * pEdgemapFactory )
 	{
-		PluginGfxDevice_p p(new PluginGfxDevice( object, pSurfaceFactory, pRastermapFactory ));
+		PluginGfxDevice_p p(new PluginGfxDevice( object, pSurfaceFactory, pEdgemapFactory ));
 		return p;
 	}
 
 
 	//____ constructor _____________________________________________________________
 
-	PluginGfxDevice::PluginGfxDevice( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginRastermapFactory * pRastermapFactory )
+	PluginGfxDevice::PluginGfxDevice( wax_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginEdgemapFactory * pEdgemapFactory )
 	{
         PluginCalls::object->retain(object);
 		m_cDevice = object;
         m_pSurfaceFactory = pSurfaceFactory;
-        m_pRastermapFactory = pRastermapFactory;
+        m_pEdgemapFactory = pEdgemapFactory;
 		
 		// Incomplete initialization of m_canvas.
 		
@@ -119,19 +119,19 @@ namespace wg
         return m_pWarpmapFactory;
     }
 
-    //____ rastermapFactory() ____________________________________________________
+    //____ edgemapFactory() ____________________________________________________
     // The factory of the host device, if it has one.
 
-    RastermapFactory_p PluginGfxDevice::rastermapFactory()
+    EdgemapFactory_p PluginGfxDevice::edgemapFactory()
     {
-        if (!m_pRastermapFactory)
+        if (!m_pEdgemapFactory)
         {
-            wax_obj cFactory = PluginCalls::gfxDevice->rastermapFactory(m_cDevice);
+            wax_obj cFactory = PluginCalls::gfxDevice->edgemapFactory(m_cDevice);
             if (cFactory)
-                m_pRastermapFactory = PluginRastermapFactory::create(cFactory);
+                m_pEdgemapFactory = PluginEdgemapFactory::create(cFactory);
         }
 
-        return m_pRastermapFactory;
+        return m_pEdgemapFactory;
     }
 
     //____ setClipList() _________________________________________________________
@@ -692,62 +692,62 @@ namespace wg
             PluginCalls::object->release(box.outlineTint);
     }
 
-    //____ drawRastermap() ____________________________________________________
+    //____ drawEdgemap() ____________________________________________________
 
-    // Rastermaps need to be the host's, created through our rastermapFactory().
+    // Edgemaps need to be the host's, created through our edgemapFactory().
 
-    static wax_obj hostRastermap(Rastermap* pRastermap, const Object* pCaller, const char* pFunc)
+    static wax_obj hostEdgemap(Edgemap* pEdgemap, const Object* pCaller, const char* pFunc)
     {
-        if (!pRastermap || !pRastermap->isInstanceOf(PluginRastermap::TYPEINFO))
+        if (!pEdgemap || !pEdgemap->isInstanceOf(PluginEdgemap::TYPEINFO))
         {
-            wax::Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rastermap not created by the RastermapFactory of the device.",
+            wax::Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap not created by the EdgemapFactory of the device.",
                                 pCaller, &PluginGfxDevice::TYPEINFO, pFunc, __FILE__, __LINE__);
             return nullptr;
         }
 
-        return static_cast<PluginRastermap*>(pRastermap)->cObject();
+        return static_cast<PluginEdgemap*>(pEdgemap)->cObject();
     }
 
-    void PluginGfxDevice::drawRastermap(CoordSPX dest, Rastermap * pRastermap)
+    void PluginGfxDevice::drawEdgemap(CoordSPX dest, Edgemap * pEdgemap)
     {
-        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
-            PluginCalls::gfxDevice->drawRastermap(m_cDevice, { dest.x, dest.y }, cRastermap);
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->drawEdgemap(m_cDevice, { dest.x, dest.y }, cEdgemap);
     }
 
-    void PluginGfxDevice::flipDrawRastermap(CoordSPX dest, Rastermap * pRastermap, GfxFlip flip)
+    void PluginGfxDevice::flipDrawEdgemap(CoordSPX dest, Edgemap * pEdgemap, GfxFlip flip)
     {
-        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
-            PluginCalls::gfxDevice->flipDrawRastermap(m_cDevice, { dest.x, dest.y }, cRastermap, (wax_gfxFlip) flip);
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->flipDrawEdgemap(m_cDevice, { dest.x, dest.y }, cEdgemap, (wax_gfxFlip) flip);
     }
 
-    void PluginGfxDevice::tileRastermap(const RectSPX& dest, Rastermap * pRastermap, CoordSPX shift)
+    void PluginGfxDevice::tileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, CoordSPX shift)
     {
-        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
-            PluginCalls::gfxDevice->tileRastermap(m_cDevice, (const wax_rectSPX*)&dest, cRastermap, { shift.x, shift.y });
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->tileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, cEdgemap, { shift.x, shift.y });
     }
 
-    void PluginGfxDevice::flipTileRastermap(const RectSPX& dest, Rastermap * pRastermap, GfxFlip flip, CoordSPX shift)
+    void PluginGfxDevice::flipTileEdgemap(const RectSPX& dest, Edgemap * pEdgemap, GfxFlip flip, CoordSPX shift)
     {
-        if (wax_obj cRastermap = hostRastermap(pRastermap, this, __func__))
-            PluginCalls::gfxDevice->flipTileRastermap(m_cDevice, (const wax_rectSPX*)&dest, cRastermap, (wax_gfxFlip) flip, { shift.x, shift.y });
+        if (wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__))
+            PluginCalls::gfxDevice->flipTileEdgemap(m_cDevice, (const wax_rectSPX*)&dest, cEdgemap, (wax_gfxFlip) flip, { shift.x, shift.y });
     }
 
-    void PluginGfxDevice::warpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, CoordSPX sourceOffset)
-    {
-        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
-        wax_obj cRastermap = hostRastermap(pRastermap, this, __func__);
-
-        if (cWarpmap && cRastermap)
-            PluginCalls::gfxDevice->warpDrawRastermap(m_cDevice, { dest.x, dest.y }, cWarpmap, cRastermap, { sourceOffset.x, sourceOffset.y });
-    }
-
-    void PluginGfxDevice::flipWarpDrawRastermap(CoordSPX dest, Warpmap* pWarpmap, Rastermap* pRastermap, GfxFlip flip, CoordSPX sourceOffset)
+    void PluginGfxDevice::warpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, CoordSPX sourceOffset)
     {
         wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
-        wax_obj cRastermap = hostRastermap(pRastermap, this, __func__);
+        wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__);
 
-        if (cWarpmap && cRastermap)
-            PluginCalls::gfxDevice->flipWarpDrawRastermap(m_cDevice, { dest.x, dest.y }, cWarpmap, cRastermap, (wax_gfxFlip) flip, { sourceOffset.x, sourceOffset.y });
+        if (cWarpmap && cEdgemap)
+            PluginCalls::gfxDevice->warpDrawEdgemap(m_cDevice, { dest.x, dest.y }, cWarpmap, cEdgemap, { sourceOffset.x, sourceOffset.y });
+    }
+
+    void PluginGfxDevice::flipWarpDrawEdgemap(CoordSPX dest, Warpmap* pWarpmap, Edgemap* pEdgemap, GfxFlip flip, CoordSPX sourceOffset)
+    {
+        wax_obj cWarpmap = hostWarpmap(pWarpmap, this, __func__);
+        wax_obj cEdgemap = hostEdgemap(pEdgemap, this, __func__);
+
+        if (cWarpmap && cEdgemap)
+            PluginCalls::gfxDevice->flipWarpDrawEdgemap(m_cDevice, { dest.x, dest.y }, cWarpmap, cEdgemap, (wax_gfxFlip) flip, { sourceOffset.x, sourceOffset.y });
     }
 
     //____ drawRing() _________________________________________________________

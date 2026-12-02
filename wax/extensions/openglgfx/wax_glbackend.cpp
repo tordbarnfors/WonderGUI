@@ -26,8 +26,8 @@
 #include <wax_glbackend.h>
 #include <wax_glsurface.h>
 #include <wax_glsurfacefactory.h>
-#include <wax_glrastermap.h>
-#include <wax_glrastermapfactory.h>
+#include <wax_gledgemap.h>
+#include <wax_gledgemapfactory.h>
 #include <wax_glwarpmap.h>
 #include <wax_glwarpmapfactory.h>
 #include <wax_base.h>
@@ -273,14 +273,14 @@ SurfaceFactory_p GlBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ rastermapFactory() ____________________________________________________
+//____ edgemapFactory() ____________________________________________________
 
-RastermapFactory_p GlBackend::rastermapFactory()
+EdgemapFactory_p GlBackend::edgemapFactory()
 {
-	if (!m_pRastermapFactory)
-		m_pRastermapFactory = GlRastermapFactory::create();
+	if (!m_pEdgemapFactory)
+		m_pEdgemapFactory = GlEdgemapFactory::create();
 
-	return m_pRastermapFactory;
+	return m_pEdgemapFactory;
 }
 
 //____ warpmapFactory() ___________________________________________________
@@ -433,11 +433,11 @@ bool GlBackend::_isNativeSurface( const Object * pObject ) const
 	return pObject && _isOfType(pObject->typeInfo(), GlSurface::TYPEINFO);
 }
 
-//____ _isNativeRastermap() __________________________________________________
+//____ _isNativeEdgemap() __________________________________________________
 
-bool GlBackend::_isNativeRastermap( const Object * pObject ) const
+bool GlBackend::_isNativeEdgemap( const Object * pObject ) const
 {
-	return pObject && _isOfType(pObject->typeInfo(), GlRastermap::TYPEINFO);
+	return pObject && _isOfType(pObject->typeInfo(), GlEdgemap::TYPEINFO);
 }
 
 //____ _isNativeWarpmap() ____________________________________________________
@@ -698,17 +698,17 @@ void GlBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	_record(Op::BindSampler, index);
 }
 
-//____ _bindRastermap() ______________________________________________________
+//____ _bindEdgemap() ______________________________________________________
 
-bool GlBackend::_bindRastermap( GpuRastermap * pRastermap )
+bool GlBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 {
-	auto pGlRastermap = static_cast<GlRastermap*>(pRastermap);
+	auto pGlEdgemap = static_cast<GlEdgemap*>(pEdgemap);
 
-	if( !m_bCanvasBound || pGlRastermap->m_content.empty() )
+	if( !m_bCanvasBound || pGlEdgemap->m_content.empty() )
 		return false;
 
-	_holdForSession(pGlRastermap);
-	_record(Op::BindRastermap, 0, 0, pGlRastermap);
+	_holdForSession(pGlEdgemap);
+	_record(Op::BindEdgemap, 0, 0, pGlEdgemap);
 	return true;
 }
 
@@ -832,14 +832,14 @@ void GlBackend::_execute()
 				glBindSampler(BlitSourceUnit, m_samplers[op.a]);
 				break;
 
-			case Op::BindRastermap:
+			case Op::BindEdgemap:
 			{
-				auto pRastermap = static_cast<GlRastermap*>(op.pObject);
+				auto pEdgemap = static_cast<GlEdgemap*>(op.pObject);
 
-				pRastermap->_upload();
+				pEdgemap->_upload();
 
 				glActiveTexture(GL_TEXTURE0 + EdgemapOrPaletteUnit);
-				glBindTexture(GL_TEXTURE_BUFFER, pRastermap->m_textureId);
+				glBindTexture(GL_TEXTURE_BUFFER, pEdgemap->m_textureId);
 				glActiveTexture(GL_TEXTURE0 + BlitSourceUnit);
 				break;
 			}

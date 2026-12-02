@@ -6,7 +6,7 @@
 #include <waxgfxstream.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
-#include <wax_softrastermapfactory.h>
+#include <wax_softedgemapfactory.h>
 #include <wax_softbackend.h>
 
 using namespace wg;
@@ -122,7 +122,7 @@ bool SurfaceFillTest::suppliedPixelsTest(std::ostream& output)
 
 bool SurfaceFillTest::streamTest(std::ostream& output)
 {
-	auto pPlayer = StreamPlayer::create(SoftBackend::create(), SoftSurfaceFactory::create(), SoftRastermapFactory::create());
+	auto pPlayer = StreamPlayer::create(SoftBackend::create(), SoftSurfaceFactory::create(), SoftEdgemapFactory::create());
 	auto pEncoder = StreamEncoder::create(StreamSink_p(pPlayer, pPlayer->input));
 
 	Color color = Color(Color8(200, 100, 50, 128));
@@ -156,7 +156,7 @@ bool SurfaceFillTest::streamTest(std::ostream& output)
 
 bool SurfaceFillTest::oldStreamTest(std::ostream& output)
 {
-	auto pPlayer = StreamPlayer::create(SoftBackend::create(), SoftSurfaceFactory::create(), SoftRastermapFactory::create());
+	auto pPlayer = StreamPlayer::create(SoftBackend::create(), SoftSurfaceFactory::create(), SoftEdgemapFactory::create());
 	auto pEncoder = StreamEncoder::create(StreamSink_p(pPlayer, pPlayer->input));
 
 	uint16_t oldId = pEncoder->allocObjectId();

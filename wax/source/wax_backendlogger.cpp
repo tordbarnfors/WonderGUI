@@ -451,22 +451,22 @@ namespace wax
 					break;
 				}
 
-				case Command::DrawRastermap:
-				case Command::TileRastermap:
+				case Command::DrawEdgemap:
+				case Command::TileEdgemap:
 				{
 					int32_t	nRects = *p++;
 					int32_t flip = *p++;
 					p++;		// padding
 
-					uint32_t rastermap = readObjectIndex(p);
+					uint32_t edgemap = readObjectIndex(p);
 
 					auto p32 = (const spx *) p;
 					spx destX = *p32++;
 					spx destY = *p32++;
 					p = (const uint16_t*) p32;
 
-					*m_pOStream << (cmd == Command::TileRastermap ? "    TileRastermap: " : "    DrawRastermap: ");
-					printObject(rastermap);
+					*m_pOStream << (cmd == Command::TileEdgemap ? "    TileEdgemap: " : "    DrawEdgemap: ");
+					printObject(edgemap);
 					*m_pOStream << " at: " << destX << ", " << destY << ", with transform: " << flip << " split into " << nRects << " rectangles." << std::endl;
 
 					_printRects(*m_pOStream, nRects, pRects);
@@ -519,20 +519,20 @@ namespace wax
 				}
 
 				case Command::WarpBlit:
-				case Command::WarpDrawRastermap:
+				case Command::WarpDrawEdgemap:
 				{
 					WarpParams params;
 					p = decodeWarp(cmd, p, params);
 
-					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : "    WarpDrawRastermap: warpmap ");
+					*m_pOStream << (cmd == Command::WarpBlit ? "    WarpBlit: warpmap " : "    WarpDrawEdgemap: warpmap ");
 					printObject(params.warpmap);
 
 					if (cmd == Command::WarpBlit)
 						*m_pOStream << " source: " << params.source.x << ", " << params.source.y << ", " << params.source.w << ", " << params.source.h;
 					else
 					{
-						*m_pOStream << " rastermap: ";
-						printObject(params.rastermap);
+						*m_pOStream << " edgemap: ";
+						printObject(params.edgemap);
 						*m_pOStream << " with transform: " << int(params.flip);
 					}
 
@@ -644,17 +644,17 @@ namespace wax
 		return pFactory;
 	}
 
-	//____ rastermapFactory() _________________________________________________
+	//____ edgemapFactory() _________________________________________________
 
-	RastermapFactory_p BackendLogger::rastermapFactory()
+	EdgemapFactory_p BackendLogger::edgemapFactory()
 	{
-		RastermapFactory_p pFactory = nullptr;
+		EdgemapFactory_p pFactory = nullptr;
 
 		if (m_pBackend)
-			pFactory = m_pBackend->rastermapFactory();
+			pFactory = m_pBackend->edgemapFactory();
 
 		if( m_pOStream )
-			*m_pOStream << "Called rastermapFactory(). Returned: " << pFactory.rawPtr() << std::endl;
+			*m_pOStream << "Called edgemapFactory(). Returned: " << pFactory.rawPtr() << std::endl;
 
 		return pFactory;
 	}

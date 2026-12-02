@@ -63,14 +63,14 @@ const char * toString(GfxStream::ChunkId i)
 		"WarpmapVertices",
 		"WarpmapTriangles",
 		"DeleteWarpmap",
-		"CreateRastermap",
-		"SetRastermapColors",
-		"SetRastermapTint",
-		"RastermapUpdate",
-		"RastermapData",
-		"SetRastermapEdgeColors",
-		"SetRastermapRenderEdges",
-		"DeleteRastermap"
+		"CreateEdgemap",
+		"SetEdgemapColors",
+		"SetEdgemapTint",
+		"EdgemapUpdate",
+		"EdgemapData",
+		"SetEdgemapEdgeColors",
+		"SetEdgemapRenderEdges",
+		"DeleteEdgemap"
 	};
 
     if( (unsigned)i >= sizeof(names)/sizeof(names[0]) )

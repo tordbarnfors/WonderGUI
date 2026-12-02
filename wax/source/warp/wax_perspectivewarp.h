@@ -66,7 +66,7 @@ namespace wax
 			CornersT<CoordSPX>	corners;						// Mandatory. Where the corners of the source are placed, spx from the top-left of the Warpmap.
 			Finalizer_p			finalizer = nullptr;
 			SizeI				size;							// Mandatory. Size of the Warpmap in pixels.
-			SizeSPX				sourceSize;						// Mandatory. Size of the source (rastermap or source rectangle) in spx.
+			SizeSPX				sourceSize;						// Mandatory. Size of the source (edgemap or source rectangle) in spx.
 		};
 
 		//.____ Creation __________________________________________

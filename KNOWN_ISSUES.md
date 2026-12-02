@@ -561,116 +561,126 @@ blocks with, is there to do the same for blocks of Vulkan memory.
 
 `VulkanContext::createBuffer()` and `createImage()` in `wax/extensions/vulkangfx/wax_vulkancontext.cpp`
 
-### Rastermaps: what is not as it is to be yet
+### Edgemaps: what is not as it is to be yet
 
-Rastermaps are drawn by the software backends and the GPU backends, through a stream and for
-a plugin. What is short of that, or slower than it might be, is here. See "Rastermaps in place
-of edgemaps" in ROADMAP.md for what is left to do.
+Edgemaps were edgemaps until 2026-12-02, when the edgemaps that were, made of columns of
+segments, were taken out and these got their name. ROADMAP.md has the names of the time in what
+was written before that, see "A note on names" there. Here they have the names of today.
 
-- **A stream with rastermaps can't be played by a StreamPlayer from before them,** which
-  skips the chunks it doesn't know and then meets commands it doesn't know. Such a stream
-  says it is version 3.6, but an older player only refuses what is older than itself.
-- **streamanalyzer doesn't show rastermaps among the objects of a stream.** It plays them:
-  they are drawn. Its list of objects shows surfaces and edgemaps.
-- **The content of a rastermap is sent whole and as it is, not compressed,** each time it has
+They are drawn by the software backends and the GPU backends, through a stream and for a
+plugin. What is short of that, or slower than it might be, is here.
+
+- **A stream of protocol 3.7 can't be played by a StreamPlayer from before it,** which
+  skips the chunks it doesn't know and then meets commands it doesn't know: an older player
+  only refuses what is older than itself. A StreamPlayer of today refuses streams from
+  before 3.7, so recordings have to be made anew.
+- **The content of an edgemap is sent whole and as it is, not compressed,** each time it has
   been written, and all edges of the samples that were imported. The mosaic of 300 triangles
   of gfxdevicetester is 1.75 MB each time it changes, the chart 198 KB.
-- **Through a Warpmap a rastermap takes 1.4 times as long as the same edgemap on GPU,** with
+- **Through a Warpmap an edgemap takes 1.4 times as long as the edgemaps that were did on GPU,** with
   Layout::Simple (Intel UHD 770, VulkanBackend; 2.1-2.2 times with DX12Backend on an Intel
   Arc, not looked into), and a complex one more for each edge, as up to three rows are gone
   through for each pixel. On SoftBackend it is 5-10% longer. See "Rastermaps: through a
   Warpmap" in ROADMAP.md.
-- **Through a Warpmap that makes a rastermap much smaller, only three rows count for a
+- **Through a Warpmap that makes an edgemap much smaller, only three rows count for a
   pixel:** that of its center and those next to it, by all backends but ReferenceBackend.
   What the pixel has of them stands for all of it. The same goes for a pixel across the
-  seam of a rastermap that is not Layout::Simple in a Warpmap with a period across its
-  rows: the rows on the other side of the seam are not looked at. Edgemaps through a
-  Warpmap have one column for a pixel in the same way.
-- **MetalBackend has rastermaps that have never been compiled or run,** as it doesn't build
-  on the machine they were written on. The software backends, VulkanBackend, SdlGpuBackend
-  (on Vulkan) and GlBackend are run there, and DX12Backend by Tord on Windows (Intel Arc,
-  2026-12-01, all tests as on VulkanBackend).
-- **DX12Backend draws rastermaps with the shaders of b4951d89,** from before the index of a
-  color was read only where needed: `wax/extensions/dx12gfx/compile_shaders.py` is to be
-  run on Windows again. Until then it draws correctly, without that gain.
-- **Tiled, a rastermap takes 4-11% longer than the same edgemap on DX12Backend** (Intel
-  Arc), without gradients. Everything else not through a Warpmap is faster there. Not
-  looked into, and measured before the change above.
+  seam of an edgemap that is not Layout::Simple in a Warpmap with a period across its
+  rows: the rows on the other side of the seam are not looked at.
+- **MetalBackend has never been compiled or run with them,** as it doesn't build on the
+  machine they were written on. Its shaders are made there, its classes written from those
+  of the other backends. To be built and run by Tord.
+- **DX12Backend has not been built or run since the names changed** (2026-12-02). It ran all
+  tests on an Intel Arc the day before, as edgemaps. Its bytecode was not made again:
+  the table in `wax_dx12shaders.cpp` was edited by hand, the old shaders taken out and the
+  others given their new names. `wax/extensions/dx12gfx/compile_shaders.py` is to be run on
+  Windows, which only changes names and comments in what it compiles.
+- **Tiled, an edgemap took 4-11% longer than the edgemaps that were on DX12Backend** (Intel
+  Arc), without gradients, and 2.1-2.2 times as long through a Warpmap. Everything else was
+  faster there. Not looked into, and measured before the index of a color was read only
+  where needed.
 - **On GPU a figure of many edges in a row is slow,** as the shader goes through the edges of
   a row from the left for every pixel, up to the pixel: 300 triangles over each other take
-  16 ms on an Intel UHD 770 where SoftBackend takes 4.9, and a RastermapRing with slices up
-  to 1.2 times what the EdgemapRing does. A search for where to begin made 21 ms 7.6 but
+  16 ms on an Intel UHD 770 where SoftBackend takes 4.9, and a EdgemapRing with slices up
+  to 1.2 times what a ring of the edgemaps that were did. A search for where to begin made 21 ms 7.6 but
   needs a shader of its own, see "Rastermaps: the generators ported" in ROADMAP.md. And
-  the whole rectangle of a rastermap is drawn, so a wire going across costs its bounding
+  the whole rectangle of an edgemap is drawn, so a wire going across costs its bounding
   box. See "Rastermaps: GPU backends" in ROADMAP.md.
-- **A RastermapPolyline makes a new Rastermap when its size in pixels changes,** so a wire being
+- **A EdgemapPolyline makes a new Edgemap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
-- **A band of a complex rastermap has at most 255 edges, and its lists of colors 262144
-  entries together** (and it keeps at most 16.7 million bands). A simple rastermap has the
+- **A band of a complex edgemap has at most 255 edges, and its lists of colors 262144
+  entries together** (and it keeps at most 16.7 million bands). A simple edgemap has the
   limit of 255 edges too. Content beyond that is
-  refused as a whole: `Rastermap::endContent()`
-  reports ResourceExhausted and leaves the rastermap empty, and so do RastermapFigure and
-  RastermapPolyline, which draw nothing then. A band can't be divided sideways, so a row
+  refused as a whole: `Edgemap::endContent()`
+  reports ResourceExhausted and leaves the edgemap empty, and so do EdgemapFigure and
+  EdgemapPolyline, which draw nothing then. A band can't be divided sideways, so a row
   that many shapes pass, such as 130 bars side by side, does not fit. How many entries of
   color a figure needs depends on how its shapes cross and can't be told beforehand: 300
   triangles over each other need 66728. See "Rastermaps: lists" in ROADMAP.md.
-- **Rows of a simple rastermap that are the same are drawn one by one,** where a complex one
+- **There is no `exportSamples()`.** The edgemaps that were declared one and returned false
+  from it. `samples()` gives the positions of the edges at a sample.
+- **`Backend::maxEdges()` is the same for every backend,** `Edgemap::maxBandEdges()`, where
+  it told how many segments the backend could draw. It is still in Backend, the C API and
+  the plugin interface, with nothing to tell.
+- **`GpuBackend::CanvasConstants` has a value not in use,** `edgemapPitch`, which the shader
+  of the edgemaps that were read. It is left so that the constants of the shaders are as
+  they were on the backends that can't be run here.
+- **No kernel written by hand draws them on a RGB_565_sRGB canvas.**
+  `addExtraSoftKernelsForBGR565sRGBCanvas()` had one for segments, for BlendMode::Blend with
+  flat colors, which went with them. The kernels of the kernel sets draw there. Not timed.
+- **What the unit tests compare with.** Up to the tag `edgemaps-checkpoint-3` they had
+  edgemaps draw what the edgemaps that were drew, to the level by ReferenceBackend. With
+  those gone a wave is compared with the polygon between its lines, with a flipped blit of
+  itself, with itself from another origo and with a tint of the device, a ring and a box
+  with `drawRing()` and `drawRoundedBox()`, and SoftBackend with ReferenceBackend. Nothing
+  outside EdgemapWave says what its outlines are to be where its lines cross.
+- **Rows of a simple edgemap that are the same are drawn one by one,** where a complex one
   has them drawn together.
 
-### Rastermaps: edges that cross are not as in edgemaps when imported in portions
+### Edgemaps: edges that cross and are imported in portions
 
-A rastermap with Layout::Simple keeps its edges in order when they are imported: among those
+An edgemap with Layout::Simple keeps its edges in order when they are imported: among those
 imported together an edge left of the one before it is moved to it, and the edges not
-imported give way to those that are. An edgemap keeps its samples as given and has an edge
-above the one before it pushed down when drawn.
+imported give way to those that are.
 
-For edges that don't cross, and for all edges imported in one call, the two are the same. For
-edges that cross and are imported in more than one call, the edge imported last wins in the
-rastermap where the earlier edge wins in the edgemap, and an edge that has given way stays
-where it was moved to until it is imported again. This is as decided: edges are not allowed
-to cross and this is only what happens to those that do. What generates edges that may
-change places, as EdgemapWave does for the top and bottom of a wave, has to put them in
-order itself. See "Rastermaps: samples" in ROADMAP.md.
+For edges that don't cross, and for all edges imported in one call, they come out as given.
+For edges that cross and are imported in more than one call, the edge imported last wins, and
+an edge that has given way stays where it was moved to until it is imported again. This is as
+decided: edges are not allowed to cross and this is only what happens to those that do. What
+generates edges that may change places, as EdgemapWave does for the top and bottom of a
+wave, has to put them in order itself. See "Rastermaps: samples" in ROADMAP.md.
 
-`Rastermap::_importSamples()`
+`Edgemap::_importSamples()`
 
-### Rastermaps: figures of many shapes are slow
+### Edgemaps: figures of many shapes are slow
 
-Timed with gfxdevicetester's RastermapFigureTests on SoftBackend (Core i5-12500T), 300 triangles
+Timed with gfxdevicetester's EdgemapFigureTests on SoftBackend (Core i5-12500T), 300 triangles
 on top of each other across 512 x 512 pixels ("Mosaic"):
 
-- **Generating takes 41 ms.** RastermapOutline looks for crossings by comparing every two chains
+- **Generating takes 41 ms.** EdgemapOutline looks for crossings by comparing every two chains
   between each pair of splits, and here some hundred chains pass every row. A landscape of 93
   shapes that mostly don't share rows takes 1.6 ms. Keeping chains in order along the row and
   only comparing neighbors, as sweeps for crossing lines do, would take that down.
 - **Drawing takes 4.9 ms,** 170 times a fill of the same pixels. Its rows have up to 51 bands
-  and 17 on average, as the triangles cross each other all over, and the rastermap strip
+  and 17 on average, as the triangles cross each other all over, and the edgemap strip
   kernel looks at every band for every run and every pixel with an edge through it: some 90
   times a row. Writing the pixels is about 0.35 ms of it, the rest is going through the bands.
   Keeping the bands in order of where their next edge is might take that down, untried.
 
 Shapes in one color and images of tens of shapes are not held back by either.
 
-`RastermapOutline::_addCrossingSplits()`, `_draw_rastermap_strip()` in `wax_softkernelstanza.impl.h`
+`EdgemapOutline::_addCrossingSplits()`, `_draw_edgemap_strip()` in `wax_softkernelstanza.impl.h`
 
-### Rastermaps: colors of a tint depend a little on how much is drawn
+### Edgemaps: colors of a tint depend a little on how much is drawn
 
 Colors of a tint are taken from a table, the nearest entry to a position that is stepped along
 from where what is drawn begins. So a pixel can get the entry next to the one it gets when
-more or less of the rastermap is drawn, a level or two apart in a steep gradient. Segments of
-edgemaps are stepped the same way.
+more or less of the edgemap is drawn, a level or two apart in a steep gradient.
 
-RastermapPolyline and RastermapFigure have no way to be drawn flipped themselves: draw their
-`rastermap()` with `Device::flipDrawRastermap()`, at `offset()` as it is turned.
+EdgemapPolyline and EdgemapFigure have no way to be drawn flipped themselves: draw their
+`edgemap()` with `Device::flipDrawEdgemap()`, at `offset()` as it is turned.
 
-`SoftBackend::_beginRastermap()`, `SoftBackend::_drawRastermap()`
-
-### `Edgemap::exportSamples()` is not implemented
-
-Both overloads return false without writing anything, with a TODO where the code should be.
-Nothing in WonderGUI calls them. Found when comparing edgemaps to rastermaps.
-
-`wax/source/edgemap/wax_edgemap.cpp`
+`SoftBackend::_beginEdgemap()`, `SoftBackend::_drawEdgemap()`
 
 ### SoftBackend doesn't use the `mipmap` flag of a surface
 
@@ -713,6 +723,14 @@ balls are caught by the windows. Only sent when tilt or roll changes, not when s
 `MeshCompressor::compress()` in `wax/source/compression/wax_meshcompression.cpp`
 
 ## C API
+
+### `wax_streamChunkId` is not the chunks of the stream
+
+The enum in `wax_c_gfxstream.h` ends at the chunks of surfaces and has the last three of
+them one number off from `GfxStream::ChunkId`. It had those of the edgemaps that were, also one off, until they
+were taken out 2026-12-02. Nothing in the repository uses it. Found then, not fixed.
+
+`wax/extensions/gfxstream/c-api/wax_c_gfxstream.h`
 
 ### `wax_getFreeTypeFontBitmapCache()` returns a retained cache
 

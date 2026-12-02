@@ -265,8 +265,8 @@ namespace wax
 				pBackend->setClipLineKernel(B, D, _clip_draw_line<B, TintMode::None, K>);
 
 				pBackend->setCoverageKernel(B, D, _draw_coverage_span<B, K>);
-				pBackend->setRastermapStripKernel(false, B, D, _draw_rastermap_strip<false, B, K>);
-				pBackend->setRastermapStripKernel(true, B, D, _draw_rastermap_strip<true, B, K>);
+				pBackend->setEdgemapStripKernel(false, B, D, _draw_edgemap_strip<false, B, K>);
+				pBackend->setEdgemapStripKernel(true, B, D, _draw_edgemap_strip<true, B, K>);
 			}
 		};
 

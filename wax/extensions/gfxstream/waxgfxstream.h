@@ -43,8 +43,8 @@
 #include <wax_streamtrimbackend.h>
 #include <wax_streamwrapper.h>
 #include <wax_streamwriter.h>
-#include <wax_streamrastermap.h>
-#include <wax_streamrastermapfactory.h>
+#include <wax_streamedgemap.h>
+#include <wax_streamedgemapfactory.h>
 #include <wax_streamwarpmap.h>
 #include <wax_streamwarpmapfactory.h>
 

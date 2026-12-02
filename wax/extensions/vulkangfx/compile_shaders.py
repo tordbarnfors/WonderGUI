@@ -34,7 +34,7 @@ VERTEX_SHADERS = [
 	('fillAAVS',	['constants.hlsl', 'vs_fill_aa.hlsl']),
 	('blitVS',		['constants.hlsl', 'vs_blit.hlsl']),
 	('lineVS',		['constants.hlsl', 'vs_line.hlsl']),
-	('segmentsVS',	['constants.hlsl', 'vs_segments.hlsl']),
+	('edgemapVS',	['constants.hlsl', 'vs_edgemap.hlsl']),
 	('shapeVS',		['constants.hlsl', 'vs_shape.hlsl']),
 	('warpVS',		['constants.hlsl', 'vs_warp.hlsl']),
 ]
@@ -49,11 +49,11 @@ PIXEL_SHADERS = [
 	('paletteBlitPS',		PIXEL + ['ps_blit_palette.hlsl']),
 	('paletteBlurPS',		PIXEL + ['ps_blur_palette.hlsl']),
 	('linePS',				PIXEL + ['ps_line.hlsl']),
-	('rastermapPS',			PIXEL + ['ps_rastermap.hlsl']),
+	('edgemapPS',			PIXEL + ['ps_edgemap.hlsl']),
 	('shapeBoxPS',			PIXEL + ['shape.hlsl', 'ps_shape_box.hlsl']),
 	('shapeRingPS',			PIXEL + ['shape.hlsl', 'ps_shape_ring.hlsl']),
 	('shapeLinePS',			PIXEL + ['shape.hlsl', 'ps_shape_line.hlsl']),
-	('warpRastermapPS',		PIXEL + ['warp.hlsl', 'ps_warp_rastermap.hlsl']),
+	('warpEdgemapPS',		PIXEL + ['warp.hlsl', 'ps_warp_edgemap.hlsl']),
 	('warpBlitPS',			PIXEL + ['warp.hlsl', 'ps_warp_blit.hlsl']),
 	('warpPaletteBlitPS',	PIXEL + ['warp.hlsl', 'ps_warp_blit_palette.hlsl']),
 ]

@@ -27,7 +27,7 @@
 #include <wax_c_geo.h>
 #include <wax_c_gfxstream.h>
 #include <wax_c_surface.h>
-#include <wax_c_rastermap.h>
+#include <wax_c_edgemap.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -73,10 +73,10 @@ extern "C" {
 	WAX_EXPORT void      wax_streamMirrorSurfacesAsNew(wax_obj remoteSurfaceFactory);
 
 
-	WAX_EXPORT wax_obj	wax_createStreamRastermap( wax_obj streamEncoder, const wax_rastermapBP* blueprint );
+	WAX_EXPORT wax_obj	wax_createStreamEdgemap( wax_obj streamEncoder, const wax_edgemapBP* blueprint );
 
 	WAX_EXPORT wax_obj	wax_createStreamWarpmapFactory(wax_obj streamEncoder);
-	WAX_EXPORT wax_obj	wax_createStreamRastermapFactory(wax_obj streamEncoder);
+	WAX_EXPORT wax_obj	wax_createStreamEdgemapFactory(wax_obj streamEncoder);
 
 
 #ifdef __cplusplus

@@ -37,7 +37,7 @@ extern "C" {
 		wax_axis				axis;					// Axis of the cylinder. WAX_AXIS_X lies down, like a slot machine reel. 0 = default (WAX_AXIS_X).
 		float				precision;				// Higher gives more triangles, positions within 1 / precision pixels, curved outlines within at most 0.5. 0 = default (1).
 		wax_sizeI			size;					// Mandatory. Size of the Warpmap in pixels, which the cylinder fills.
-		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (rastermap or source rectangle) in spx.
+		wax_sizeSPX			sourceSize;				// Mandatory. Size of the source (edgemap or source rectangle) in spx.
 		float				span;					// Degrees of the cylinder seen, above 0 and below 180. 0 = default (120).
 		float				startAngle;				// Degrees. Where the start of the source across the axis is, 0 = facing the viewer.
 		float				sweep;					// Degrees around the cylinder covered by the source. Negative goes the other way. 0 = default (360).

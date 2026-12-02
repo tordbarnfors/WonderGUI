@@ -47,14 +47,14 @@
 #include "testsuites/warptests.h"
 #include "testsuites/flattenlayerstests.h"
 #include "testsuites/linecaptests.h"
-#include "testsuites/rastermappolylinetests.h"
-#include "testsuites/rastermapfiguretests.h"
-#include "testsuites/rastermapshapetests.h"
-#include "testsuites/rastermaptests.h"
-#include "testsuites/rastermapwarptests.h"
-#include "testsuites/rastermapwavetests.h"
-#include "testsuites/rastermapringtests.h"
-#include "testsuites/rastermapboxtests.h"
+#include "testsuites/edgemappolylinetests.h"
+#include "testsuites/edgemapfiguretests.h"
+#include "testsuites/edgemapshapetests.h"
+#include "testsuites/edgemaptests.h"
+#include "testsuites/edgemapwarptests.h"
+#include "testsuites/edgemapwavetests.h"
+#include "testsuites/edgemapringtests.h"
+#include "testsuites/edgemapboxtests.h"
 
 
 using namespace wg;
@@ -261,14 +261,14 @@ void GfxDeviceTester::setup_tests()
 	add([]() { return new WarpTests(); });
 	add([]() { return new FlattenLayersTests(); });
 	add([]() { return new LineCapTests(); });
-	add([]() { return new RastermapPolylineTests(); });
-	add([]() { return new RastermapFigureTests(); });
-	add([]() { return new RastermapShapeTests(); });
-	add([]() { return new RastermapTests(); });
-	add([]() { return new RastermapWarpTests(); });
-	add([]() { return new RastermapWaveTests(); });
-	add([]() { return new RastermapRingTests(); });
-	add([]() { return new RastermapBoxTests(); });
+	add([]() { return new EdgemapPolylineTests(); });
+	add([]() { return new EdgemapFigureTests(); });
+	add([]() { return new EdgemapShapeTests(); });
+	add([]() { return new EdgemapTests(); });
+	add([]() { return new EdgemapWarpTests(); });
+	add([]() { return new EdgemapWaveTests(); });
+	add([]() { return new EdgemapRingTests(); });
+	add([]() { return new EdgemapBoxTests(); });
 }
 
 //____ add_testsuite() ________________________________________________________

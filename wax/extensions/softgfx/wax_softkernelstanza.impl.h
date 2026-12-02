@@ -2816,12 +2816,12 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 	}
 }
 
-//____ _draw_rastermap_strip() ______________________________________________
+//____ _draw_edgemap_strip() ______________________________________________
 //
-// Draws pixels colBeg up to colEnd of a row of a rastermap, pixelPitch bytes apart, so along a
+// Draws pixels colBeg up to colEnd of a row of an edgemap, pixelPitch bytes apart, so along a
 // row or a column of the canvas and either way. And of the nStrips - 1 rows after it that are the
-// same, stripPitch bytes from each other. See SoftBackend::RastermapBand for how the row is given,
-// and SoftBackend::RastermapStrips for what is the same for all rows of a draw.
+// same, stripPitch bytes from each other. See SoftBackend::EdgemapBand for how the row is given,
+// and SoftBackend::EdgemapStrips for what is the same for all rows of a draw.
 //
 // The bands of the row are gone through together. Where no edge passes through pixels each band
 // has one color, or none. If that is one color for all of the pixel it is a run of that color:
@@ -2842,8 +2842,8 @@ void _draw_coverage_span(uint8_t* WAX_RESTRICT pDst, int pixelPitch, int length,
 // pixel is: once, after its colors are added up. Without PERPIXEL neither is looked at.
 
 template<bool PERPIXEL, BlendMode BLEND, SoftFormat DSTFORMAT>
-void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* WAX_RESTRICT pStripStart, int nStrips,
-						   int nBands, SoftBackend::RastermapBand* WAX_RESTRICT pBands, const SoftBackend::ColTrans& tint)
+void _draw_edgemap_strip(const SoftBackend::EdgemapStrips& strips, uint8_t* WAX_RESTRICT pStripStart, int nStrips,
+						   int nBands, SoftBackend::EdgemapBand* WAX_RESTRICT pBands, const SoftBackend::ColTrans& tint)
 {
 	const int colBeg = strips.colBeg, colEnd = strips.colEnd;
 	const int pixelPitch = strips.pixelPitch, stripPitch = strips.stripPitch;
@@ -2932,7 +2932,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 	{
 		const uint8_t flags = pColorFlags[color];
 
-		if (flags & SoftBackend::c_rastermapTransparent)
+		if (flags & SoftBackend::c_edgemapTransparent)
 			return;
 
 		const int16_t* WAX_RESTRICT pColor = pColors + color * 8;
@@ -2949,7 +2949,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 				struct BGRA { int b, g, r, a; };
 
-				const bool bWrite = (flags & SoftBackend::c_rastermapOpaque) != 0;
+				const bool bWrite = (flags & SoftBackend::c_edgemapOpaque) != 0;
 
 				auto each = [&](auto&& colorOf)
 				{
@@ -3021,7 +3021,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 			inA = pColor[3];
 		}
 
-		if (flags & SoftBackend::c_rastermapOpaque)
+		if (flags & SoftBackend::c_edgemapOpaque)
 		{
 			// The same pixel all through the run. In longer runs it is packed once and copied,
 			// unless the format leaves some bytes as they are, like the X of XRGB.
@@ -3107,7 +3107,7 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 	// What an edge leaves after it of the pixel from x0 to x1 (24.8), of 4096.
 
-	auto after = [](const SoftBackend::RastermapEdge& edge, int x0, int x1) -> int
+	auto after = [](const SoftBackend::EdgemapEdge& edge, int x0, int x1) -> int
 	{
 		if (x1 <= edge.begin)
 			return 0;
@@ -3217,10 +3217,10 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 			for (int b = 0; b < nBands; b++)
 			{
-				SoftBackend::RastermapBand& band = pBands[b];
+				SoftBackend::EdgemapBand& band = pBands[b];
 
-				const SoftBackend::RastermapEdge* pEdge = band.pNext;
-				const SoftBackend::RastermapEdge* const pEnd = band.pEdgesEnd;
+				const SoftBackend::EdgemapEdge* pEdge = band.pNext;
+				const SoftBackend::EdgemapEdge* const pEnd = band.pEdgesEnd;
 
 				if (pEdge < pEnd && pEdge->pixelEnd <= x)
 				{
@@ -3323,12 +3323,12 @@ void _draw_rastermap_strip(const SoftBackend::RastermapStrips& strips, uint8_t* 
 
 			for (int b = 0; b < nBands; b++)
 			{
-				const SoftBackend::RastermapBand& band = pBands[b];
+				const SoftBackend::EdgemapBand& band = pBands[b];
 
 				int left = band.weight * 64;				// Of the pixel after the latest edge, in this band.
 				int color = band.color;
 
-				for (const SoftBackend::RastermapEdge* pEdge = band.pNext; pEdge < band.pEdgesEnd && pEdge->pixelBegin <= x; pEdge++)
+				for (const SoftBackend::EdgemapEdge* pEdge = band.pNext; pEdge < band.pEdgesEnd && pEdge->pixelBegin <= x; pEdge++)
 				{
 					const int next = std::min((after(*pEdge, x0, x1) * band.weight + 32) >> 6, left);
 					const int part = left - next;

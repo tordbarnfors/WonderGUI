@@ -12,7 +12,7 @@
 #include <functional>
 #include <vector>
 
-// Rastermaps and surfaces drawn through Warpmaps, with GfxDevice::flipWarpDrawRastermap() and warpBlit().
+// Edgemaps and surfaces drawn through Warpmaps, with GfxDevice::flipWarpDrawEdgemap() and warpBlit().
 // Edges are kept smooth, since coverage of sharp corners of edges within a pixel is only estimated
 // by the backends (ReferenceBackend measures it).
 
@@ -45,7 +45,7 @@ public:
 
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
 	{
-		auto pEdgemapFactory = pDevice->rastermapFactory();
+		auto pEdgemapFactory = pDevice->edgemapFactory();
 		auto pWarpmapFactory = pDevice->warpmapFactory();
 		auto pSurfaceFactory = pDevice->surfaceFactory();
 
@@ -55,7 +55,7 @@ public:
 		// Gauge: white rim, blue band with a wave on its lower edge, orange band, transparent below.
 
 		// The Warpmaps are for a source w wide and h high with a sample for each of its
-		// columns, from its top. So the rastermaps are that turned over, with a row for each
+		// columns, from its top. So the edgemaps are that turned over, with a row for each
 		// column, and are drawn turned back, by c_flip. Their Tints are turned with them. An
 		// edge at the left side has the first color right of it, and nothing is right of
 		// the last edge.
@@ -75,13 +75,13 @@ public:
 
 			Color colors[3] = { Color(4096, 4096, 4096, 4096), Color(400, 1800, 4000, 3500), Color(4000, 2000, 300, 4096) };
 
-			const Rastermap::Blueprint bp = WGBP(Rastermap, _.colors = 3, _.edges = nEdges, _.layout = Rastermap::Layout::Simple, _.size = { h, w }, _.tiling = true);
+			const Edgemap::Blueprint bp = WGBP(Edgemap, _.colors = 3, _.edges = nEdges, _.layout = Edgemap::Layout::Simple, _.size = { h, w }, _.tiling = true);
 
-			m_pGauge = pEdgemapFactory->createRastermap(bp);
+			m_pGauge = pEdgemapFactory->createEdgemap(bp);
 			m_pGauge->setColors(0, 3, colors);
 			m_pGauge->importSamples(samples.data(), 0, nEdges, 0, w, w + 1);
 
-			m_pTintedGauge = pEdgemapFactory->createRastermap(bp);
+			m_pTintedGauge = pEdgemapFactory->createEdgemap(bp);
 			m_pTintedGauge->setColors(0, 3, colors);
 			m_pTintedGauge->setTint(1, Tint::create(Color(4096, 4096, 0, 4096), Color(0, 4096, 4096, 2500), { 0.f, 0.f }, { 0.f, 1.f }));
 			m_pTintedGauge->setTint(2, Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.center = { 0.6f, 0.3f },
@@ -89,7 +89,7 @@ public:
 			m_pTintedGauge->importSamples(samples.data(), 0, nEdges, 0, w, w + 1);
 		}
 
-		// Small rastermap for identity warps and blend modes.
+		// Small edgemap for identity warps and blend modes.
 
 		{
 			const int w = 100, h = 80, nEdges = 3;
@@ -104,7 +104,7 @@ public:
 
 			Color colors[3] = { Color(4096, 1000, 1000, 4096), Color(1000, 4096, 1000, 2500), Color(1000, 1000, 4096, 4096) };
 
-			m_pSmall = pEdgemapFactory->createRastermap(WGBP(Rastermap, _.colors = 3, _.edges = nEdges, _.layout = Rastermap::Layout::Simple, _.size = { h, w }));
+			m_pSmall = pEdgemapFactory->createEdgemap(WGBP(Edgemap, _.colors = 3, _.edges = nEdges, _.layout = Edgemap::Layout::Simple, _.size = { h, w }));
 			m_pSmall->setColors(0, 3, colors);
 			m_pSmall->importSamples(samples.data(), 0, nEdges, 0, w + 1);
 		}
@@ -311,40 +311,40 @@ public:
 
 	bool ring(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 270 + 20, 64 * 20 - 10 }, m_forGauge.smallRing, m_pGauge, c_flip);			// Rounded to whole pixels.
-		pDevice->flipWarpDrawRastermap({ 64 * 270, 64 * 260 }, m_forGauge.ring, m_pGauge, c_flip, { 64 * 45, 0 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 270 + 20, 64 * 20 - 10 }, m_forGauge.smallRing, m_pGauge, c_flip);			// Rounded to whole pixels.
+		pDevice->flipWarpDrawEdgemap({ 64 * 270, 64 * 260 }, m_forGauge.ring, m_pGauge, c_flip, { 64 * 45, 0 });
 		return true;
 	}
 
 	bool arcs(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip, { 64 * 100, 0 });
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 260 }, m_forGauge.arc, m_pGauge, c_flip, { -64 * 300, 64 * 6 });
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 260 }, m_forGauge.quarter, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip, { 64 * 100, 0 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 260 }, m_forGauge.arc, m_pGauge, c_flip, { -64 * 300, 64 * 6 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 260 }, m_forGauge.quarter, m_pGauge, c_flip);
 		return true;
 	}
 
 	bool tintedSegments(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pTintedGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pTintedGauge, c_flip, { 64 * 30, 0 });
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 260 }, m_forGauge.wave, m_pTintedGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 260 }, m_forGauge.stripes, m_pTintedGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pTintedGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pTintedGauge, c_flip, { 64 * 30, 0 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 260 }, m_forGauge.wave, m_pTintedGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 260 }, m_forGauge.stripes, m_pTintedGauge, c_flip);
 		return true;
 	}
 
 	bool deviceTint(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		pDevice->setTint(canvas, Tint::create(Color(4096, 4096, 4096, 4096), Color(4096, 1500, 500, 2500), { 0.f, 0.f }, { 1.f, 1.f }));
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pTintedGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, m_forGauge.ring, m_pTintedGauge, c_flip);
 		pDevice->setBlitSource(m_pTiling);
 		pDevice->warpBlit({ 64 * 260, 64 * 260 }, m_forSurface.ring);
 		pDevice->clearTint();
 
 		pDevice->setTintColor(Color(2000, 4096, 4096, 3000));
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 10 }, m_forGauge.arc, m_pGauge, c_flip);
 		pDevice->warpBlit({ 64 * 10, 64 * 260 }, m_forSurface.wave);
 		pDevice->clearTintColor();
 		return true;
@@ -386,8 +386,8 @@ public:
 
 	bool periodicV(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, m_forGauge.stripes, m_pGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 260, 64 * 10 }, m_forGauge.stripes, m_pGauge, c_flip, { 64 * 33, 64 * 17 });
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, m_forGauge.stripes, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 260, 64 * 10 }, m_forGauge.stripes, m_pGauge, c_flip, { 64 * 33, 64 * 17 });
 		pDevice->setBlitSource(m_pTiling);
 		pDevice->warpBlit({ 64 * 10, 64 * 260 }, m_forSurface.stripes, { 64 * 5, 64 * 3 });
 		return true;
@@ -407,12 +407,12 @@ public:
 		return true;
 	}
 
-	// Warpmaps mapping straight onto the source draw as flipDrawRastermap() and blit() do.
+	// Warpmaps mapping straight onto the source draw as flipDrawEdgemap() and blit() do.
 
 	bool identity(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		pDevice->flipDrawRastermap({ 64 * 10, 64 * 10 }, m_pSmall, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 130, 64 * 10 }, m_pIdentity, m_pSmall, c_flip);
+		pDevice->flipDrawEdgemap({ 64 * 10, 64 * 10 }, m_pSmall, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 130, 64 * 10 }, m_pIdentity, m_pSmall, c_flip);
 
 		pDevice->setBlitSource(m_pNearest);
 		pDevice->blit({ 64 * 10, 64 * 120 });
@@ -441,7 +441,7 @@ public:
 			CoordSPX pos = { 64 * (10 + (i % 3) * 165), 64 * (10 + (i / 3) * 165) };
 
 			pDevice->setBlendMode(modes[i]);
-			pDevice->flipWarpDrawRastermap(pos, m_forSmall.blendRing, m_pSmall, c_flip);
+			pDevice->flipWarpDrawEdgemap(pos, m_forSmall.blendRing, m_pSmall, c_flip);
 			pDevice->setBlitSource(m_pBilinear);
 			pDevice->warpBlit(pos + CoordSPX(64 * 45, 64 * 45), m_forBlendRect.smallRing, { 64 * 10, 64 * 4, 64 * 40, 64 * 24 });
 		}
@@ -479,10 +479,10 @@ public:
 	{
 		const RoundedRectWarps& w = m_roundedRects;
 
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, w.band, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, w.band, m_pGauge, c_flip);
 		pDevice->setBlitSource(m_pTiling);
 		pDevice->warpBlit({ 64 * 260, 64 * 10 }, w.sharp);
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 260 }, w.arc, m_pTintedGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 260 }, w.arc, m_pTintedGauge, c_flip);
 		pDevice->warpBlit({ 64 * 260, 64 * 260 }, w.frame);
 		return true;
 	}
@@ -618,10 +618,10 @@ public:
 	{
 		const DiscWarps& w = m_discs;
 
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 10 }, w.large, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 10 }, w.large, m_pGauge, c_flip);
 		pDevice->setBlitSource(m_pBilinear);
 		pDevice->warpBlit({ 64 * 260, 64 * 10 }, w.largeBlit);
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 260 + 20 }, w.half, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 260 + 20 }, w.half, m_pGauge, c_flip);
 		pDevice->warpBlit({ 64 * 260 + 30, 64 * 260 }, w.small);
 		return true;
 	}
@@ -697,7 +697,7 @@ public:
 		pDevice->setBlitSource(m_pFloor);
 		pDevice->warpBlit({ 64 * 10, 64 * 10 }, w.floor, { 0, 0, _floorSource().w, _floorSource().h }, { 0, 64 * 40 });
 
-		pDevice->flipWarpDrawRastermap({ 64 * 320, 64 * 10 }, w.credits, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 320, 64 * 10 }, w.credits, m_pGauge, c_flip);
 
 		pDevice->setBlitSource(m_pCard);
 
@@ -759,7 +759,7 @@ public:
 
 		pDevice->warpBlit({ 64 * 140, 64 * 150 }, w.rolled->generate(), w.rolled->rotationOffset(120.f));
 
-		pDevice->flipWarpDrawRastermap({ 64 * 10, 64 * 270 }, w.marble->generate(), m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 10, 64 * 270 }, w.marble->generate(), m_pGauge, c_flip);
 
 		pDevice->warpBlit({ 64 * 230, 64 * 270 }, w.north->generate());
 		pDevice->warpBlit({ 64 * 350, 64 * 270 }, w.south->generate(), w.south->rotationOffset(45.f));
@@ -858,18 +858,18 @@ public:
 		// The gauge flat, and a part of it magnified beside it, still sharp. Its blue is translucent,
 		// so a lens over it would blend it twice.
 
-		pDevice->flipDrawRastermap({ 64 * 10, 64 * 444 }, m_pGauge, c_flip);
-		pDevice->flipWarpDrawRastermap({ 64 * 400, 64 * 444 }, w.gauge->generate(), m_pGauge, c_flip, { 64 * 150, 0 });
+		pDevice->flipDrawEdgemap({ 64 * 10, 64 * 444 }, m_pGauge, c_flip);
+		pDevice->flipWarpDrawEdgemap({ 64 * 400, 64 * 444 }, w.gauge->generate(), m_pGauge, c_flip, { 64 * 150, 0 });
 		return true;
 	}
 
 private:
 
-	static constexpr GfxFlip c_flip = GfxFlip::Rot90FlipX;		// Has x and y of a rastermap change places.
+	static constexpr GfxFlip c_flip = GfxFlip::Rot90FlipX;		// Has x and y of an edgemap change places.
 
-	Rastermap_p	m_pGauge;
-	Rastermap_p	m_pTintedGauge;
-	Rastermap_p	m_pSmall;
+	Edgemap_p	m_pGauge;
+	Edgemap_p	m_pTintedGauge;
+	Edgemap_p	m_pSmall;
 
 	Surface_p	m_pTiling;
 	Surface_p	m_pTilingNPOT;

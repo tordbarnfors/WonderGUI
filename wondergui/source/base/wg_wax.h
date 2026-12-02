@@ -149,53 +149,53 @@ namespace wg
 
 	using wax::DynamicBuffer;
 
-	//____ wax_rastermap.h _________________________________________________________
+	//____ wax_edgemap.h _________________________________________________________
 
-	using wax::Rastermap_p;
-	using wax::Rastermap_wp;
-	using wax::Rastermap;
+	using wax::Edgemap_p;
+	using wax::Edgemap_wp;
+	using wax::Edgemap;
 
-	//____ wax_rastermapfactory.h __________________________________________________
+	//____ wax_edgemapfactory.h __________________________________________________
 
-	using wax::RastermapFactory_p;
-	using wax::RastermapFactory_wp;
-	using wax::RastermapFactory;
+	using wax::EdgemapFactory_p;
+	using wax::EdgemapFactory_wp;
+	using wax::EdgemapFactory;
 
-	//____ wax_rastermapfigure.h ___________________________________________________
+	//____ wax_edgemapfigure.h ___________________________________________________
 
-	using wax::RastermapFigure_p;
-	using wax::RastermapFigure_wp;
-	using wax::RastermapFigure;
+	using wax::EdgemapFigure_p;
+	using wax::EdgemapFigure_wp;
+	using wax::EdgemapFigure;
 
-	//____ wax_rastermappolyline.h _________________________________________________
+	//____ wax_edgemappolyline.h _________________________________________________
 
-	using wax::RastermapPolyline_p;
-	using wax::RastermapPolyline_wp;
-	using wax::RastermapPolyline;
+	using wax::EdgemapPolyline_p;
+	using wax::EdgemapPolyline_wp;
+	using wax::EdgemapPolyline;
 
-	//____ wax_rastermapshape.h ____________________________________________________
+	//____ wax_edgemapshape.h ____________________________________________________
 
-	using wax::RastermapShape_p;
-	using wax::RastermapShape_wp;
-	using wax::RastermapShape;
+	using wax::EdgemapShape_p;
+	using wax::EdgemapShape_wp;
+	using wax::EdgemapShape;
 
-	//____ wax_rastermapring.h _____________________________________________________
+	//____ wax_edgemapring.h _____________________________________________________
 
-	using wax::RastermapRing_p;
-	using wax::RastermapRing_wp;
-	using wax::RastermapRing;
+	using wax::EdgemapRing_p;
+	using wax::EdgemapRing_wp;
+	using wax::EdgemapRing;
 
-	//____ wax_rastermapbox.h ______________________________________________________
+	//____ wax_edgemapbox.h ______________________________________________________
 
-	using wax::RastermapBox_p;
-	using wax::RastermapBox_wp;
-	using wax::RastermapBox;
+	using wax::EdgemapBox_p;
+	using wax::EdgemapBox_wp;
+	using wax::EdgemapBox;
 
-	//____ wax_rastermapwave.h _____________________________________________________
+	//____ wax_edgemapwave.h _____________________________________________________
 
-	using wax::RastermapWave_p;
-	using wax::RastermapWave_wp;
-	using wax::RastermapWave;
+	using wax::EdgemapWave_p;
+	using wax::EdgemapWave_wp;
+	using wax::EdgemapWave;
 
 	//____ wax_enumextras.h ________________________________________________________
 

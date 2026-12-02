@@ -18,9 +18,9 @@
 #include "tests/warpmap.h"
 #include "tests/warprender.h"
 #include "tests/linerender.h"
-#include "tests/rastermap.h"
-#include "tests/rastermapshape.h"
-#include "tests/rastermapwave.h"
+#include "tests/edgemap.h"
+#include "tests/edgemapshape.h"
+#include "tests/edgemapwave.h"
 #include "tests/textsystem.h"
 
 
@@ -45,9 +45,9 @@ TestFramework::TestFramework( std::ostream& output ) :
 	addCollection( new WarpmapTest() );
 	addCollection( new WarpRenderTest() );
 	addCollection( new LineRenderTest() );
-	addCollection( new RastermapTest() );
-	addCollection( new RastermapShapeTest() );
-	addCollection( new RastermapWaveTest() );
+	addCollection( new EdgemapTest() );
+	addCollection( new EdgemapShapeTest() );
+	addCollection( new EdgemapWaveTest() );
 	addCollection( new TextSystemTest() );
 }
 

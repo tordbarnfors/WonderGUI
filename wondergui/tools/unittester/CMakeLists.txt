@@ -31,12 +31,12 @@ set( SOURCES
 	tests/warprender.cpp
 	tests/warprender.h
 	tests/linerender.cpp
-	tests/rastermap.cpp
-	tests/rastermap.h
-	tests/rastermapshape.cpp
-	tests/rastermapshape.h
-	tests/rastermapwave.cpp
-	tests/rastermapwave.h
+	tests/edgemap.cpp
+	tests/edgemap.h
+	tests/edgemapshape.cpp
+	tests/edgemapshape.h
+	tests/edgemapwave.cpp
+	tests/edgemapwave.h
 	tests/linerender.h
 	tests/textsystem.cpp
 	tests/textsystem.h

@@ -74,10 +74,10 @@ namespace wax
 	 *   with coverage worked out from the exact geometry of the shape.
 	 *
 	 * Geometry follows the Backend contract that all backends implement, which in a few places
-	 * is defined in whole pixels (end points of lines and position of rastermaps are rounded to
+	 * is defined in whole pixels (end points of lines and position of edgemaps are rounded to
 	 * nearest pixel). Those places are pointed out in the code.
 	 *
-	 * It uses the same surfaces and rastermaps as SoftBackend (SoftSurface and SoftRastermap) and
+	 * It uses the same surfaces and edgemaps as SoftBackend (SoftSurface and SoftEdgemap) and
 	 * can render to canvases of PixelFormat ARGB_8, XRGB_8, RGB_565, BGR_565 and Alpha_8, in
 	 * linear or sRGB color space and either byte order.
 	 */
@@ -121,7 +121,7 @@ namespace wax
 		const CanvasInfo *	canvasInfo(CanvasRef ref) const override;
 
 		SurfaceFactory_p	surfaceFactory() override;
-		RastermapFactory_p	rastermapFactory() override;
+		EdgemapFactory_p	edgemapFactory() override;
 		WarpmapFactory_p	warpmapFactory() override;
 
 		int		maxEdges() const override;
@@ -166,9 +166,9 @@ namespace wax
 		void	_drawCappedLine(CoordSPX begin, CoordSPX end, spx thickness, LineCaps caps, const LinearColor& color, int nClipRects, const RectSPX* pClipRects);
 		void	_blit(Command cmd, CoordI source, CoordSPX dest, const Transform& transform, bool bCustomTransform, const RectSPX& rect);
 
-		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Rastermap* pRastermap = nullptr);
-		void	_decodeRastermapTints(const Rastermap* pRastermap);
-		static int	_rastermapColorAt(const Rastermap* pRastermap, double x, double y);
+		void	_warp(const WarpParams& params, SoftWarpmap* pWarpmap, const RectSPX& rect, const Edgemap* pEdgemap = nullptr);
+		void	_decodeEdgemapTints(const Edgemap* pEdgemap);
+		static int	_edgemapColorAt(const Edgemap* pEdgemap, double x, double y);
 
 		// Pixels of the canvas
 
@@ -220,7 +220,7 @@ namespace wax
 		void			_drawShape(ShapeKind kind, const uint16_t* pPayload, int nRects);
 		void			_drawShapePixel(const Shape& shape, int x, int y);
 		void			_mixPixel(int x, int y, const std::vector<LinearColor>& sources, const std::vector<double>& sourceAreas);
-		void			_drawRastermap(const Rastermap* pRastermap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects);
+		void			_drawEdgemap(const Edgemap* pEdgemap, bool bTile, CoordI dest, GfxFlip flip, int nRects, const RectSPX* pRects);
 		static void		_shapeCoverage(const Shape& shape, int x, int y, std::vector<double>& coverage);
 
 		//
@@ -228,7 +228,7 @@ namespace wax
 		std::vector<CanvasInfo>	m_definedCanvases;
 
 		SurfaceFactory_p	m_pSurfaceFactory;
-		RastermapFactory_p	m_pRastermapFactory;
+		EdgemapFactory_p	m_pEdgemapFactory;
 		WarpmapFactory_p	m_pWarpmapFactory;
 
 		Object * const *	m_pObjectsBeg = nullptr;		// Object table, commands refer to objects by index.
@@ -256,7 +256,7 @@ namespace wax
 		double				m_blurRadius = 0;				// In pixels.
 		double				m_blurWeights[3][9];			// Red, green and blue weights for the 3x3 samples.
 
-		std::vector<TintTools::DecodedTint>	m_segmentTints;	// Tints of the colors of the rastermap being drawn.
+		std::vector<TintTools::DecodedTint>	m_segmentTints;	// Tints of the colors of the edgemap being drawn.
 	};
 
 } // namespace wax

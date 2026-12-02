@@ -54,8 +54,8 @@ namespace wg
 		static wg_tint_calls*			tint;
 		static wg_warpmap_calls*		warpmap;
 		static wg_warpmapfactory_calls*	warpmapFactory;
-		static wg_rastermap_calls*		rastermap;
-		static wg_rastermapfactory_calls*	rastermapFactory;
+		static wg_edgemap_calls*		edgemap;
+		static wg_edgemapfactory_calls*	edgemapFactory;
 
 		static bool _init(wg_plugin_interface* pCallsCollection);
 

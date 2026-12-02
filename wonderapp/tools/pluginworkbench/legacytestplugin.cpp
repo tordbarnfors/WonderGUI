@@ -19,7 +19,7 @@ using namespace std;
 
 extern "C" {
 	DLLEXPORTPREFIX int		init( wg_plugin_interface * pInterface, void * pRealHostBridge,
-								  wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hRastermapFactory );
+								  wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hEdgemapFactory );
 	DLLEXPORTPREFIX int		update(void);
 	DLLEXPORTPREFIX void	exitX(void);
 
@@ -37,14 +37,14 @@ WgPluginRoot * 	g_pPluginRoot;
 
 //____ init() _________________________________________________________________
 
-DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBridge, wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hRastermapFactory )
+DLLEXPORTPREFIX int init( wg_plugin_interface * pInterface, void * pRealHostBridge, wax_obj hPluginCapsule, wax_obj hGfxDevice, wax_obj hSurfaceFactory, wax_obj hEdgemapFactory )
 {
 	if( !WgPluginBase::init(pInterface, pRealHostBridge) )
 		return 0;								// Host's plugin interface is older than ours.
 	
 	auto pSurfaceFactory 	= PluginSurfaceFactory::create(hSurfaceFactory);
-	auto pRastermapFactory	= PluginRastermapFactory::create(hRastermapFactory);
-	auto pGfxDevice 		= PluginGfxDevice::create(hGfxDevice,pSurfaceFactory, pRastermapFactory);
+	auto pEdgemapFactory	= PluginEdgemapFactory::create(hEdgemapFactory);
+	auto pGfxDevice 		= PluginGfxDevice::create(hGfxDevice,pSurfaceFactory, pEdgemapFactory);
 	
 	WgPluginBase::setDefaultSurfaceFactory(pSurfaceFactory);
 	WgPluginBase::setDefaultDevice(pGfxDevice);

@@ -24,8 +24,8 @@
 
 #include <wax_metalbackend.h>
 #include <wax_metalsurfacefactory.h>
-#include <wax_metalrastermapfactory.h>
-#include <wax_metalrastermap.h>
+#include <wax_metaledgemapfactory.h>
+#include <wax_metaledgemap.h>
 #include <wax_metalwarpmapfactory.h>
 #include <wax_metalwarpmap.h>
 #include <wax_base.h>
@@ -181,14 +181,14 @@ SurfaceFactory_p MetalBackend::surfaceFactory()
 	return m_pSurfaceFactory;
 }
 
-//____ rastermapFactory() ____________________________________________________
+//____ edgemapFactory() ____________________________________________________
 
-RastermapFactory_p MetalBackend::rastermapFactory()
+EdgemapFactory_p MetalBackend::edgemapFactory()
 {
-	if (!m_pRastermapFactory)
-		m_pRastermapFactory = MetalRastermapFactory::create();
+	if (!m_pEdgemapFactory)
+		m_pEdgemapFactory = MetalEdgemapFactory::create();
 
-	return m_pRastermapFactory;
+	return m_pEdgemapFactory;
 }
 
 //____ warpmapFactory() ___________________________________________________
@@ -297,11 +297,11 @@ bool MetalBackend::_isNativeSurface( const Object * pObject ) const
 	return pObject && _isOfType(pObject->typeInfo(), MetalSurface::TYPEINFO);
 }
 
-//____ _isNativeRastermap() __________________________________________________
+//____ _isNativeEdgemap() __________________________________________________
 
-bool MetalBackend::_isNativeRastermap( const Object * pObject ) const
+bool MetalBackend::_isNativeEdgemap( const Object * pObject ) const
 {
-	return pObject && _isOfType(pObject->typeInfo(), MetalRastermap::TYPEINFO);
+	return pObject && _isOfType(pObject->typeInfo(), MetalEdgemap::TYPEINFO);
 }
 
 //____ _isNativeWarpmap() ____________________________________________________
@@ -920,17 +920,17 @@ void MetalBackend::_bindBlitSampler( Surface * pSurface, bool bClip )
 	m_boundSampler = m_samplers[index];
 }
 
-//____ _bindRastermap() ______________________________________________________
+//____ _bindEdgemap() ______________________________________________________
 
-bool MetalBackend::_bindRastermap( GpuRastermap * pRastermap )
+bool MetalBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 {
-	auto pMetalRastermap = static_cast<MetalRastermap*>(pRastermap);
+	auto pMetalEdgemap = static_cast<MetalEdgemap*>(pEdgemap);
 
-	if( !m_renderEncoder || pMetalRastermap->m_buffer == nil )
+	if( !m_renderEncoder || pMetalEdgemap->m_buffer == nil )
 		return false;
 
-	[m_renderEncoder setFragmentBuffer:pMetalRastermap->m_buffer offset:0 atIndex:BufferIndex::EdgemapOrPalette];
-	m_boundEdgemapOrPalette = pMetalRastermap->m_buffer;
+	[m_renderEncoder setFragmentBuffer:pMetalEdgemap->m_buffer offset:0 atIndex:BufferIndex::EdgemapOrPalette];
+	m_boundEdgemapOrPalette = pMetalEdgemap->m_buffer;
 	return true;
 }
 

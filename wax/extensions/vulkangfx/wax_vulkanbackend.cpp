@@ -23,8 +23,8 @@
 #include <wax_vulkanbackend.h>
 #include <wax_vulkansurface.h>
 #include <wax_vulkansurfacefactory.h>
-#include <wax_vulkanrastermap.h>
-#include <wax_vulkanrastermapfactory.h>
+#include <wax_vulkanedgemap.h>
+#include <wax_vulkanedgemapfactory.h>
 #include <wax_vulkanwarpmap.h>
 #include <wax_vulkanwarpmapfactory.h>
 #include <wax_vulkanshaders.h>
@@ -122,7 +122,7 @@ namespace wax
 	VulkanBackend::VulkanBackend()
 	{
 		m_pSurfaceFactory = VulkanSurfaceFactory::create();
-		m_pRastermapFactory = VulkanRastermapFactory::create();
+		m_pEdgemapFactory = VulkanEdgemapFactory::create();
 		m_pWarpmapFactory = VulkanWarpmapFactory::create();
 
 		VulkanContext::addBackend(this);
@@ -601,11 +601,11 @@ namespace wax
 		return pObject && _isOfType(pObject->typeInfo(), VulkanSurface::TYPEINFO);
 	}
 
-	//____ _isNativeRastermap() __________________________________________________
+	//____ _isNativeEdgemap() __________________________________________________
 
-	bool VulkanBackend::_isNativeRastermap( const Object * pObject ) const
+	bool VulkanBackend::_isNativeEdgemap( const Object * pObject ) const
 	{
-		return pObject && _isOfType(pObject->typeInfo(), VulkanRastermap::TYPEINFO);
+		return pObject && _isOfType(pObject->typeInfo(), VulkanEdgemap::TYPEINFO);
 	}
 
 	//____ _isNativeWarpmap() ____________________________________________________
@@ -1163,16 +1163,16 @@ namespace wax
 		_pushSampler(Binding::Sampler, m_samplers[index]);
 	}
 
-	//____ _bindRastermap() ______________________________________________________
+	//____ _bindEdgemap() ______________________________________________________
 
-	bool VulkanBackend::_bindRastermap( GpuRastermap * pRastermap )
+	bool VulkanBackend::_bindEdgemap( GpuEdgemap * pEdgemap )
 	{
-		auto pVulkanRastermap = static_cast<VulkanRastermap*>(pRastermap);
+		auto pVulkanEdgemap = static_cast<VulkanEdgemap*>(pEdgemap);
 
-		if (!m_bRecording || !pVulkanRastermap->_buffer())
+		if (!m_bRecording || !pVulkanEdgemap->_buffer())
 			return false;
 
-		_pushBuffer(Binding::EdgemapOrPalette, pVulkanRastermap->_buffer());
+		_pushBuffer(Binding::EdgemapOrPalette, pVulkanEdgemap->_buffer());
 		return true;
 	}
 
@@ -1298,11 +1298,11 @@ namespace wax
 		return m_pSurfaceFactory;
 	}
 
-	//____ rastermapFactory() ____________________________________________________
+	//____ edgemapFactory() ____________________________________________________
 
-	RastermapFactory_p VulkanBackend::rastermapFactory()
+	EdgemapFactory_p VulkanBackend::edgemapFactory()
 	{
-		return m_pRastermapFactory;
+		return m_pEdgemapFactory;
 	}
 
 	//____ warpmapFactory() ______________________________________________________

@@ -41,7 +41,7 @@
 #include <wax_surfacefactory.h>
 #include <wg_skin.h>
 #include <wax_tint.h>
-#include <wax_rastermapwave.h>
+#include <wax_edgemapwave.h>
 
 
 //____ WgChart ____________________________________________________________
@@ -185,7 +185,7 @@ protected:
         bool                ignoreDynamicScaling = false;
 
         wg::Tint_p          m_pWaveTint;
-		wg::RastermapWave_p	m_pWave;
+		wg::EdgemapWave_p	m_pWave;
 	};
 
 	struct LabelStyle

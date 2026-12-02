@@ -40,8 +40,8 @@ set( SOURCES
 	source/wax_gputools.h
 	source/wax_gpubackend.cpp
 	source/wax_gpubackend.h
-	source/wax_gpurastermap.cpp
-	source/wax_gpurastermap.h
+	source/wax_gpuedgemap.cpp
+	source/wax_gpuedgemap.h
 	source/wax_gpusurface.cpp
 	source/wax_gpusurface.h
 	source/wax_memheap.cpp
@@ -109,24 +109,24 @@ set( SOURCES
 	source/surface/wax_surfacereader.h
 	source/surface/wax_surfacewriter.cpp
 	source/surface/wax_surfacewriter.h
-	source/rastermap/wax_rastermap.cpp
-	source/rastermap/wax_rastermap.h
-	source/rastermap/wax_rastermapbox.cpp
-	source/rastermap/wax_rastermapbox.h
-	source/rastermap/wax_rastermapfactory.cpp
-	source/rastermap/wax_rastermapfactory.h
-	source/rastermap/wax_rastermapfigure.cpp
-	source/rastermap/wax_rastermapfigure.h
-	source/rastermap/wax_rastermapoutline.cpp
-	source/rastermap/wax_rastermapoutline.h
-	source/rastermap/wax_rastermappolyline.cpp
-	source/rastermap/wax_rastermappolyline.h
-	source/rastermap/wax_rastermapring.cpp
-	source/rastermap/wax_rastermapring.h
-	source/rastermap/wax_rastermapshape.cpp
-	source/rastermap/wax_rastermapshape.h
-	source/rastermap/wax_rastermapwave.cpp
-	source/rastermap/wax_rastermapwave.h
+	source/edgemap/wax_edgemap.cpp
+	source/edgemap/wax_edgemap.h
+	source/edgemap/wax_edgemapbox.cpp
+	source/edgemap/wax_edgemapbox.h
+	source/edgemap/wax_edgemapfactory.cpp
+	source/edgemap/wax_edgemapfactory.h
+	source/edgemap/wax_edgemapfigure.cpp
+	source/edgemap/wax_edgemapfigure.h
+	source/edgemap/wax_edgemapoutline.cpp
+	source/edgemap/wax_edgemapoutline.h
+	source/edgemap/wax_edgemappolyline.cpp
+	source/edgemap/wax_edgemappolyline.h
+	source/edgemap/wax_edgemapring.cpp
+	source/edgemap/wax_edgemapring.h
+	source/edgemap/wax_edgemapshape.cpp
+	source/edgemap/wax_edgemapshape.h
+	source/edgemap/wax_edgemapwave.cpp
+	source/edgemap/wax_edgemapwave.h
 	source/warp/wax_ballwarp.cpp
 	source/warp/wax_ballwarp.h
 	source/warp/wax_circularwarp.cpp
@@ -168,10 +168,10 @@ set( SOURCES
 	c-api/wax_c_lenswarp.h
 	c-api/wax_c_perspectivewarp.cpp
 	c-api/wax_c_perspectivewarp.h
-	c-api/wax_c_rastermap.cpp
-	c-api/wax_c_rastermap.h
-	c-api/wax_c_rastermapfactory.cpp
-	c-api/wax_c_rastermapfactory.h
+	c-api/wax_c_edgemap.cpp
+	c-api/wax_c_edgemap.h
+	c-api/wax_c_edgemapfactory.cpp
+	c-api/wax_c_edgemapfactory.h
 	c-api/wax_c_roundedrectwarp.cpp
 	c-api/wax_c_roundedrectwarp.h
 	c-api/wax_c_color.cpp
@@ -223,7 +223,7 @@ set( SOURCES
 set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}/source
 	${CMAKE_CURRENT_LIST_DIR}/source/compression
-	${CMAKE_CURRENT_LIST_DIR}/source/rastermap
+	${CMAKE_CURRENT_LIST_DIR}/source/edgemap
 	${CMAKE_CURRENT_LIST_DIR}/source/font
 	${CMAKE_CURRENT_LIST_DIR}/source/surface
 	${CMAKE_CURRENT_LIST_DIR}/source/warp
