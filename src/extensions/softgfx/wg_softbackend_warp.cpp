@@ -116,7 +116,8 @@ namespace wg
 		inline uint64_t mulHigh62(uint64_t a, uint64_t b)			// floor(a * b / 2^62).
 		{
 #if defined(__SIZEOF_INT128__)
-			return uint64_t(((unsigned __int128) a * b) >> 62);
+			// __uint128_t rather than unsigned __int128: PACE Fusion's parser accepts the typedef but not the keyword.
+			return uint64_t((__uint128_t(a) * b) >> 62);
 #else
 			uint64_t a0 = a & 0xFFFFFFFF, a1 = a >> 32, b0 = b & 0xFFFFFFFF, b1 = b >> 32;
 			uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;

@@ -55,9 +55,10 @@ namespace wg
 
 		int64_t mulMulDivWide(int64_t a, int64_t b, int64_t c, int64_t d, int64_t e)
 		{
-			__int128 n = __int128(a) * b + __int128(c) * d;
+			// __int128_t rather than __int128: PACE Fusion's parser accepts the typedef but not the keyword.
+			__int128_t n = __int128_t(a) * b + __int128_t(c) * d;
 			n += n < 0 ? -(e / 2) : e / 2;
-			__int128 q = n / e;
+			__int128_t q = n / e;
 
 			if (q > std::numeric_limits<int64_t>::max())
 				return std::numeric_limits<int64_t>::max();
