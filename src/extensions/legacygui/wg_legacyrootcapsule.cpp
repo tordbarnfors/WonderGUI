@@ -410,13 +410,10 @@ namespace wg
 
 	bool LegacyRootCapsule::_alphaTest(const CoordSPX& ofs)
 	{
-		return true;
-/*
-		if (m_pPluginRoot)
-			return m_calls.alphaTest(m_pPluginRoot, { ofs.x,ofs.y } );
+		// ActionTarget, as the event handler searches. While a popup is open, the popup layer
+		// then claims the whole capsule, so a press outside the popup reaches it and closes it.
 
-		return false;
-*/
+		return FindWidget( WgCoord( ofs.x/64, ofs.y/64 ), WgSearchMode::ActionTarget ) != nullptr;
 	}
 
 	//____ _childRequestRender() _____________________________________________________
