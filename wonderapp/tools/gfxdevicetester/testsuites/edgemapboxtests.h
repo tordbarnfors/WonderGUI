@@ -14,6 +14,7 @@ public:
 		addTest("RoundedBox", &EdgemapBoxTests::roundedBox );
 		addTest("BoxBetweenPixels", &EdgemapBoxTests::boxBetweenPixels );
 		addTest("Pill", &EdgemapBoxTests::pill );
+		addTest("Tinted", &EdgemapBoxTests::tinted );
 	}
 
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
@@ -49,7 +50,22 @@ public:
 		spec.outlineColor = Color::White;
 		m_pPill = create(spec);
 
-		return m_pRoundedBox && m_pBetweenPixels && m_pPill;
+		// Fill and outline with a Tint each, placed in a rect between pixels. The box keeps
+		// the Tints.
+
+		auto pSlanted = Tint::create({ { 0.f, Color::Yellow }, { 0.4f, Color::Pink }, { 1.f, Color::Cyan } }, { 0.2f, 0.1f }, { 0.7f, 0.9f });
+		auto pRadial = Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.stops = { { 0.f, Color(4096, 4096, 4096, 4096) }, { 1.f, Color(1500, 1500, 1500, 4096) } }));
+
+		spec.rect = { canvas.x + 30 * 64 + 19, canvas.y + 50 * 64 + 38, canvas.w - 60 * 64 - 13, canvas.h - 100 * 64 - 22 };
+		spec.radius = { 30 * 64, 10 * 64, 50 * 64, 0 };
+		spec.outline = { 6 * 64, 3 * 64, 96, 8 * 64 };
+		spec.fillColor = Color(4096, 4096, 4096, 3500);
+		spec.pFillTint = pSlanted;
+		spec.outlineColor = Color::Orange;
+		spec.pOutlineTint = pRadial;
+		m_pTinted = create(spec);
+
+		return m_pRoundedBox && m_pBetweenPixels && m_pPill && m_pTinted;
 	}
 
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
@@ -57,6 +73,7 @@ public:
 		m_pRoundedBox = nullptr;
 		m_pBetweenPixels = nullptr;
 		m_pPill = nullptr;
+		m_pTinted = nullptr;
 		return true;
 	}
 
@@ -78,9 +95,16 @@ public:
 		return true;
 	}
 
+	bool tinted(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		m_pTinted->draw(pDevice);
+		return true;
+	}
+
 private:
 
 	EdgemapBox_p	m_pRoundedBox;
 	EdgemapBox_p	m_pBetweenPixels;
 	EdgemapBox_p	m_pPill;
+	EdgemapBox_p	m_pTinted;
 };

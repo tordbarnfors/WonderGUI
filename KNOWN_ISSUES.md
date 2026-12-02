@@ -680,7 +680,11 @@ They are written row by row since 2026-12-02, see "EdgemapRing and EdgemapBox wr
 row" in ROADMAP.md, with edges within a tolerance of the shape (`Blueprint::tolerance`, 4/64
 pixel if not set). What is left:
 
-- **Tints are not taken.** Tints of the spec are ignored, as before.
+- **A Tint of the spec is made anew for the edgemap each time the shape is written,** one
+  for each color that has one: with its stops multiplied by the color and its geometry moved
+  from the rect of the spec to that of the edgemap, which is whole pixels. An edgemap has a
+  color or a Tint, not both, so the Tint of the spec can't be given to it as it is, other
+  than for a white color in a rect on whole pixels.
 - **An update writes the whole edgemap again,** unless only colors have changed. For a slice
   that grows at the cost of the next, as in a meter, that is 11-94 us, what making the ring
   takes (the rings of the table in ROADMAP.md). The pieces they were built of kept where

@@ -263,6 +263,7 @@ EdgemapShapeTest::EdgemapShapeTest()
 	ADD_TEST(boxNothingDrawnTest);
 	ADD_TEST(boxDrawnTwiceTest);
 	ADD_TEST(toleranceTest);
+	ADD_TEST(tintsTest);
 	ADD_TEST(replaceTest);
 	ADD_TEST(skinsTest);
 }
@@ -733,6 +734,205 @@ bool EdgemapShapeTest::toleranceTest(std::ostream& output)
 	}
 
 	return true;
+}
+
+//____ tintsTest() ____________________________________________________________
+// The Tints of a spec are in the edgemap: each color multiplied by its own, placed in the rect
+// of the spec although the edgemap covers whole pixels and, for a ring, may cover less than
+// the rect. Drawn by ReferenceBackend the shape is what the same backend draws with
+// drawRing() and drawRoundedBox(), to the tolerance of the shape. A Tint that is set, changed
+// or taken away is a change of colors, which keeps the edgemap.
+
+bool EdgemapShapeTest::tintsTest(std::ostream& output)
+{
+	auto pSoft = createSoftDevice();
+	auto pRef = GfxDeviceGen2::create(ReferenceBackend::create());
+	auto pFactory = SoftEdgemapFactory::create();
+
+	const Color yellow(4096, 4096, 0, 4096), cyan(0, 4096, 4096, 4096), pink(4096, 1200, 2600, 4096);
+
+	auto pAlongX = Tint::create(yellow, cyan, { 0.f, 0.f }, { 1.f, 0.f });
+	auto pSlanted = Tint::create({ { 0.f, yellow }, { 0.4f, pink }, { 1.f, cyan } }, { 0.2f, 0.1f }, { 0.7f, 0.9f });
+	auto pHardEdge = Tint::create({ { 0.f, Color::White }, { 0.47f, Color::White }, { 0.47f, Color(1000, 1000, 1000, 4096) }, { 1.f, Color(1000, 1000, 1000, 4096) } }, { 0.f, 0.f }, { 1.f, 1.f });
+	auto pFading = Tint::create(Color::White, Color(4096, 4096, 4096, 800), { 0.f, 0.f }, { 0.f, 1.f });
+
+	auto pRadial = Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.center = { 0.4f, 0.6f }, _.radius = { 0.5f, 0.3f },
+									 _.stops = { { 0.f, Color::White }, { 0.6f, pink }, { 1.f, cyan } }));
+	auto pCircle = Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.radius = { 0.4f, 0.4f }, _.radiusMode = TintRadius::Circle, _.spread = TintSpread::Reflect,
+									 _.stops = { { 0.f, yellow }, { 1.f, Color(1500, 1500, 4096, 4096) } }));
+
+	Tint* mixed[2] = { pAlongX, pRadial };
+	float weights[2] = { 0.3f, 0.7f };
+	auto pMix = Tint::createMix(2, mixed, weights);
+
+	TEST_ASSERT(pAlongX && pSlanted && pHardEdge && pFading && pRadial && pCircle && pMix && pMix->isMix());
+
+	bool bOk = true;
+
+	auto check = [&](const char* pWhat, const Pixels& drawn, const Pixels& direct)
+	{
+		const Off off = distance(drawn, direct);
+
+		if (off.worst > c_within16th)
+		{
+			output << pWhat << ": largest difference " << off.worst << " of 4096, " << off.over16th << " pixels differ by more than 1/16." << std::endl;
+			bOk = false;
+		}
+	};
+
+	// Rings: on whole pixels, between pixels, and in a rect wider than the ring, with and
+	// without a back color, so the edgemap is of the rect in one and of the circle in the other.
+
+	RingSlice slices[4] = { { 0.2f, Color::White, pSlanted }, { 0.3f, Color(4096, 2000, 1000, 3000), pAlongX }, { 0.15f, Color::Green }, { 0.2f, Color::White, pMix } };
+
+	struct RingRect { const char* pName; RectSPX rect; bool bBack; };
+
+	const RingRect ringRects[4] = { { "Ring on pixels", pixels(10, 10, 140, 140), true }, { "Ring between pixels", pixels(8.3, 9.6, 141.25, 141.25), true },
+									{ "Ring in a wide rect", pixels(4.7, 30.2, 150.5, 100.25), false }, { "Ring in a wide rect with a back", pixels(4.7, 30.2, 150.5, 100.25), true } };
+
+	for (auto& r : ringRects)
+	{
+		RingSpec spec;
+		spec.rect = r.rect;
+		spec.thickness = 30 * 64;
+		spec.outline = 3 * 64;
+		spec.start = 0.1f;
+		spec.nSlices = 4;
+		spec.pSlices = slices;
+		spec.outlineColor = Color(4096, 4096, 4096, 3500);
+		spec.pOutlineTint = pHardEdge;
+		spec.hubColor = Color::White;
+		spec.pHubTint = pCircle;
+
+		if (r.bBack)
+		{
+			spec.backColor = Color(2000, 2000, 2000, 4096);
+			spec.pBackTint = pRadial;
+		}
+
+		auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory), spec);
+		TEST_ASSERT(pRing != nullptr && pRing->edgemap() != nullptr && pRing->edgemap()->hasTints());
+		TEST_ASSERT(pRing->spec().pHubTint == pCircle && pRing->spec().pSlices[1].pTint == pAlongX);
+
+		check(r.pName, render(pRef, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(spec); }));
+
+		// And by SoftBackend. The hard edge of the outline's Tint is kept off the centers of
+		// pixels, where the two backends may put a pixel on either side of it.
+
+		const Off soft = distance(render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(spec); }));
+
+		if (soft.worst > c_within16th)
+		{
+			output << r.pName << ", by SoftBackend: largest difference " << soft.worst << " of 4096." << std::endl;
+			bOk = false;
+		}
+	}
+
+	// A ring given other Tints, and none, keeps its edgemap and is as one made with them.
+
+	{
+		RingSpec spec;
+		spec.rect = pixels(8.3, 9.6, 141.25, 141.25);
+		spec.thickness = 30 * 64;
+		spec.nSlices = 4;
+		spec.pSlices = slices;
+
+		auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory), spec);
+		TEST_ASSERT(pRing != nullptr && pRing->edgemap() != nullptr);
+
+		Edgemap* pBefore = pRing->edgemap().rawPtr();
+
+		RingSlice changed[4] = { slices[0], slices[1], slices[2], slices[3] };
+		changed[0].pTint = nullptr;
+		changed[2].pTint = pFading;
+		changed[3].pTint = pCircle;
+
+		RingSpec second = spec;
+		second.pSlices = changed;
+
+		TEST_ASSERT(pRing->update(second));
+		pRing->generate();
+		TEST_ASSERT(pRing->edgemap().rawPtr() == pBefore);
+
+		auto pFresh = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory), second);
+		TEST_ASSERT(pFresh != nullptr);
+
+		bOk = compare(output, "Ring with other Tints", render(pSoft, [&](GfxDevice* p) { pRing->draw(p); }), "updated",
+					  render(pSoft, [&](GfxDevice* p) { pFresh->draw(p); }), "created", 0) && bOk;
+
+		check("Ring with other Tints", render(pRef, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(second); }));
+
+		for (auto& slice : changed)
+			slice.pTint = nullptr;
+
+		TEST_ASSERT(pRing->update(second));
+		pRing->generate();
+		TEST_ASSERT(pRing->edgemap().rawPtr() == pBefore && !pRing->edgemap()->hasTints());
+
+		check("Ring without its Tints", render(pRef, [&](GfxDevice* p) { pRing->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRing(second); }));
+	}
+
+	// A shape without Tints drawn after one whose Tint varies down its rows only, which
+	// SoftBackend took for having that Tint too, and crashed (fixed 2026-12-02).
+
+	{
+		RingSlice tinted[1] = { { 1.f, Color::White, pFading } };
+
+		RingSpec ring;
+		ring.rect = pixels(10, 10, 100, 100);
+		ring.nSlices = 1;
+		ring.pSlices = tinted;
+
+		RoundedBoxSpec box;
+		box.rect = pixels(60, 70, 90, 80);
+		box.radius = corners(20, 20, 20, 20);
+		box.fillColor = Color(1000, 3000, 4096, 4096);
+
+		auto pRing = EdgemapRing::create(WGBP(EdgemapRing, _.factory = pFactory), ring);
+		auto pBox = EdgemapBox::create(WGBP(EdgemapBox, _.factory = pFactory), box);
+		TEST_ASSERT(pRing != nullptr && pBox != nullptr);
+
+		auto both = [&](GfxDevice* p) { pRing->draw(p); pBox->draw(p); };
+
+		check("A shape without Tints after one with", render(pSoft, both), render(pRef, both));
+	}
+
+	// Boxes.
+
+	struct BoxRect { const char* pName; RectSPX rect; };
+
+	const BoxRect boxRects[2] = { { "Box on pixels", pixels(10, 20, 140, 100) }, { "Box between pixels", pixels(10.3, 20.6, 130.5, 100.25) } };
+
+	for (auto& r : boxRects)
+	{
+		RoundedBoxSpec spec;
+		spec.rect = r.rect;
+		spec.radius = corners(24, 10, 30, 0);
+		spec.outline = border(3, 5.5, 3, 2);
+		spec.fillColor = Color(4096, 3000, 2000, 3500);
+		spec.pFillTint = pSlanted;
+		spec.outlineColor = Color::White;
+		spec.pOutlineTint = pHardEdge;
+
+		auto pBox = EdgemapBox::create(WGBP(EdgemapBox, _.factory = pFactory), spec);
+		TEST_ASSERT(pBox != nullptr && pBox->edgemap() != nullptr && pBox->edgemap()->hasTints());
+		TEST_ASSERT(pBox->spec().pFillTint == pSlanted && pBox->spec().pOutlineTint == pHardEdge);
+
+		check(r.pName, render(pRef, [&](GfxDevice* p) { pBox->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRoundedBox(spec); }));
+
+		Edgemap* pBefore = pBox->edgemap().rawPtr();
+
+		spec.pFillTint = pMix;
+		spec.pOutlineTint = nullptr;
+
+		TEST_ASSERT(pBox->update(spec));
+		pBox->generate();
+		TEST_ASSERT(pBox->edgemap().rawPtr() == pBefore);
+
+		check(r.pName, render(pRef, [&](GfxDevice* p) { pBox->draw(p); }), render(pRef, [&](GfxDevice* p) { p->drawRoundedBox(spec); }));
+	}
+
+	return bOk;
 }
 
 //____ boxUpdateTest() ________________________________________________________

@@ -45,9 +45,9 @@ namespace wax
 	 * edges of the rect with a back color and of a square ring are where the spec has them,
 	 * also between pixels.
 	 *
-	 * Tints are not supported yet. Tints of the spec are ignored and the colors used as they
-	 * are. Colors left undefined are not drawn: where the ring has none of the others the
-	 * edgemap has no color.
+	 * Tints of the spec are placed in its rect and multiplied with the colors, as when it is
+	 * drawn by the device, see EdgemapShape. Colors left undefined are not drawn, with or
+	 * without a Tint: where the ring has none of the others the edgemap has no color.
 	 *
 	 * A ring can have c_maxSlices slices. Creating or updating a ring with more fails.
 	 */
@@ -129,6 +129,7 @@ namespace wax
 		Lines					m_below;							// For rows below it.
 
 		std::vector<Color>		m_colors;							// Back, outline, hub and slices.
+		std::vector<Tint*>		m_tints;							// The same, null for those without.
 
 		RectI					m_area;								// Pixels the ring may have anything in.
 

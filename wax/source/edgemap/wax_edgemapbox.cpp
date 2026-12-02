@@ -120,7 +120,8 @@ namespace wax
 
 	bool EdgemapBox::_isSameSpec( const RoundedBoxSpec& spec ) const
 	{
-		return _isSameGeometry(spec) && spec.fillColor == m_spec.fillColor && spec.outlineColor == m_spec.outlineColor;
+		return _isSameGeometry(spec) && spec.fillColor == m_spec.fillColor && spec.outlineColor == m_spec.outlineColor
+			&& spec.pFillTint == m_spec.pFillTint && spec.pOutlineTint == m_spec.pOutlineTint;
 	}
 
 	//____ _setSpec() ____________________________________________________________
@@ -146,9 +147,7 @@ namespace wax
 			&& spec.outlineColor.isUndefined() == m_spec.outlineColor.isUndefined();
 
 		m_bHasSpec = true;
-		m_spec = spec;
-		m_spec.pFillTint = nullptr;					// Tints are not supported.
-		m_spec.pOutlineTint = nullptr;
+		m_spec = spec;								// Its Tints are kept by EdgemapShape.
 
 		// Geometry, from spx to pixels, as ReferenceBackend draws a rounded box.
 
@@ -200,7 +199,9 @@ namespace wax
 
 		const double events[4] = { m_outer.top, m_outer.bottom, m_inner.top, m_inner.bottom };
 
-		_setShape(area, colors, 2, events, m_bOutline && m_bInside ? 4 : 2, m_pFactory, m_tolerance, bSameEdges);
+		Tint * const tints[2] = { spec.pFillTint, spec.pOutlineTint };
+
+		_setShape(area, colors, tints, 2, rect, events, m_bOutline && m_bInside ? 4 : 2, m_pFactory, m_tolerance, bSameEdges);
 		return true;
 	}
 

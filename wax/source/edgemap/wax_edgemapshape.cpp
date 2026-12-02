@@ -96,13 +96,114 @@ namespace wax
 		return pFactory ? EdgemapFactory_p(pFactory) : Base::defaultEdgemapFactory();
 	}
 
+	//____ placedTint() __________________________________________________________
+	/*
+		A Tint for a color of the edgemap, from one of the shape: with each stop multiplied
+		by the color, which is the Tint multiplied by it as stops are interpolated straight,
+		and with its geometry, which is relative to the rect it is placed in, moved from that
+		rect to the one of the edgemap. Null if it can't be made.
+	*/
+
+	static Tint_p placedTint( Tint * pTint, Color color, const RectSPX& from, const RectSPX& to )
+	{
+		if (from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0)
+			return nullptr;
+
+		if (from == to && color == Color::White)
+			return pTint;
+
+		if (pTint->isMix())
+		{
+			// A weighted sum of Tints, so each of them is made on its own.
+
+			Tint_p	components[Tint::c_maxMixComponents];
+			Tint *	pComponents[Tint::c_maxMixComponents];
+			float	weights[Tint::c_maxMixComponents];
+
+			const int nComponents = pTint->nbMixComponents();
+
+			for (int i = 0; i < nComponents; i++)
+			{
+				components[i] = placedTint(pTint->mixComponent(i), color, from, to);
+
+				if (!components[i])
+					return nullptr;
+
+				pComponents[i] = components[i];
+				weights[i] = pTint->mixWeight(i);
+			}
+
+			return Tint::createMix(nComponents, pComponents, weights);
+		}
+
+		// A position p relative to the rect of the edgemap is p * scale + offset relative to
+		// the rect of the shape.
+
+		const double scaleX = double(to.w) / from.w, offsetX = double(to.x - from.x) / from.w;
+		const double scaleY = double(to.h) / from.h, offsetY = double(to.y - from.y) / from.h;
+
+		Tint::Blueprint bp;
+
+		bp.shape = pTint->shape();
+		bp.spread = pTint->spread();
+		bp.radiusMode = pTint->radiusMode();
+
+		// Linear: the position along the gradient is (p - begin) * d / |d|^2 where d is from
+		// begin to end, which stays what it is if d / |d|^2 is scaled as p is.
+
+		const CoordF begin = pTint->begin(), end = pTint->end();
+
+		const double dx = end.x - begin.x, dy = end.y - begin.y;
+		const double length2 = dx * dx + dy * dy;
+
+		bp.begin = { float((begin.x - offsetX) / scaleX), float((begin.y - offsetY) / scaleY) };
+		bp.end = bp.begin;
+
+		if (length2 > 0)
+		{
+			const double vx = dx * scaleX / length2, vy = dy * scaleY / length2;
+			const double v2 = vx * vx + vy * vy;
+
+			bp.end = { float(bp.begin.x + vx / v2), float(bp.begin.y + vy / v2) };
+		}
+
+		// Radial: the center moves as any position, and the radius is a part of the sides of
+		// the rect, or of the shorter of them.
+
+		const CoordF center = pTint->center();
+		const SizeF radius = pTint->radius();
+
+		bp.center = { float((center.x - offsetX) / scaleX), float((center.y - offsetY) / scaleY) };
+
+		if (pTint->radiusMode() == TintRadius::Circle)
+		{
+			const float scale = float(double(std::min(from.w, from.h)) / std::min(to.w, to.h));
+			bp.radius = { radius.w * scale, radius.h * scale };
+		}
+		else
+			bp.radius = { float(radius.w / scaleX), float(radius.h / scaleY) };
+
+		bp.stops.assign(pTint->stops(), pTint->stops() + pTint->nbStops());
+
+		for (auto& stop : bp.stops)
+			stop.color = stop.color * color;
+
+		return Tint::create(bp);
+	}
+
 	//____ _setShape() ___________________________________________________________
 
-	void EdgemapShape::_setShape( const RectI& area, const Color * pColors, int nColors, const double * pEvents, int nEvents,
-								  EdgemapFactory * pFactory, spx tolerance, bool bSameEdges )
+	void EdgemapShape::_setShape( const RectI& area, const Color * pColors, Tint * const * pTints, int nColors, const RectSPX& tintRect,
+								  const double * pEvents, int nEvents, EdgemapFactory * pFactory, spx tolerance, bool bSameEdges )
 	{
 		m_area = area;
 		m_colors.assign(pColors, pColors + nColors);
+
+		m_tints.assign(nColors, nullptr);
+		m_tintRect = tintRect;
+
+		for (int i = 0; i < nColors && pTints; i++)
+			m_tints[i] = pTints[i];
 		m_pFactory = pFactory;
 		m_tolerance = std::max(tolerance, 1) / 64.0;
 
@@ -133,7 +234,11 @@ namespace wax
 		// The colors of the edgemap, and which of them each color of the shape is.
 
 		std::vector<Color>		colors;
+		std::vector<Tint_p>		tints;
 		std::vector<uint8_t>	indexes(m_colors.size(), 0);
+
+		const RectSPX	edgemapRect = { m_area.x * 64, m_area.y * 64, m_area.w * 64, m_area.h * 64 };
+		bool			bTints = false;
 
 		for (size_t i = 0; i < m_colors.size(); i++)
 		{
@@ -141,8 +246,22 @@ namespace wax
 				continue;
 
 			colors.push_back(m_colors[i]);
+			tints.push_back(m_tints[i] ? placedTint(m_tints[i], m_colors[i], m_tintRect, edgemapRect) : nullptr);
 			indexes[i] = uint8_t(std::min(colors.size(), size_t(255)));
+
+			if (tints.back())
+				bTints = true;
 		}
+
+		// A color is flat until it is given a Tint, and those without one stay flat.
+
+		auto setColors = [&]()
+		{
+			m_pEdgemap->setColors(0, int(colors.size()), colors.data());
+
+			if (bTints)
+				m_pEdgemap->setTints(0, int(tints.size()), tints.data());
+		};
 
 		if (colors.empty() || m_area.w <= 0 || m_area.h <= 0)
 		{
@@ -164,7 +283,7 @@ namespace wax
 
 		if (m_pEdgemap && !bHeld && !m_bEdgesChanged)
 		{
-			m_pEdgemap->setColors(0, int(colors.size()), colors.data());
+			setColors();
 			return true;
 		}
 
@@ -179,7 +298,7 @@ namespace wax
 			}
 		}
 
-		m_pEdgemap->setColors(0, int(colors.size()), colors.data());
+		setColors();
 
 		m_bAnythingWritten = false;
 

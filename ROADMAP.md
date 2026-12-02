@@ -130,9 +130,9 @@ Left to do, in the names of today:
 5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
    took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
    is left but the tag.
-6. **EdgemapRing and EdgemapBox:** Tints, an update that writes only what has changed, and
-   rings of many slices made faster, see "EdgemapRing and EdgemapBox: what is not as it is
-   to be yet" in KNOWN_ISSUES.md. And writing into an edgemap, which is 40% of making a box.
+6. **EdgemapRing and EdgemapBox:** an update that writes only what has changed, and rings of
+   many slices made faster, see "EdgemapRing and EdgemapBox: what is not as it is to be yet"
+   in KNOWN_ISSUES.md. And writing into an edgemap, which is 40% of making a box.
 
 ### Warpmaps
 
@@ -1729,8 +1729,26 @@ settable if that costs little in code and time. It is `Blueprint::tolerance` of 
   the tolerance (`c_within16th`, `toleranceTest`), and gfxdevicetester differs where it did:
   10 tests on SoftBackend, 4 on Vulkan and SDL_GPU, 5 on GL, of 309. Not built for DX12 or
   Metal.
-- **Not done:** an update that writes only the rows that have changed, and Tints. See
-  KNOWN_ISSUES.md.
+- **Tints of the spec** (asked by Tord the same day: "apply tint from the specs so tint can
+  be set on every separate surface"). RingSpec and RoundedBoxSpec had a Tint for each color
+  already: each slice, outline, hub and back, fill and outline. They were ignored. A subclass
+  now gives EdgemapShape a Tint for each color and the rect they are placed in, and the
+  edgemap gets a Tint of its own for each (`placedTint()`): the stops multiplied by the
+  color, which is the Tint multiplied by the color as stops are interpolated straight, since
+  an edgemap has a color or a Tint and not both. And the geometry moved from the rect of the
+  spec to that of the edgemap, which is whole pixels and for a ring without back color only
+  the circle: begin and end of a linear one so that the position along the gradient is the
+  same at every point also when the rects differ more one way than the other, center and
+  radius of a radial one. A mix is made of its parts made so. Drawn by ReferenceBackend, a
+  ring and a box with Tints of every kind are within the tolerance of `drawRing()` and
+  `drawRoundedBox()` by the same backend, on pixels, between them and in a rect wider than
+  the ring (`tintsTest`). A Tint set, changed or taken away keeps the edgemap, as a color.
+  EdgemapShape keeps the Tints, so those of `spec()` stay.
+- **SoftBackend crashed on an edgemap without Tints drawn after one whose Tint varies down
+  its rows only,** found by the tests of the above: the way through for edgemaps with nothing
+  that varies left the count of colors with such Tints as the edgemap before had it. Fixed
+  (`m_nEdgemapColumnSlots`), and in `tintsTest`.
+- **Not done:** an update that writes only the rows that have changed. See KNOWN_ISSUES.md.
 
 ### Build setup (2026-11)
 

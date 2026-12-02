@@ -29,6 +29,7 @@
 #include <wax_object.h>
 #include <wax_edgemap.h>
 #include <wax_edgemapfactory.h>
+#include <wax_tint.h>
 #include <wax_types.h>
 #include <wax_geo.h>
 
@@ -63,6 +64,10 @@ namespace wax
 	 * that is enough. It is divided into more where the shape has a level edge or the top or
 	 * bottom of a circle inside the row, and where an edge would stray more than the tolerance
 	 * of the shape from a straight one, as a curve does and an edge that turns.
+	 *
+	 * A color of the shape can have a Tint, which it is multiplied by. The edgemap gets a Tint
+	 * of its own for it, made from that of the shape: with its colors multiplied by the color,
+	 * and moved so that it lies where it was placed although the edgemap covers whole pixels.
 	 *
 	 * Subclasses describe the shape, see below.
 	 */
@@ -131,13 +136,15 @@ namespace wax
 		virtual void	_regions( double y, std::vector<Region>& regions ) const = 0;
 
 		// To be called when the shape has changed. area is the pixels it may have anything in,
-		// pEvents the heights of its events in any order. bSameEdges tells that only colors
-		// have changed since the last call, and that each of them is drawn or not as it was:
-		// then the colors are all that is set. tolerance is the most a curve may stray from
-		// an edge, in spx.
+		// pEvents the heights of its events in any order. pTints, if not null, has a Tint or
+		// null for each color: the color is multiplied by it, placed in tintRect, which is in
+		// spx of the canvas as the shape is. bSameEdges tells that only colors and tints have
+		// changed since the last call, and that each color is drawn or not as it was: then
+		// they are all that is set. tolerance is the most a curve may stray from an edge,
+		// in spx.
 
-		void		_setShape( const RectI& area, const Color * pColors, int nColors, const double * pEvents, int nEvents,
-							   EdgemapFactory * pFactory, spx tolerance, bool bSameEdges );
+		void		_setShape( const RectI& area, const Color * pColors, Tint * const * pTints, int nColors, const RectSPX& tintRect,
+							   const double * pEvents, int nEvents, EdgemapFactory * pFactory, spx tolerance, bool bSameEdges );
 
 		// Makes what was set into the edgemap, if anything was. False if that could not be done.
 
@@ -159,6 +166,8 @@ namespace wax
 
 		RectI				m_area;
 		std::vector<Color>	m_colors;
+		std::vector<Tint_p>	m_tints;					// For each color, null if it has none. Kept, so that those of a spec stay.
+		RectSPX				m_tintRect;
 		std::vector<double>	m_events;					// In order.
 		EdgemapFactory_p	m_pFactory;
 		double				m_tolerance = 4 / 64.0;		// Pixels.

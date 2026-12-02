@@ -122,7 +122,7 @@ namespace wax
 			}
 		}
 
-		_setShape(m_area, m_colors.data(), int(m_colors.size()), events, nEvents, m_pFactory, m_tolerance, bSameEdges);
+		_setShape(m_area, m_colors.data(), m_tints.data(), int(m_colors.size()), spec.rect, events, nEvents, m_pFactory, m_tolerance, bSameEdges);
 
 		m_bHasSpec = true;
 		return true;
@@ -132,11 +132,12 @@ namespace wax
 
 	bool EdgemapRing::_isSameSpec( const RingSpec& spec ) const
 	{
-		if (!_isSameEdges(spec) || spec.outlineColor != m_spec.outlineColor || spec.hubColor != m_spec.hubColor || spec.backColor != m_spec.backColor)
+		if (!_isSameEdges(spec) || spec.outlineColor != m_spec.outlineColor || spec.hubColor != m_spec.hubColor || spec.backColor != m_spec.backColor
+			|| spec.pOutlineTint != m_spec.pOutlineTint || spec.pHubTint != m_spec.pHubTint || spec.pBackTint != m_spec.pBackTint)
 			return false;
 
 		for (int i = 0; i < spec.nSlices; i++)
-			if (spec.pSlices[i].color != m_slices[i].color)
+			if (spec.pSlices[i].color != m_slices[i].color || spec.pSlices[i].pTint != m_slices[i].pTint)
 				return false;
 
 		return true;
@@ -178,17 +179,12 @@ namespace wax
 
 	void EdgemapRing::_prepare( const RingSpec& spec )
 	{
-		// Keep a copy, tints left out since they are not supported.
+		// Keep a copy. Its Tints are kept by EdgemapShape.
 
 		m_slices.assign(spec.pSlices, spec.pSlices + spec.nSlices);
-		for (auto& slice : m_slices)
-			slice.pTint = nullptr;
 
 		m_spec = spec;
 		m_spec.pSlices = m_slices.data();
-		m_spec.pOutlineTint = nullptr;
-		m_spec.pHubTint = nullptr;
-		m_spec.pBackTint = nullptr;
 
 		// Geometry, from spx to pixels, as ReferenceBackend draws a ring.
 
@@ -238,6 +234,11 @@ namespace wax
 		m_colors.push_back(spec.outlineColor);
 		m_colors.push_back(spec.hubColor);
 
+		m_tints.clear();
+		m_tints.push_back(spec.pBackTint);
+		m_tints.push_back(spec.pOutlineTint);
+		m_tints.push_back(spec.pHubTint);
+
 		// Slices and the gap after them, as positions in turns from start, and the line
 		// each begins at.
 
@@ -269,6 +270,7 @@ namespace wax
 		{
 			const RingSlice& slice = spec.pSlices[i];
 			m_colors.push_back(slice.color);
+			m_tints.push_back(slice.pTint);
 
 			float size = slice.size > 0.f ? std::min(slice.size, 1.f) : 0.f;		// Also for NaN.
 			double turns = uint32_t(double(size) * fullTurn) / fullTurn;

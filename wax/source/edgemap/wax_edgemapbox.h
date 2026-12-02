@@ -43,9 +43,9 @@ namespace wax
 	 * that are straight through a band of a row, within the tolerance of the Blueprint, see
 	 * EdgemapShape. Its straight edges are where the spec has them, also between pixels.
 	 *
-	 * Tints are not supported yet. Tints of the spec are ignored and the colors used as they
-	 * are. Colors left undefined are not drawn: where the box has none of the others the
-	 * edgemap has no color.
+	 * Tints of the spec are placed in its rect and multiplied with the colors, as when it is
+	 * drawn by the device, see EdgemapShape. Colors left undefined are not drawn, with or
+	 * without a Tint: where the box has none of the others the edgemap has no color.
 	 */
 
 	class EdgemapBox : public EdgemapShape

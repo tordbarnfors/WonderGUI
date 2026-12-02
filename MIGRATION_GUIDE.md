@@ -917,8 +917,11 @@ the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are 
   (`EdgemapRing::c_maxSlices`), where it took 64 in a quarter. Circles and corners are followed
   within `Blueprint::tolerance`, 4/64 pixel if not set, and level edges between pixel rows are
   where the spec has them, where they were moved to the nearest row: a shape that is not on
-  whole pixels looks as `drawRing()` and `drawRoundedBox()` draw it. `update()` writes the
-  whole edgemap when more than colors have changed.
+  whole pixels looks as `drawRing()` and `drawRoundedBox()` draw it. The Tints of the spec
+  are applied, each to its own color and placed in the rect of the spec, where they were
+  ignored: a spec that had Tints set for `drawRing()` and was also given to an `EdgemapRing`
+  now looks the same both ways. `update()` writes the whole edgemap when more than colors
+  and Tints have changed.
 - **`AreaChart`, `AreaScrollChart`, `EdgemapDisplay`, `CircleSkin`, `PieMeterSkin`** and the
   legacy charts have the interface they had. `EdgemapDisplay` shows the new edgemaps.
 
