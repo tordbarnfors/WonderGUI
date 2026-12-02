@@ -44,7 +44,7 @@ MetalEdgemap::MetalEdgemap(const Blueprint& bp) : GpuEdgemap(bp)
 {
 	// Without a buffer MetalBackend draws nothing for the edgemap.
 
-	if( MetalBackend::s_metalDevice == nil )
+	if( MetalBackend::metalDevice() == nil )
 	{
 		Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite,
 			"No Metal device set. MetalBackend::setMetalDevice() must be called before any edgemap is created.",
@@ -76,7 +76,7 @@ float * MetalEdgemap::_allocBuffer( size_t bytes )
 {
 	[m_newBuffer release];
 
-	m_newBuffer = [MetalBackend::s_metalDevice newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+	m_newBuffer = [MetalBackend::metalDevice() newBufferWithLength:bytes options:MTLResourceStorageModeShared];
 	return m_newBuffer ? (float *) [m_newBuffer contents] : nullptr;
 }
 
