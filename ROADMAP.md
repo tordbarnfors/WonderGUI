@@ -124,9 +124,9 @@ Left to do, in the names of today:
    shader of its own, see "Rastermaps: the generators ported" under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
-4. **DX12Backend built and run again** after the names changed, with its shaders made
-   again on Windows, see KNOWN_ISSUES.md. MetalBackend was 2026-12-02: all tests as on
-   VulkanBackend.
+4. **MetalBackend built and run again.** It was 2026-12-02, all tests as on VulkanBackend,
+   but before EdgemapRing and EdgemapBox were rewritten and given Tints. DX12Backend was
+   2026-12-03, after them: as before, see KNOWN_ISSUES.md.
 5. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
    took, where it was 1.4 times on a UHD 770. Not looked into, and nothing to compare with
    is left but the tag.
@@ -1727,8 +1727,9 @@ settable if that costs little in code and time. It is `Blueprint::tolerance` of 
   are 0.2-0.3 KB larger than as pieces and take up to 3 us more to draw, as their corners
   have two to three bands in a row where they had one. Unit tests hold rings and boxes to
   the tolerance (`c_within16th`, `toleranceTest`), and gfxdevicetester differs where it did:
-  10 tests on SoftBackend, 4 on Vulkan and SDL_GPU, 5 on GL, of 309. Not built for DX12 or
-  Metal.
+  10 tests on SoftBackend, 4 on Vulkan and SDL_GPU, 5 on GL, of 309. Not built for Metal.
+  DX12Backend was built and run by Tord 2026-12-03, with the Tints below and its shaders
+  made again: 13 of 311 differ, the four of Vulkan and the nine it had, see KNOWN_ISSUES.md.
 - **Tints of the spec** (asked by Tord the same day: "apply tint from the specs so tint can
   be set on every separate surface"). RingSpec and RoundedBoxSpec had a Tint for each color
   already: each slice, outline, hub and back, fill and outline. They were ignored. A subclass

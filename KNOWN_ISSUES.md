@@ -366,6 +366,8 @@ On the Mac that ran all tests 2026-12-02 (Cocoa/Metal, after 3bf8e00b) none of t
 differs: BlitGridNear and the three of palettes are OK, the other five have specks, of 1 to 20
 pixels. Whether that is another Mac or something that has changed is not known.
 
+On DX12Backend 2026-12-03 (c9763d5f) the nine differ by the amounts above still.
+
 At d9508fe6 MetalBackend has the same twelve, and Rectangles of ReadbackTests, which is new.
 SdlGpuBackend with Metal has the six of BlitGridNear, SamplingTests and WarpTests by the same
 amounts, and specks for the three of palettes. So has SdlGpuBackend with D3D12 (Arc B580).
@@ -597,11 +599,17 @@ plugin. What is short of that, or slower than it might be, is here.
   ReadbackTests and CanvasWithoutAlpha of BlendRuleTests. The edgemap suites are OK, and
   EdgemapWarpTests has specks as on VulkanBackend. It was the first time its edgemap
   classes were compiled, and took one fix (3bf8e00b).
-- **DX12Backend has not been built or run since the names changed** (2026-12-02). It ran all
-  tests on an Intel Arc the day before, as edgemaps. Its bytecode was not made again:
-  the table in `wax_dx12shaders.cpp` was edited by hand, the old shaders taken out and the
-  others given their new names. `wax/extensions/dx12gfx/compile_shaders.py` is to be run on
-  Windows, which only changes names and comments in what it compiles.
+- **DX12Backend was built and run again by Tord on Windows 2026-12-03** (c9763d5f), with the
+  names changed, EdgemapRing and EdgemapBox written row by row and their Tints. Its shaders
+  made again by `dx12gfx/compile_shaders.py` were what the table edited by hand had: only the
+  hash of the sources changed. Of 311 tests 13 differ: the four of VulkanBackend, and the
+  nine of nearest sampling and palettes that it had before, by the same amounts, see
+  "gfxdevicetester: tests that differ on DX12Backend and MetalBackend alike". All edgemap
+  suites are OK with the numbers VulkanBackend has on an Intel UHD 770, the two Tinted tests
+  among them, and EdgemapWarpTests has its specks. FlattenLayersTests has specks, 24 and 12
+  pixels, where VulkanBackend here has 4 and none: not known if that is new, as its specks
+  were not written down before. Not timed. MetalBackend has not been built since
+  EdgemapRing and EdgemapBox were rewritten.
 - **Tiled, an edgemap took 4-11% longer than the edgemaps that were on DX12Backend** (Intel
   Arc), without gradients, and 2.1-2.2 times as long through a Warpmap. Everything else was
   faster there. Not looked into, and measured before the index of a color was read only
