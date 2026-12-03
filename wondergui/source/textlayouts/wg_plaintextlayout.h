@@ -47,6 +47,7 @@ namespace wg
 		{
 			bool		autoEllipsis		= true;
 			Caret_p		caret				= nullptr;
+			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs. Placement West is where lines begin, East where they end.
 			Finalizer_p	finalizer			= nullptr;
 			float		lineSpacing			= 1.f;
 			float		paragraphSpacing	= 0.f;					// Add to lineSpacing at hard line endings.

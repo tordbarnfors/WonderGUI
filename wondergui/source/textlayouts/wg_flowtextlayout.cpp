@@ -269,6 +269,7 @@ namespace wg
 		m_softLineSpacing		= bp.lineSpacing;
 		m_hardLineSpacing		= bp.lineSpacing + bp.paragraphSpacing;
 		m_bAutoEllipsis			= bp.autoEllipsis;
+		m_direction				= bp.direction;
 
 		m_bLineWrap				= bp.wrap;
 		m_tabWidth				= bp.tabWidth;
@@ -398,14 +399,60 @@ namespace wg
 					shaping.charFlags[i] |= c_lineBreak;
 		}
 
+		// Paragraphs and their bidi levels. Newlines of substituted runs don't end a paragraph,
+		// as they are displayed as their substitute.
+
+		auto nextNewline = [&]( int ofs )
+		{
+			auto nl = text.find('\n', ofs);
+			while( nl != std::string::npos )
+			{
+				const Run * pRun = _runAt(pData, int(nl));
+				if( !pRun || !pRun->substitute )
+					break;
+				nl = text.find('\n', pRun->end);
+			}
+			return nl == std::string::npos ? len : int(nl);
+		};
+
+		std::vector<uint8_t> levels( len );
+		int baseLevel = m_direction == TextDirection::LeftToRight ? 0 : m_direction == TextDirection::RightToLeft ? 1 : -1;
+
+		int paragraphBegin = 0;
+		while( true )
+		{
+			int paragraphEnd = nextNewline(paragraphBegin);
+
+			int level = Unicode::bidiLevels( std::string_view(text).substr(paragraphBegin, paragraphEnd - paragraphBegin), baseLevel,
+											 levels.data() + paragraphBegin );
+			shaping.paragraphs.push_back( { paragraphBegin, uint8_t(level) } );
+
+			if( paragraphEnd >= len )
+				break;
+
+			levels[paragraphEnd] = uint8_t(level);
+			paragraphBegin = paragraphEnd + 1;
+		}
+
+		auto paragraphLevel = [&]( int ofs )
+		{
+			auto& paragraphs = shaping.paragraphs;
+			auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), ofs, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
+			return it == paragraphs.begin() ? uint8_t(0) : (it-1)->second;
+		};
+
+		std::vector<Unicode::ScriptRun> scripts;
+		Unicode::scriptRuns( text, scripts );
+
 		TextAttr baseAttr;
 		_baseStyle(pText)->exportAttr( state, &baseAttr, scale );
 
 		std::vector<GlyphRun>	glyphRuns;
 
-		auto addSegment = [&]( int begin, int end, int firstGlyph, int endGlyph, Font * pFont, const TextAttr& attr, const FontMetrics& metrics )
+		auto addSegment = [&]( int begin, int end, int firstGlyph, int endGlyph, Font * pFont, const TextAttr& attr, const FontMetrics& metrics, uint8_t level )
 		{
 			Segment seg;
+			seg.level = level;
 			seg.begin = begin;
 			seg.end = end;
 			seg.firstGlyph = firstGlyph;
@@ -420,9 +467,12 @@ namespace wg
 			return &shaping.segments.back();
 		};
 
-		// Shapes text from begin to end, which has no control characters, as one segment per font.
+		// Shapes text from begin to end, which has no control characters and is of one level and
+		// script, as one segment per font. Glyphs of right-to-left text are stored in the order
+		// of the text.
 
-		auto shapeRange = [&]( std::string_view shapeText, int begin, int end, int clusterBase, const TextAttr& attr, const FontMetrics& metrics )
+		auto shapeRange = [&]( std::string_view shapeText, int begin, int end, int clusterBase, const TextAttr& attr, const FontMetrics& metrics,
+								uint8_t level, uint32_t script )
 		{
 			if( end <= begin )
 				return;
@@ -432,12 +482,29 @@ namespace wg
 			spec.begin = begin;
 			spec.end = end;
 			spec.size = attr.size;
+			spec.bRightToLeft = (level & 1) != 0;
+			spec.script = script;
 
 			glyphRuns.clear();
 			int first = int(shaping.glyphs.size());
 			attr.pFont->shapeWithFallback( spec, shaping.glyphs, glyphRuns );
 
 			int nbRuns = int(glyphRuns.size());
+
+			if( spec.bRightToLeft )
+			{
+				int last = int(shaping.glyphs.size()) - 1;
+				std::reverse( shaping.glyphs.begin() + first, shaping.glyphs.end() );
+				std::reverse( glyphRuns.begin(), glyphRuns.end() );
+				for( auto& run : glyphRuns )
+				{
+					int newBegin = first + (last - (run.end - 1));
+					int newEnd = first + (last - run.begin) + 1;
+					run.begin = newBegin;
+					run.end = newEnd;
+				}
+			}
+
 			for( int i = 0 ; i < nbRuns ; i++ )
 			{
 				const GlyphRun& run = glyphRuns[i];
@@ -446,13 +513,43 @@ namespace wg
 
 				int segBegin = i == 0 ? begin : shaping.glyphs[run.begin].cluster;
 				int segEnd = i + 1 < nbRuns ? shaping.glyphs[glyphRuns[i+1].begin].cluster : end;
-				addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics );
+				addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics, level );
 			}
 
 			if( clusterBase != 0 )
 			{
 				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
 					shaping.glyphs[i].cluster += clusterBase;
+			}
+		};
+
+		// Shapes text from begin to end, which has no control characters, split where the
+		// bidi level or the script changes.
+
+		auto shapeText = [&]( int begin, int end, const TextAttr& attr, const FontMetrics& metrics )
+		{
+			auto scriptIt = scripts.begin();
+			int pos = begin;
+			while( pos < end )
+			{
+				while( scriptIt != scripts.end() && scriptIt->end <= pos )
+					scriptIt++;
+
+				uint32_t script = 0;
+				int subEnd = end;
+				if( scriptIt != scripts.end() && scriptIt->begin <= pos )
+				{
+					script = scriptIt->script;
+					subEnd = std::min( subEnd, scriptIt->end );
+				}
+
+				uint8_t level = levels[pos];
+				int i = pos + 1;
+				while( i < subEnd && levels[i] == level )
+					i++;
+
+				shapeRange( text, pos, i, 0, attr, metrics, level, script );
+				pos = i;
 			}
 		};
 
@@ -470,17 +567,17 @@ namespace wg
 			{
 				if( uint8_t(text[i]) < 0x20 )
 				{
-					shapeRange( text, partBegin, i, 0, attr, metrics );
+					shapeText( partBegin, i, attr, metrics );
 
 					if( text[i] == '\t' )
 					{
 						int glyph = int(shaping.glyphs.size());
-						addSegment( i, i+1, glyph, glyph, nullptr, attr, metrics )->bTab = true;
+						addSegment( i, i+1, glyph, glyph, nullptr, attr, metrics, paragraphLevel(i) )->bTab = true;
 					}
 					partBegin = i + 1;
 				}
 			}
-			shapeRange( text, partBegin, end, 0, attr, metrics );
+			shapeText( partBegin, end, attr, metrics );
 		};
 
 		// Go through the runs of the markup and the gaps between them, joining neighbours
@@ -532,7 +629,7 @@ namespace wg
 				std::string substitute = Utf8::fromCodepoint(pRun->substitute);
 
 				int first = int(shaping.glyphs.size());
-				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size) );
+				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size), levels[pRun->begin], 0 );
 
 				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
 					shaping.glyphs[i].cluster = pRun->begin;
@@ -585,10 +682,12 @@ namespace wg
 
 		const TextData * pData = _data(pText);
 
-		spx ofsX = _charPosX(pText, charOfs);
-		spx ofsY = _linePosY(pData, line, _size(pText).h ) + pData->lines[line].base;
+		spx caretX, cellX, cellWidth;
+		bool bRightToLeft;
+		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
 
-		return CoordSPX(ofsX,ofsY);
+		spx ofsY = _linePosY(pData, line, _size(pText).h ) + pData->lines[line].base;
+		return CoordSPX(caretX,ofsY);
 	}
 
 	//____ charRect() ________________________________________________________
@@ -600,14 +699,12 @@ namespace wg
 			return RectSPX();
 
 		const TextData * pData = _data(pText);
-		const LineInfo * pLine = &pData->lines[line];
 
-		spx width;
-		spx lineX = _charDistance(pText, pLine->begin, charOfs, &width);
-		spx xOfs = _linePosX( pLine, _size(pText).w ) + lineX;
-		spx yOfs = _linePosY( pData, line, _size(pText).h );
+		spx caretX, cellX, cellWidth;
+		bool bRightToLeft;
+		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
 
-		return RectSPX(xOfs,yOfs,width,pLine->height);
+		return RectSPX( cellX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
 	}
 
 	//____ charLine() ________________________________________________________
@@ -687,50 +784,276 @@ namespace wg
 		return charOfs;
 	}
 
-	//____ _charDistance() _____________________________________________________
+	//____ _cellSpan() _________________________________________________________
 
-	// Returns distance between beginning of line and beginning of character at charOfs,
-	// and optionally the width of the cell of the character.
+	// Left and right edge of a cell of a cluster of the given width, from its left end.
+	// Cells of right-to-left clusters go from right to left.
 
-	spx FlowTextLayout::_charDistance( const TextItem * pText, int lineBegin, int charOfs, spx * pCellWidth ) const
+	static void _cellSpan( spx width, int nbCells, int cell, bool bRightToLeft, spx& left, spx& right )
 	{
-		const TextData *	pData = _data(pText);
-		const std::string&	text = _text(pText);
+		spx cellWidth = width / nbCells;
 
-		ClusterWalker walker( pData->shaping );
-		walker.seek(lineBegin);
-
-		spx distance = 0;
-		if( pCellWidth )
-			* pCellWidth = 0;
-
-		while( walker.valid() && walker.begin <= charOfs )
+		if( !bRightToLeft )
 		{
-			const Segment& seg = * walker.pSegment;
-			spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, distance) : walker.advance;
+			left = cellWidth * cell;
+			right = cell == nbCells - 1 ? width : left + cellWidth;
+		}
+		else
+		{
+			right = width - cellWidth * cell;
+			left = cell == nbCells - 1 ? 0 : right - cellWidth;
+		}
+	}
 
-			if( charOfs < walker.end )
+	//____ _locate() _____________________________________________________________
+	/*
+		Finds where the caret goes for charOfs on a line, and the cell of its character.
+		The caret is at the leading edge of the character: its left edge in left-to-right
+		text and its right edge in right-to-left text. Without a character there on the line,
+		as at its end, the caret is at the trailing edge of the character before. Returns
+		false if the character isn't on the line, with a cell width of 0.
+	*/
+
+	bool FlowTextLayout::_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
+	{
+		const TextData * pData = _data(pText);
+		const LineInfo * pLine = &pData->lines[line];
+
+		std::vector<VisualCluster> clusters;
+		spx visualWidth = _visualClusters( pText, pLine, clusters );
+		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
+
+		const VisualCluster * pBefore = nullptr;			// Last cluster of the text before charOfs.
+		const VisualCluster * pFirst = nullptr;				// First cluster of the text.
+
+		for( auto& c : clusters )
+		{
+			if( c.begin <= charOfs && charOfs < c.end )
 			{
 				int cells[c_maxClusterCells];
-				int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( pData->shaping, walker.begin, walker.end, cells, c_maxClusterCells );
+				int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
 
 				int cell = 0;
 				while( cell + 1 < nbCells && cells[cell+1] <= charOfs )
 					cell++;
 
-				spx cellWidth = advance / nbCells;
-				distance += cellWidth * cell;
+				spx left, right;
+				_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
 
-				if( pCellWidth )
-					* pCellWidth = cell == nbCells - 1 ? advance - cellWidth * (nbCells - 1) : cellWidth;
-				return distance;
+				cellX = lineX + c.x + left;
+				cellWidth = right - left;
+				caretX = c.bRightToLeft ? lineX + c.x + right : cellX;
+				bRightToLeft = c.bRightToLeft;
+				return true;
 			}
 
-			distance += advance;
-			walker.next();
+			if( c.begin < charOfs && (!pBefore || c.begin > pBefore->begin) )
+				pBefore = &c;
+
+			if( !pFirst || c.begin < pFirst->begin )
+				pFirst = &c;
 		}
 
-		return distance;
+		cellWidth = 0;
+
+		if( pBefore )
+		{
+			bRightToLeft = pBefore->bRightToLeft;
+			caretX = lineX + pBefore->x + (bRightToLeft ? 0 : pBefore->width);
+		}
+		else if( pFirst )
+		{
+			bRightToLeft = pFirst->bRightToLeft;
+			caretX = lineX + pFirst->x + (bRightToLeft ? pFirst->width : 0);
+		}
+		else
+		{
+			bRightToLeft = (pLine->level & 1) != 0;
+			caretX = _linePosX( pLine, _size(pText).w ) + (bRightToLeft ? pLine->width : 0);
+		}
+
+		cellX = caretX;
+		return false;
+	}
+
+	//____ _caretRect() __________________________________________________________
+
+	// Rectangle for the caret at charOfs: from where it goes, as wide as the character.
+
+	RectSPX FlowTextLayout::_caretRect( const TextItem * pText, int charOfs ) const
+	{
+		int line = charLine(pText, charOfs);
+		if( line < 0 )
+			return RectSPX();
+
+		const TextData * pData = _data(pText);
+
+		spx caretX, cellX, cellWidth;
+		bool bRightToLeft;
+		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+
+		return RectSPX( caretX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
+	}
+
+	//____ _lastCaretPos() _______________________________________________________
+
+	int FlowTextLayout::_lastCaretPos( const TextData * pData, const LineInfo * pLine ) const
+	{
+		return _skipHidden( pData, _prevGrapheme( pData, pLine->end ), false );
+	}
+
+	//____ _caretStep() __________________________________________________________
+	/*
+		Moves the caret one step left or right on screen, which in right-to-left text is
+		forward or backward in the text the other way around. Past the end of a line it
+		goes to the next line in the order of the text, or the one before.
+	*/
+
+	int FlowTextLayout::_caretStep( const TextItem * pText, int charOfs, bool bRight ) const
+	{
+		const TextData * pData = _data(pText);
+
+		int line = charLine( pText, charOfs );
+		if( line < 0 )
+			return charOfs;
+
+		const LineInfo * pLine = &pData->lines[line];
+		int lastCaretPos = _lastCaretPos( pData, pLine );
+
+		std::vector<VisualCluster> clusters;
+		spx visualWidth = _visualClusters( pText, pLine, clusters );
+		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
+
+		// Positions the caret can stop at on the line, where they are drawn: at the leading
+		// edge of each character, and the trailing edge of the last. Moving right is moving
+		// to the next of them to the right, so the caret passes through right-to-left text
+		// in steps too.
+
+		std::vector<std::pair<spx,int>> stops;
+		const VisualCluster * pLast = nullptr;			// Cluster of the last character of the line.
+
+		for( auto& c : clusters )
+		{
+			int cells[c_maxClusterCells];
+			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+
+			for( int cell = 0 ; cell < nbCells ; cell++ )
+			{
+				if( cells[cell] > lastCaretPos )
+					continue;
+
+				spx left, right;
+				_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
+				stops.push_back( { lineX + c.x + (c.bRightToLeft ? right : left), cells[cell] } );
+			}
+
+			if( !pLast || c.begin > pLast->begin )
+				pLast = &c;
+		}
+
+		if( pLast && pLast->end <= lastCaretPos )
+			stops.push_back( { lineX + pLast->x + (pLast->bRightToLeft ? 0 : pLast->width), lastCaretPos } );
+
+		std::sort( stops.begin(), stops.end() );
+
+		// Find where we are: our offset, or the stop nearest the caret if ours was hidden.
+
+		spx caretX, cellX, cellWidth;
+		bool bRightToLeft;
+		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+
+		int idx = -1;
+		for( int i = 0 ; i < int(stops.size()) ; i++ )
+		{
+			if( stops[i].second == charOfs )
+			{
+				idx = i;
+				break;
+			}
+			if( idx < 0 || std::abs(stops[i].first - caretX) < std::abs(stops[idx].first - caretX) )
+				idx = i;
+		}
+
+		// Hidden text is passed in the direction we move in the text, as positions on both
+		// sides of it are at the same place.
+
+		int step = bRight ? 1 : -1;
+		for( int next = idx + step ; idx >= 0 && next >= 0 && next < int(stops.size()) ; next += step )
+		{
+			int ofs = stops[next].second;
+			if( ofs != charOfs )
+				return ofs > charOfs ? _skipHiddenForward( pData, ofs ) : _skipHiddenBackward( pData, ofs );
+		}
+
+		// Off the end of the line.
+
+		bool bForward = bRight != ((pLine->level & 1) != 0);
+		int nbLines = int(pData->lines.size());
+
+		if( bForward )
+			return line + 1 < nbLines ? _skipHiddenForward( pData, pData->lines[line+1].begin ) : charOfs;
+		else
+			return line > 0 ? _lastCaretPos( pData, &pData->lines[line-1] ) : charOfs;
+	}
+
+	//____ _rangeRects() _________________________________________________________
+
+	// Rectangles covering the characters from begin to end, one or more per line.
+
+	void FlowTextLayout::_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const
+	{
+		rects.clear();
+
+		const TextData * pData = _data(pText);
+
+		int begLine = charLine( pText, begin );
+		int endLine = charLine( pText, end );
+		if( begLine < 0 || endLine < 0 )
+			return;
+
+		SizeSPX canvas = _size(pText);
+		std::vector<VisualCluster> clusters;
+
+		spx lineY = _linePosY( pData, begLine, canvas.h );
+
+		for( int line = begLine ; line <= endLine ; line++ )
+		{
+			const LineInfo * pLine = &pData->lines[line];
+
+			spx visualWidth = _visualClusters( pText, pLine, clusters );
+			spx lineX = _visualLineX( pLine, canvas.w, visualWidth );
+
+			size_t firstOnLine = rects.size();
+
+			for( auto& c : clusters )
+			{
+				if( c.end <= begin || c.begin >= end )
+					continue;
+
+				int cells[c_maxClusterCells];
+				int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+
+				for( int k = 0 ; k < nbCells ; k++ )
+				{
+					int cell = c.bRightToLeft ? nbCells - 1 - k : k;
+					if( cells[cell] < begin || cells[cell] >= end )
+						continue;
+
+					spx left, right;
+					_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
+
+					spx x1 = lineX + c.x + left;
+					spx x2 = lineX + c.x + right;
+
+					if( rects.size() > firstOnLine && rects.back().x + rects.back().w == x1 )
+						rects.back().w += x2 - x1;
+					else
+						rects.push_back( RectSPX( x1, lineY, x2 - x1, pLine->height ) );
+				}
+			}
+
+			lineY += pLine->spacing;
+		}
 	}
 
 	//____ _update() ___________________________________________________________
@@ -748,7 +1071,7 @@ namespace wg
 				if( bDirty )
 				{
 					int caretOfs = _caretOfs(m_pFocusedText);
-					_setTextDirty( m_pFocusedText, pCaret->dirtyRect(charRect(m_pFocusedText, caretOfs), _scale(m_pFocusedText)) );
+					_setTextDirty( m_pFocusedText, pCaret->dirtyRect(_caretRect(m_pFocusedText, caretOfs), _scale(m_pFocusedText)) );
 				}
 			}
 		}
@@ -836,8 +1159,9 @@ namespace wg
 		const RectSPX& clip = pDevice->clipBounds();
 
 		Cursor			cursor( this, pText, pData, scale, state );
-		ClusterWalker	walker( pData->shaping );
 		bool			bInSelection = false;
+
+		std::vector<VisualCluster>	clusters;
 		bool			bRecalcColor = true;
 
 		const std::string&	text = _text(pText);
@@ -861,7 +1185,10 @@ namespace wg
 
 			if( lineStart.y < clip.y + clip.h && lineStart.y + pLine->height > clip.y )
 			{
-				lineStart.x = canvas.x + _linePosX( pLine, canvas.w );
+				spx visualWidth = _visualClusters( pText, pLine, clusters );
+				spx rightToLeftAdjust = (pLine->level & 1) ? pLine->width - visualWidth : 0;
+
+				lineStart.x = canvas.x + _linePosX( pLine, canvas.w ) + rightToLeftAdjust;
 
 				bool bLineHasEllipsis = false;
 				if( bNeedsEllipsis )
@@ -876,7 +1203,7 @@ namespace wg
 
 							// With lineWrap we readjust text for line that gets ellipsis since that might make it all fit.
 
-							lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ));
+							lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
 						}
 						else if( lineStart.y + pLine->spacing + pLine->height > clip.y + clip.h )
 						{
@@ -889,18 +1216,14 @@ namespace wg
 				}
 
 				spx		baseline = lineStart.y + pLine->base;
-				spx		lineX = 0;							// Position relative to start of line.
 				spx		ellipsisX = 0;
 
 				decorationLines.clear();
 				int lastDecorationLine[2] = { -1, -1 };		// Last underline and strikethrough segment, for merging.
 
-				cursor.moveTo(pLine->begin);
-				walker.seek(pLine->begin);
-
-				for( ; walker.valid() && walker.begin < pLine->end && walker.begin < textLen ; walker.next() )
+				for( auto& c : clusters )
 				{
-					int charOfs = walker.begin;
+					int charOfs = c.begin;
 
 					if( cursor.seek(charOfs) )
 					{
@@ -925,9 +1248,10 @@ namespace wg
 						bRecalcColor = false;
 					}
 
-					const Segment& seg = * walker.pSegment;
+					const Segment& seg = * c.pSegment;
 
-					spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, lineX) : walker.advance;
+					spx lineX = c.x;
+					spx advance = c.width;
 					spx x = lineX + advance;
 
 					bool bWhitespace = seg.bTab || (!seg.bSubstitute && _isWhitespace(Utf8::codepointAt(text, charOfs)));
@@ -940,10 +1264,12 @@ namespace wg
 						ellipsisX = x;
 					}
 
+					// Glyphs of right-to-left text are stored in the order of the text, so drawn last first.
+
 					spx glyphX = lineStart.x + lineX;
-					for( int g = walker.firstGlyph ; g < walker.endGlyph ; g++ )
+					for( int n = 0 ; n < c.endGlyph - c.firstGlyph ; n++ )
 					{
-						const ShapedGlyph& glyph = glyphs[g];
+						const ShapedGlyph& glyph = glyphs[ c.bRightToLeft ? c.endGlyph - 1 - n : c.firstGlyph + n ];
 
 						GlyphBitmap bitmap;
 						if( seg.pFont->glyphBitmap(glyph.id, seg.size, bitmap) )
@@ -987,7 +1313,6 @@ namespace wg
 						}
 					}
 
-					lineX = x;
 				}
 
 				// Draw underlines and strikethroughs
@@ -1036,7 +1361,7 @@ namespace wg
 		{
 			Caret * pCaret = _caret();
 			if( pCaret )
-				pCaret->render( pDevice, charRect(pText, _caretOfs(pText)) + canvas.pos(), scale );
+				pCaret->render( pDevice, _caretRect(pText, _caretOfs(pText)) + canvas.pos(), scale );
 		}
 
 		// Pop any changes to cliplist.
@@ -1103,60 +1428,11 @@ namespace wg
 	void FlowTextLayout::_renderBackSection( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas,
 											int begChar, int endChar, Color color )
 	{
-		RectSPX area = rectForRange( pText, begChar, endChar - begChar );
+		std::vector<RectSPX> rects;
+		_rangeRects( pText, begChar, endChar, rects );
 
-		int begLine = charLine( pText, begChar );
-		int endLine = charLine( pText, endChar );
-
-		if( begLine < 0 || endLine < 0 )
-			return;
-
-		if( begLine == endLine )
-		{
-			pDevice->fill( area + canvas.pos(), color );
-			return;
-		}
-
-		// Spanning multiple lines, fill each line separately.
-
-		const TextData * pData = _data(pText);
-
-		CoordSPX begPos = charPos( pText, begChar );
-		CoordSPX endPos = charPos( pText, endChar );
-
-		const LineInfo * pLine = &pData->lines[begLine];
-		spx yPos = canvas.y + begPos.y - pLine->base;
-
-		RectSPX fill;
-		fill.x = canvas.x + begPos.x;
-		fill.y = yPos;
-		fill.w = pLine->width - (begPos.x - _linePosX( pLine, canvas.w));
-		fill.h = pLine->height;
-		pDevice->fill( fill, color );
-
-		yPos += pLine->spacing;
-
-		for( int line = begLine + 1 ; line < endLine ; line++ )
-		{
-			pLine = &pData->lines[line];
-
-			fill.x = canvas.x + _linePosX( pLine, canvas.w);
-			fill.y = yPos;
-			fill.w = pLine->width;
-			fill.h = pLine->height;
-			pDevice->fill( fill, color );
-
-			yPos += pLine->spacing;
-		}
-
-		pLine = &pData->lines[endLine];
-		spx lineX = _linePosX( pLine, canvas.w);
-
-		fill.x = canvas.x + lineX;
-		fill.y = yPos;
-		fill.w = endPos.x - lineX;
-		fill.h = pLine->height;
-		pDevice->fill( fill, color );
+		for( auto& r : rects )
+			pDevice->fill( r + canvas.pos(), color );
 	}
 
 	//____ caretMove() ________________________________________________________
@@ -1170,10 +1446,10 @@ namespace wg
 
 			if( bDirty || oldOfs != newOfs )
 			{
-				_setTextDirty( pText, pCaret->dirtyRect( charRect(pText, newOfs), _scale(pText) ));
+				_setTextDirty( pText, pCaret->dirtyRect( _caretRect(pText, newOfs), _scale(pText) ));
 
 				if( oldOfs != newOfs )
-					_setTextDirty( pText, pCaret->dirtyRect( charRect(pText, oldOfs), _scale(pText)) );
+					_setTextDirty( pText, pCaret->dirtyRect( _caretRect(pText, oldOfs), _scale(pText)) );
 			}
 		}
 	}
@@ -1451,7 +1727,13 @@ namespace wg
 			spx spacing = align( (maxAscend + maxDescendGap) * (bHardBreak ? m_hardLineSpacing : m_softLineSpacing) );
 
 			if( pLines )
-				pLines->push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent } );
+			{
+				auto& paragraphs = shaping.paragraphs;
+				auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), lineBegin, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
+				uint8_t level = it == paragraphs.begin() ? 0 : (it-1)->second;
+
+				pLines->push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent, level } );
+			}
 
 			if( indent + lineWidth > size.w )
 				size.w = indent + lineWidth;
@@ -1563,6 +1845,110 @@ namespace wg
 		}
 
 		return alignUp(size);
+	}
+
+	//____ _visualClusters() ___________________________________________________
+	/*
+		The clusters of a line in the order they are displayed, left to right. Levels of
+		right-to-left text are reversed by rule L2 of the bidi algorithm, after whitespace
+		at the end of the line is given the level of the paragraph (L1).
+	*/
+
+	spx FlowTextLayout::_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const
+	{
+		clusters.clear();
+
+		const TextData *	pData = _data(pText);
+		const std::string&	text = _text(pText);
+		const Shaping&		shaping = pData->shaping;
+		int				textLen = int(shaping.charFlags.size());
+
+		std::vector<uint8_t>	levels;
+
+		ClusterWalker walker( shaping );
+		for( walker.seek(pLine->begin) ; walker.valid() && walker.begin < pLine->end && walker.begin < textLen ; walker.next() )
+		{
+			clusters.push_back( { walker.begin, walker.end, walker.firstGlyph, walker.endGlyph, 0, walker.advance, walker.pSegment, false } );
+			levels.push_back( walker.pSegment->level );
+		}
+
+		int nbClusters = int(clusters.size());
+		if( nbClusters == 0 )
+			return 0;
+
+		// L1: trailing whitespace takes the level of the paragraph.
+
+		for( int i = nbClusters - 1 ; i >= 0 ; i-- )
+		{
+			const VisualCluster& c = clusters[i];
+			if( c.pSegment->bSubstitute || (!c.pSegment->bTab && text[c.begin] != ' ') )
+				break;
+			levels[i] = pLine->level;
+		}
+
+		uint8_t maxLevel = 0;
+		uint8_t minOddLevel = 255;
+
+		for( int i = 0 ; i < nbClusters ; i++ )
+		{
+			maxLevel = std::max( maxLevel, levels[i] );
+			if( levels[i] & 1 )
+				minOddLevel = std::min( minOddLevel, levels[i] );
+		}
+
+		// L2: reverse every run at or above each level, from the highest down to the lowest odd.
+
+		if( minOddLevel != 255 )
+		{
+			for( int level = maxLevel ; level >= minOddLevel ; level-- )
+			{
+				int i = 0;
+				while( i < nbClusters )
+				{
+					if( levels[i] < level )
+					{
+						i++;
+						continue;
+					}
+
+					int j = i;
+					while( j < nbClusters && levels[j] >= level )
+						j++;
+
+					std::reverse( clusters.begin() + i, clusters.begin() + j );
+					std::reverse( levels.begin() + i, levels.begin() + j );
+					i = j;
+				}
+			}
+		}
+
+		// Positions, with tabs to the next tab stop from the left end of the line.
+
+		spx x = 0;
+		for( int i = 0 ; i < nbClusters ; i++ )
+		{
+			VisualCluster& c = clusters[i];
+			c.bRightToLeft = (levels[i] & 1) != 0;
+			c.x = x;
+			if( c.pSegment->bTab )
+				c.width = _tabWidthSPX( c.pSegment->whitespaceAdvance, x );
+			x += c.width;
+		}
+		return x;
+	}
+
+	//____ _visualLineX() _______________________________________________________
+
+	// Where the left end of a line is drawn, from the left of the text area. Lines of
+	// right-to-left paragraphs are placed by their right end, as the whitespace at their
+	// end, which is left out of their width, is displayed to the left.
+
+	spx FlowTextLayout::_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const
+	{
+		spx x = _linePosX( pLine, canvasWidth );
+		if( pLine->level & 1 )
+			x += pLine->width - visualWidth;
+		return x;
 	}
 
 	//____ _clusterCells() _____________________________________________________
@@ -1726,73 +2112,16 @@ namespace wg
 
 	RectSPX FlowTextLayout::rectForRange( const TextItem * pText, int ofs, int length ) const
 	{
-		int begChar = ofs;
-		int endChar = ofs + length;
+		std::vector<RectSPX> rects;
+		_rangeRects( pText, ofs, ofs + length, rects );
 
-		const TextData * pData = _data(pText);
-		SizeSPX canvas = _size(pText);
-
-		int begLine = charLine(pText, begChar);
-		int endLine = charLine(pText, endChar);
-
-		if( begLine < 0 || endLine < 0 )
+		if( rects.empty() )
 			return RectSPX();
 
-		CoordSPX begPos = charPos(pText, begChar);
-		CoordSPX endPos = charPos(pText, endChar);
-
-		const LineInfo * pBegLine = &pData->lines[begLine];
-
-		spx x1, x2, y1, y2;
-
-		if (begLine == endLine)
-		{
-			x1 = begPos.x;
-			y1 = begPos.y - pBegLine->base;
-			x2 = endPos.x;
-			y2 = y1 + pBegLine->height;
-		}
-		else
-		{
-			const LineInfo * pLine = pBegLine;
-
-			spx yPos = begPos.y - pLine->base;
-
-			x1 = begPos.x;
-			y1 = yPos;
-			x2 = pLine->width + _linePosX(pLine, canvas.w);
-
-			yPos += pLine->spacing;
-
-			for( int line = begLine + 1 ; line < endLine ; line++ )
-			{
-				pLine = &pData->lines[line];
-
-				spx nx1 = _linePosX(pLine, canvas.w);
-				spx nx2 = nx1 + pLine->width;
-
-				if (nx1 < x1)
-					x1 = nx1;
-				if (nx2 > x2)
-					x2 = nx2;
-
-				yPos += pLine->spacing;
-			}
-
-			pLine = &pData->lines[endLine];
-
-			spx nx1 = _linePosX(pLine, canvas.w);
-			spx nx2 = endPos.x;
-
-			if (nx1 < x1)
-				x1 = nx1;
-			if (nx2 > x2)
-				x2 = nx2;
-
-			y2 = yPos + pLine->height;
-		}
-
-		return RectSPX( x1, y1, x2-x1, y2-y1);
+		RectSPX bounds = rects[0];
+		for( auto& r : rects )
+			bounds.growToContain(r);
+		return bounds;
 	}
 
 	//____ rectForCaret() ______________________________________________________
@@ -1805,7 +2134,7 @@ namespace wg
 		if( !_caretVisible(pText) || !pCaret )
 			return RectSPX();
 
-		return pCaret->dirtyRect( charRect(pText, _caretOfs(pText) ), _scale(pText) );
+		return pCaret->dirtyRect( _caretRect(pText, _caretOfs(pText) ), _scale(pText) );
 	}
 
 	//____ rectForCaretWithMargin() ______________________________________________
@@ -1816,7 +2145,7 @@ namespace wg
 		if( !_caretVisible(pText) || !pCaret )
 			return RectSPX();
 
-		RectSPX cursorRect = pCaret->dirtyRect( charRect(pText, _caretOfs(pText) ), _scale(pText) );
+		RectSPX cursorRect = pCaret->dirtyRect( _caretRect(pText, _caretOfs(pText) ), _scale(pText) );
 
 		TextAttr		baseAttr;
 		_baseStyle(pText)->exportAttr( _state(pText), &baseAttr, _scale(pText) );
@@ -1839,7 +2168,14 @@ namespace wg
 
 	Direction FlowTextLayout::textDirection( TextItem * pText, int charOfs ) const
 	{
-		return Direction::Right;
+		const auto& segments = _data(pText)->shaping.segments;
+		auto it = std::upper_bound( segments.begin(), segments.end(), charOfs, [](int ofs, const Segment& seg) { return ofs < seg.end; } );
+
+		if( it != segments.end() && it->begin <= charOfs )
+			return (it->level & 1) ? Direction::Left : Direction::Right;
+
+		int line = charLine( pText, charOfs );
+		return (line >= 0 && (_data(pText)->lines[line].level & 1)) ? Direction::Left : Direction::Right;
 	}
 
 	//____ caretToPos() _____________________________________________________
@@ -1891,34 +2227,16 @@ namespace wg
 
 	int FlowTextLayout::caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
-		const TextData * pData = _data(pText);
-
-		charOfs = _skipHiddenBackward( pData, charOfs );
-		if( charOfs > 0 )
-		{
-			charOfs = _skipHidden( pData, _prevGrapheme( pData, charOfs ), false );
-			charOfs = _skipHiddenBackward( pData, charOfs );
-		}
-
 		wantedLineOfs = -1;
-		return charOfs;
+		return _caretStep( pText, charOfs, false );
 	}
 
 	//____ caretRight() ________________________________________________________
 
 	int FlowTextLayout::caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
-		const TextData * pData = _data(pText);
-
-		charOfs = _skipHiddenForward( pData, charOfs );
-		if( charOfs < _length(pText) )
-		{
-			charOfs = _skipHidden( pData, _nextGrapheme( pData, charOfs ), true );
-			charOfs = _skipHiddenForward( pData, charOfs );
-		}
-
 		wantedLineOfs = -1;
-		return charOfs;
+		return _caretStep( pText, charOfs, true );
 	}
 
 	//____ caretHome() ________________________________________________________
@@ -2081,21 +2399,28 @@ namespace wg
 
 	spx FlowTextLayout::_linePosX( const LineInfo * pLine, spx canvasWidth ) const
 	{
+		// West is where lines begin and East where they end, so they swap for right-to-left
+		// paragraphs. Indentation is from where lines begin.
+
+		bool bRightToLeft = (pLine->level & 1) != 0;
+
 		switch( m_placement )
 		{
 			case Placement::NorthWest:
 			case Placement::West:
 			case Placement::SouthWest:
 			default:
-				return pLine->indent;
+				return bRightToLeft ? canvasWidth - pLine->indent - pLine->width : pLine->indent;
 			case Placement::North:
 			case Placement::Center:
 			case Placement::South:
+				if( bRightToLeft )
+					return Util::align((canvasWidth - pLine->indent - pLine->width) / 2);
 				return pLine->indent + Util::align((canvasWidth - pLine->indent - pLine->width) / 2);
 			case Placement::NorthEast:
 			case Placement::East:
 			case Placement::SouthEast:
-				return canvasWidth - pLine->width;
+				return bRightToLeft ? 0 : canvasWidth - pLine->width;
 		}
 	}
 
@@ -2141,9 +2466,10 @@ namespace wg
 		if( line < 0 )
 			return 0;
 
-		const LineInfo * pLine = &_data(pText)->lines[line];
-
-		return _linePosX( pLine, _size(pText).w ) + _charDistance( pText, pLine->begin, charOfs );
+		spx caretX, cellX, cellWidth;
+		bool bRightToLeft;
+		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		return caretX;
 	}
 
 	//____ _lineAtPosY() _______________________________________________________
@@ -2233,90 +2559,65 @@ namespace wg
 	int FlowTextLayout::_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode ) const
 	{
 		const TextData * pData = _data(pText);
-		const std::string& text = _text(pText);
-		int textLen = int(text.size());
-
 		const LineInfo * pLine = &pData->lines[line];
 
-		int lastCaretPos = _skipHidden( pData, _prevGrapheme( pData, pLine->end ), false );
+		int lastCaretPos = _lastCaretPos( pData, pLine );
 
-		spx lineX = _linePosX( pLine, _size(pText).w );
+		std::vector<VisualCluster> clusters;
+		spx visualWidth = _visualClusters( pText, pLine, clusters );
+		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
-		// Handle special case when we are left of line.
+		if( clusters.empty() )
+			return mode == SelectMode::Marked ? -1 : pLine->begin;
 
-		if( posX < lineX )
+		// Go through the cells of the line left to right. Each has an offset at its left and
+		// its right edge, which in right-to-left text is the one following it.
+
+		bool bFirst = true;
+		for( auto& c : clusters )
 		{
-			if( mode == SelectMode::Marked )
-				return -1;
-			else
-				return pLine->begin;
-		}
-
-		// Handle special case when we are right of line.
-
-		if( posX >= lineX + pLine->width )
-		{
-			if( mode == SelectMode::Marked )
-				return -1;
-			else
-				return lastCaretPos;
-		}
-
-		// We are somewhere inside the line, lets loop through the cells of its clusters.
-
-		ClusterWalker walker( pData->shaping );
-		walker.seek(pLine->begin);
-
-		spx distance = lineX;
-
-		while( walker.valid() && walker.begin < pLine->end && walker.begin < textLen )
-		{
-			const Segment& seg = * walker.pSegment;
-			spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, distance - lineX) : walker.advance;
-
 			int cells[c_maxClusterCells];
-			int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( pData->shaping, walker.begin, walker.end, cells, c_maxClusterCells );
-			spx cellWidth = advance / nbCells;
+			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
 
-			for( int cell = 0 ; cell < nbCells ; cell++ )
+			for( int k = 0 ; k < nbCells ; k++ )
 			{
-				spx cellBeg = distance + cellWidth * cell;
-				spx cellEnd = cell == nbCells - 1 ? distance + advance : cellBeg + cellWidth;
-				int charOfs = cells[cell];
+				int cell = c.bRightToLeft ? nbCells - 1 - k : k;
+				int next = cell + 1 < nbCells ? cells[cell+1] : c.end;
 
-				// Check if we have passed our mark.
+				spx left, right;
+				_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
+				left += lineX + c.x;
+				right += lineX + c.x;
 
-				if( cellEnd >= posX )
+				int leftOfs = std::min( c.bRightToLeft ? next : cells[cell], lastCaretPos );
+				int rightOfs = std::min( c.bRightToLeft ? cells[cell] : next, lastCaretPos );
+
+				// Left of the line.
+
+				if( bFirst && posX < left )
+					return mode == SelectMode::Marked ? -1 : leftOfs;
+				bFirst = false;
+
+				if( right >= posX )
 				{
 					switch( mode )
 					{
 						case SelectMode::ClosestBegin:
-						{
-							if( posX - cellBeg <= cellEnd - posX )
-								return charOfs;
-							else
-								return std::min( cell + 1 < nbCells ? cells[cell+1] : walker.end, lastCaretPos );
-						}
 						case SelectMode::ClosestEnd:
-						{
-							if( posX - cellBeg < cellEnd - posX )
-								return _skipHidden( pData, _prevGrapheme(pData, charOfs), false );
-							else
-								return charOfs;
-						}
+							return posX - left <= right - posX ? leftOfs : rightOfs;
 						case SelectMode::Closest:
 						case SelectMode::Marked:
 						default:
-							return charOfs;
+							return cells[cell];
 					}
 				}
-			}
 
-			distance += advance;
-			walker.next();
+				if( &c == &clusters.back() && k == nbCells - 1 )
+					return mode == SelectMode::Marked ? -1 : rightOfs;		// Right of the line.
+			}
 		}
 
-		return lastCaretPos;			// We have passed the end of the line, probably in lines cursor-margin.
+		return lastCaretPos;
 	}
 
 } // namespace wg

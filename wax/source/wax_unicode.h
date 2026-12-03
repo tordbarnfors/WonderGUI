@@ -24,6 +24,7 @@
 
 #include <string_view>
 #include <cstdint>
+#include <vector>
 
 namespace wax
 {
@@ -61,6 +62,28 @@ namespace wax
 		void	graphemeBoundaries( std::string_view text, uint8_t * pBoundaries );
 		void	wordBoundaries( std::string_view text, uint8_t * pBoundaries );
 		void	lineBreaks( std::string_view text, LineBreak * pBreaks, const char * pLanguage = nullptr );	// For each byte: if a line may begin there.
+
+		//.____ Bidi and scripts __________________________________________
+
+		// Embedding levels of Unicode Standard Annex #9, one for each byte of a paragraph.
+		// Even levels are left to right, odd right to left. baseLevel is 0 or 1, or -1 to
+		// take it from the first strong character, left to right if there is none.
+		// Returns the level of the paragraph. Without WAX_UNICODE_TEXT all levels are that
+		// of the paragraph.
+
+		int		bidiLevels( std::string_view paragraph, int baseLevel, uint8_t * pLevels );
+
+		struct ScriptRun
+		{
+			int			begin;
+			int			end;
+			uint32_t	script;			// ISO 15924 tag in big endian, like ('A'<<24 | 'r'<<16 | 'a'<<8 | 'b'), 0 if not known.
+		};
+
+		// Splits text into runs of one script (UAX #24), with punctuation and other common
+		// characters in the run around them. One run of script 0 without WAX_UNICODE_TEXT.
+
+		void	scriptRuns( std::string_view text, std::vector<ScriptRun>& runs );
 
 		//.____ Properties ________________________________________________
 

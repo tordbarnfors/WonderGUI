@@ -66,11 +66,21 @@ width of the block. `FlowTextLayout` has no block backgrounds yet.
 Tables display as plain text with their pipes, images display their alt text, and raw
 HTML is displayed as text (`MD_FLAG_NOHTML`).
 
-### Text layout: no bidi
+### Text layout: ellipsis cuts right-to-left lines at the wrong end
 
-`FlowTextLayout` shapes its text, but has no bidirectional text yet: right-to-left text is
-shaped and displayed left to right, so Arabic and Hebrew words show their letters in reverse
-order. Step 4 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
+With `autoEllipsis`, a line that doesn't fit is cut at its right end, where the ellipsis is
+drawn. In a right-to-left paragraph that is where the line begins, so its beginning is cut
+instead of its end.
+
+`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`render()`)
+
+### Text layout: overwrite caret in right-to-left text
+
+The caret of a character goes from where the caret is, its right edge in right-to-left text,
+and is as wide as the character. The insert caret is right, but an overwrite caret covers the
+character before instead of the one it would overwrite.
+
+`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_caretRect()`)
 
 ### Text layout: glyphs are not shaped again where a line wraps
 

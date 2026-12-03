@@ -47,6 +47,7 @@ namespace wg
 		Settings s;
 		s.autoEllipsis			= bp.autoEllipsis;
 		s.caret					= bp.caret;
+		s.direction				= bp.direction;
 		s.lineSpacing			= bp.lineSpacing;
 		s.paragraphSpacing		= bp.paragraphSpacing;
 		s.placement				= bp.placement;

@@ -65,6 +65,7 @@ namespace wg
 			Caret_p		caret				= nullptr;
 			TextStyle_p	code;										// `code`
 			TextStyle_p	codeBlock;									// Fenced and indented code blocks.
+			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs. Placement West is where lines begin, East where they end.
 			TextStyle_p	emphasis;									// *emphasis*
 			Finalizer_p	finalizer			= nullptr;
 			TextStyle_p	heading[6];									// # Heading 1 to ###### Heading 6.

@@ -128,6 +128,16 @@ namespace wg
 		return names[(int)i];
 	}
 
+	const char * toString(TextDirection i)
+	{
+		static const char * names[] = { 
+			"Auto",
+			"LeftToRight",
+			"RightToLeft" };
+
+		return names[(int)i];
+	}
+
 	const char * toString(CodePage i)
 	{
 		static const char * names[] = { 

@@ -151,6 +151,15 @@ namespace wg
 		Ellipsis				= 0x2026
 	};
 
+	//____ TextDirection _________________________________________________________
+
+	enum class TextDirection : uint8_t	//. autoExtras
+	{
+		Auto,				///< From the first letter of each paragraph with a direction, left to right if none has.
+		LeftToRight,
+		RightToLeft
+	};
+
 	//____ CodePage ______________________________________________________________
 
 	enum class CodePage		//. autoExtras

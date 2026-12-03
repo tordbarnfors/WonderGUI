@@ -104,8 +104,28 @@ Steps:
      Without `WAX_UNICODE_TEXT` only after spaces and tabs, as before.
    - The flags made an edit about a quarter slower: 0.7 ms for 1 KB, 5.6 ms for 10 KB and
      54 ms for 100 KB with the Debug build.
-4. Bidi: lines reordered for display, caret and selection in mixed text, alignment to the
-   start and end of a paragraph.
+4. **Done:** bidi: lines reordered for display, caret and selection in mixed text, alignment to
+   the start and end of a paragraph. What was decided on the way:
+   - **Paragraphs end at newlines** that aren't substituted, and get their direction from
+     their first strong character, or from `direction` in the Blueprint of the layout
+     (`TextDirection`). Levels come from SheenBidi, and the text is also split by script
+     (UAX #24), so each part is shaped with its direction and script.
+   - **Glyphs of right-to-left parts are stored in the order of the text,** so line breaking
+     doesn't care about direction, and drawn last first. Each line is reordered by rules L1
+     and L2 when displayed or measured (`_visualClusters()`), cluster by cluster.
+   - **West and East of the placement are where lines begin and end,** so right-to-left
+     paragraphs align right with the default placement, as in other toolkits ("start" and
+     "end" in CSS). To be confirmed with Tord.
+   - **The caret goes at the leading edge of its character** (its right edge in right-to-left
+     text), or the trailing edge of the character before at the end of a line. Each offset
+     has one place, so left and right move to the next place on screen, through right-to-left
+     text letter by letter, and to the next or previous line in the order of the text at the
+     ends of a line. Where two offsets share a place, as around a mark of zero width, a step
+     doesn't move the caret on screen.
+   - **Selections are drawn as the cells they cover,** so a selection across a change of
+     direction can be in two or more pieces on a line.
+   - Bidi made an edit about 7% slower: 0.75 ms for 1 KB, 6.3 ms for 10 KB and 57 ms for 100 KB
+     with the Debug build.
 5. Color glyphs: `ARGB_8` cache surfaces, drawn without the tint of the text color, bitmap
    strikes scaled (CBDT, sbix) and COLRv0. COLRv1 later.
 6. OpenType features and language in `TextStyle`, variable fonts, IME composition.

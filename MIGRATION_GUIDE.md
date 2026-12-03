@@ -673,6 +673,13 @@ differently:
   erase a word, which they didn't before.
 - Lines also break after hyphens and between ideographs, and not before closing punctuation or at
   a no-break space.
+- Right-to-left and mixed text is displayed in its order (Unicode bidi). A paragraph that begins
+  with a right-to-left letter is right to left, unless `direction` in the Blueprint of the layout
+  says otherwise (`TextDirection::Auto`, `LeftToRight`, `RightToLeft`).
+- In right-to-left paragraphs, West and East of `placement` swap: West is where lines begin. A
+  Hebrew or Arabic text with the default placement is aligned right.
+- The caret moves left and right on screen, which in right-to-left text is backward and forward
+  in the text.
 
 ## Widgets
 
@@ -1177,6 +1184,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
 | The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
 | Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |
+| Right-to-left paragraphs: placement West aligns right | Hebrew and Arabic text on the other side | [Text](#text-layouts-shape-their-text) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |
 | `Color8` from a named `Color` before `Base::init()` | transparent black | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |

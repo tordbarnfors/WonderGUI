@@ -41,6 +41,7 @@ namespace wg
 
 	const static PrimState       PrimState_min       = PrimState::Focused;
 	const static StateEnum       StateEnum_min       = StateEnum::Default;
+	const static TextDirection   TextDirection_min   = TextDirection::Auto;
 	const static CodePage        CodePage_min        = CodePage::Undefined;
 	const static PointerStyle    PointerStyle_min    = PointerStyle::Undefined;
 	const static MouseButton     MouseButton_min     = MouseButton::None;
@@ -59,6 +60,7 @@ namespace wg
 
 	const static PrimState       PrimState_max       = PrimState::Disabled;
 	const static StateEnum       StateEnum_max       = StateEnum::DisabledFlaggedCheckedSelekted;
+	const static TextDirection   TextDirection_max   = TextDirection::RightToLeft;
 	const static CodePage        CodePage_max        = CodePage::RiscOS;
 	const static PointerStyle    PointerStyle_max    = PointerStyle::ResizeBeamWE;
 	const static MouseButton     MouseButton_max     = MouseButton::X2;
@@ -77,6 +79,7 @@ namespace wg
 
 	const static int             PrimState_size      = (int)PrimState::Disabled + 1;
 	const static int             StateEnum_size      = (int)StateEnum::DisabledFlaggedCheckedSelekted + 1;
+	const static int             TextDirection_size  = (int)TextDirection::RightToLeft + 1;
 	const static int             CodePage_size       = (int)CodePage::RiscOS + 1;
 	const static int             PointerStyle_size   = (int)PointerStyle::ResizeBeamWE + 1;
 	const static int             MouseButton_size    = (int)MouseButton::X2 + 1;
@@ -95,6 +98,7 @@ namespace wg
 
 	const char * toString(PrimState);
 	const char * toString(StateEnum);
+	const char * toString(TextDirection);
 	const char * toString(CodePage);
 	const char * toString(PointerStyle);
 	const char * toString(MouseButton);

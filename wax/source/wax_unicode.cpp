@@ -35,6 +35,7 @@
 #endif
 
 #include <cstring>
+#include <algorithm>
 
 namespace wax
 {
@@ -129,6 +130,89 @@ namespace wax
 
 				bAfterJoiner = (c == 0x200D);
 			}
+#endif
+		}
+
+		//____ bidiLevels() _________________________________________________
+
+		int bidiLevels( std::string_view paragraph, int baseLevel, uint8_t * pLevels )
+		{
+			int len = int(paragraph.size());
+
+#if WAX_HAS_UNIBREAK
+			if( len == 0 )
+				return baseLevel < 0 ? 0 : baseLevel;
+
+			SBCodepointSequence sequence = { SBStringEncodingUTF8, paragraph.data(), SBUInteger(len) };
+			SBAlgorithmRef pAlgorithm = SBAlgorithmCreate(&sequence);
+
+			SBLevel level = baseLevel < 0 ? SBLevelDefaultLTR : SBLevel(baseLevel);
+			int paragraphLevel = -1;
+
+			// SheenBidi ends a paragraph at any paragraph separator. We only split at newlines,
+			// so take the next ones on at the level of the first.
+
+			int ofs = 0;
+			while( ofs < len )
+			{
+				SBParagraphRef pParagraph = SBAlgorithmCreateParagraph(pAlgorithm, ofs, len - ofs, level);
+				if( !pParagraph )
+					break;
+
+				int length = int(SBParagraphGetLength(pParagraph));
+				const SBLevel * pParagraphLevels = SBParagraphGetLevelsPtr(pParagraph);
+				for( int i = 0 ; i < length ; i++ )
+					pLevels[ofs + i] = pParagraphLevels[i];
+
+				if( paragraphLevel < 0 )
+				{
+					paragraphLevel = SBParagraphGetBaseLevel(pParagraph);
+					level = SBLevel(paragraphLevel);
+				}
+
+				SBParagraphRelease(pParagraph);
+				ofs += std::max(length, 1);
+			}
+
+			SBAlgorithmRelease(pAlgorithm);
+			return paragraphLevel < 0 ? 0 : paragraphLevel;
+#else
+			int level = baseLevel < 0 ? 0 : baseLevel;
+			std::memset( pLevels, level, len );
+			return level;
+#endif
+		}
+
+		//____ scriptRuns() ___________________________________________________
+
+		void scriptRuns( std::string_view text, std::vector<ScriptRun>& runs )
+		{
+			runs.clear();
+			int len = int(text.size());
+			if( len == 0 )
+				return;
+
+#if WAX_HAS_UNIBREAK
+			SBCodepointSequence sequence = { SBStringEncodingUTF8, text.data(), SBUInteger(len) };
+			SBScriptLocatorRef pLocator = SBScriptLocatorCreate();
+			SBScriptLocatorLoadCodepoints(pLocator, &sequence);
+
+			const SBScriptAgent * pAgent = SBScriptLocatorGetAgent(pLocator);
+			while( SBScriptLocatorMoveNext(pLocator) )
+			{
+				int begin = int(pAgent->offset);
+				int end = begin + int(pAgent->length);
+				uint32_t tag = SBScriptGetUnicodeTag(pAgent->script);
+
+				if( !runs.empty() && runs.back().script == tag )
+					runs.back().end = end;
+				else
+					runs.push_back( { begin, end, tag } );
+			}
+
+			SBScriptLocatorRelease(pLocator);
+#else
+			runs.push_back( { 0, len, 0 } );
 #endif
 		}
 

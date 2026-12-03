@@ -108,6 +108,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(graphemeCaretTest);
 	ADD_TEST(unicodeWordTest);
 	ADD_TEST(unicodeLineBreakTest);
+	ADD_TEST(bidiTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1211,6 +1212,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.begin = 0;
 		spec.end = int(str.size());
 		spec.size = size;
+		spec.bRightToLeft = true;							// Shaped as the layout shapes Arabic.
 		pFont->shapeWithFallback(spec, glyphs, runs);
 
 		spx w = 0;
@@ -1220,14 +1222,15 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 	};
 
 	// The width of a line is that of its shaped glyphs: Arabic letters in their joined
-	// forms, from the backup font, are not as wide as the letters alone.
+	// forms, from the backup font, are not as wide as the letters alone. The word is a
+	// right-to-left paragraph of its own.
 
 	const char * pArabicWord = "\xD8\xA8\xD9\x8A\xD8\xAA\xD9\x83";		// baytak
 	{
 		TestText text( pLayout, pStyle, pArabicWord );
 		TEST_ASSERT( text.nbLines() == 1 );
 
-		spx lineWidth = pLayout->charPos(&text, int(strlen(pArabicWord))).x;
+		spx lineWidth = pLayout->rectForRange(&text, 0, int(strlen(pArabicWord))).w;
 		TEST_ASSERT( lineWidth == shapedWidth(pArabicWord) );
 
 		spx isolatedWidth = 0;
@@ -1410,6 +1413,112 @@ bool TextSystemTest::unicodeLineBreakTest(std::ostream& output)
 			TEST_ASSERT( text.nbLines() == 2 );
 			TEST_ASSERT( pWrap->lineBegin(&text, 1) == 6 );
 		}
+	}
+
+	return true;
+}
+
+//____ bidiTest() _____________________________________________________________
+
+bool TextSystemTest::bidiTest(std::ostream& output)
+{
+	if( !Unicode::hasUnicodeRules() )
+		return true;
+
+	// Levels: Hebrew in a left-to-right paragraph is at level 1, and a paragraph that
+	// begins with Hebrew is right to left.
+
+	{
+		std::string str = "ab \xD7\xA9\xD7\x9C";
+		std::vector<uint8_t> levels(str.size());
+		TEST_ASSERT( Unicode::bidiLevels(str, -1, levels.data()) == 0 );
+		TEST_ASSERT( levels[0] == 0 && levels[3] == 1 && levels[5] == 1 );
+
+		std::string rtl = "\xD7\xA9\xD7\x9C ab";
+		TEST_ASSERT( Unicode::bidiLevels(rtl, -1, levels.data()) == 1 );
+		TEST_ASSERT( levels[0] == 1 && levels[5] == 2 );
+	}
+
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+	auto pLayout = PlainTextLayout::create();
+
+	SizeSPX canvas( 400*64, 100*64 );
+
+	// A Hebrew word in English is displayed right to left: its first letter right of its last.
+
+	{
+		std::string str = "ab \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D cd";			// ab shalom cd
+		TestText text( pLayout, pStyle, str, canvas );
+
+		RectSPX first = pLayout->charRect(&text, 3);
+		RectSPX last = pLayout->charRect(&text, 9);
+		RectSPX c = pLayout->charRect(&text, 12);
+		TEST_ASSERT( first.x > last.x );
+		TEST_ASSERT( c.x > first.x );
+		TEST_ASSERT( pLayout->textDirection(&text, 3) == Direction::Left );
+		TEST_ASSERT( pLayout->textDirection(&text, 0) == Direction::Right );
+
+		// The caret is at the right edge of a right-to-left character.
+
+		TEST_ASSERT( pLayout->charPos(&text, 3).x == first.x + first.w );
+
+		// Hit-testing a letter gives it.
+
+		TEST_ASSERT( pLayout->charAtPos(&text, CoordSPX(last.x + last.w/2, last.y + last.h/2)) == 9 );
+
+		// Stepping right goes through every position once, left to right on screen.
+
+		std::vector<int> visited;
+		spx wanted = -1;
+		int ofs = 0;
+		spx prevX = -1;
+		for( int i = 0 ; i < 20 && ofs < int(str.size()) ; i++ )
+		{
+			spx x = pLayout->charPos(&text, ofs).x;
+			TEST_ASSERT( x >= prevX );
+			prevX = x;
+			visited.push_back(ofs);
+			ofs = pLayout->caretRight(&text, ofs, wanted);
+		}
+		visited.push_back(ofs);
+
+		std::vector<int> expected = { 0, 1, 2, 3, 5, 7, 9, 11, 12, 13, 14 };
+		std::sort( visited.begin(), visited.end() );
+		TEST_ASSERT( visited == expected );
+
+		// Stepping left comes back the same way.
+
+		for( int i = 0 ; i < 20 && ofs > 0 ; i++ )
+			ofs = pLayout->caretLeft(&text, ofs, wanted);
+		TEST_ASSERT( ofs == 0 );
+
+		// A selection across the boundary covers parts of the line that aren't next to each
+		// other, so its bounds reach from the selected Hebrew letters to the c.
+
+		RectSPX range = pLayout->rectForRange(&text, 7, 6);					// The last two letters, the space and c.
+		TEST_ASSERT( range.x <= last.x && range.x + range.w >= c.x + c.w );
+	}
+
+	// A right-to-left paragraph begins at the right: West is where its lines begin.
+
+	{
+		TestText text( pLayout, pStyle, "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", canvas );
+		RectSPX first = pLayout->charRect(&text, 0);
+		TEST_ASSERT( first.x + first.w > canvas.w - 64 );
+		TEST_ASSERT( pLayout->charPos(&text, 8).x < first.x );				// End of the line is left of its beginning.
+	}
+
+	// The direction of paragraphs can be set.
+
+	{
+		auto pLtrLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.direction = TextDirection::LeftToRight) );
+		TestText text( pLtrLayout, pStyle, "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", canvas );
+		RectSPX last = pLtrLayout->charRect(&text, 6);
+		TEST_ASSERT( last.x < 64 );											// Still right to left, but at the left.
 	}
 
 	return true;

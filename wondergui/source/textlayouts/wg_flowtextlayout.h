@@ -167,6 +167,7 @@ namespace wg
 		{
 			bool		autoEllipsis		= true;
 			Caret_p		caret				= nullptr;
+			TextDirection direction			= TextDirection::Auto;
 			float		lineSpacing			= 1.f;
 			float		paragraphSpacing	= 0.f;
 			Placement	placement			= Placement::NorthWest;
@@ -204,7 +205,9 @@ namespace wg
 			spx		base;			// Offset for baseline from top of line.
 			spx		spacing;		// Offset from start of line to start of next line.
 			spx		indent;			// Indentation from block.
+			uint8_t	level;			// Bidi level of the paragraph, odd for right to left.
 		};
+
 
 		//____ Segment ________________________________________________________
 
@@ -213,7 +216,8 @@ namespace wg
 
 			Segments are sorted, never overlap and never span a line break or a tab.
 			Hidden runs and control characters are in no segment. The glyphs of a
-			segment are in visual order, which for now is the order of the text.
+			segment are in the order of the text, also for right-to-left text, where they
+			are drawn last first.
 		*/
 
 		struct Segment
@@ -228,6 +232,7 @@ namespace wg
 			spx			descend = 0;
 			spx			lineGap = 0;
 			spx			whitespaceAdvance = 0;
+			uint8_t		level = 0;					// Bidi embedding level, odd for right to left.
 			bool		bTab = false;				// A tab, with no glyphs. Its width depends on where it is.
 			bool		bSubstitute = false;		// A substituted run, shown as one cluster.
 		};
@@ -245,10 +250,25 @@ namespace wg
 			std::vector<ShapedGlyph>	glyphs;
 			std::vector<Segment>		segments;
 			std::vector<uint8_t>		charFlags;			// c_graphemeStart etc. for each byte of the text.
+			std::vector<std::pair<int,uint8_t>>	paragraphs;	// Offset of first character and bidi level of each paragraph.
 			int							scale = 0;			// Scale shaped for.
 			State						state;				// State shaped for. Only sizes depend on it.
 
-			void			clear() { glyphs.clear(); segments.clear(); charFlags.clear(); }
+			void			clear() { glyphs.clear(); segments.clear(); charFlags.clear(); paragraphs.clear(); }
+		};
+
+		// A cluster of a line in the order it is displayed, see _visualClusters().
+
+		struct VisualCluster
+		{
+			int					begin;
+			int					end;
+			int					firstGlyph;
+			int					endGlyph;
+			spx					x;					// Position from the left end of the line.
+			spx					width;				// Advances of the glyphs, or width of a tab.
+			const Segment *		pSegment;
+			bool				bRightToLeft;		// Glyphs are drawn last first, and cells right to left.
 		};
 
 		struct TextData
@@ -286,9 +306,15 @@ namespace wg
 		spx				_linePosY( const TextData * pData, int line, spx canvasHeight ) const;
 		spx				_textPosY( const TextData * pData, spx canvasHeight ) const;
 		spx				_charPosX( const TextItem * pText, int charOfs ) const;
-		spx				_charDistance( const TextItem * pText, int lineBegin, int charOfs, spx * pCellWidth = nullptr ) const;
 		static int		_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells );
 		int				_nextGrapheme( const TextData * pData, int ofs ) const;
+		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const;
+		spx				_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const;
+		bool			_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
+		RectSPX			_caretRect( const TextItem * pText, int charOfs ) const;
+		int				_caretStep( const TextItem * pText, int charOfs, bool bRight ) const;
+		void			_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const;
+		int				_lastCaretPos( const TextData * pData, const LineInfo * pLine ) const;
 		int				_prevGrapheme( const TextData * pData, int ofs ) const;
 		bool			_isWordAt( const std::string& text, int ofs ) const;
 
@@ -328,6 +354,7 @@ namespace wg
 		int				m_tabWidth = 8;
 		TextItem *		m_pFocusedText = nullptr;
 		bool			m_bAutoEllipsis = false;
+		TextDirection	m_direction = TextDirection::Auto;
 	};
 
 } // namespace wg
