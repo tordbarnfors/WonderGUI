@@ -287,6 +287,7 @@ namespace wg
 			"KeyRepeat",
 			"KeyRelease",
 			"TextInput",
+			"TextComposition",
 			"EditCommand",
 			"WheelRoll",
 			"Pick",
