@@ -144,6 +144,8 @@ Steps:
      fallback fonts, U+FE0E for one without. Spaces are taken from the first font with them,
      not the font before, as emoji fonts can have spaces of another width.
 6. OpenType features and language in `TextStyle`, variable fonts, IME composition.
+   - **Features are given by their OpenType tags** with a value (Tord, 2026-12-03), like
+     `tnum` = 1 or `liga` = 0, rather than named flags, so every feature of a font can be used.
 
 ### GPU backends
 
