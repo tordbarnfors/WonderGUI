@@ -144,6 +144,10 @@ namespace wg
 	typedef	StrongPtr<TextInputMsg>		TextInputMsg_p;
 	typedef	WeakPtr<TextInputMsg>	TextInputMsg_wp;
 
+	class TextCompositionMsg;
+	typedef	StrongPtr<TextCompositionMsg>		TextCompositionMsg_p;
+	typedef	WeakPtr<TextCompositionMsg>	TextCompositionMsg_wp;
+
 	class EditCommandMsg;
 	typedef	StrongPtr<EditCommandMsg>		EditCommandMsg_p;
 	typedef	WeakPtr<EditCommandMsg>	EditCommandMsg_wp;
@@ -615,6 +619,39 @@ namespace wg
 	protected:
 		char	m_inputId;
 		std::string	m_text;
+	};
+
+	//____ TextCompositionMsg __________________________________________________
+	/**
+		Text being composed in an input method, as for Chinese or Japanese, before it is
+		committed. It is shown in the text being edited, and replaced each time it
+		changes. Committed text comes as a TextInputMsg, and an empty composition
+		ends it without text.
+	*/
+
+	class TextCompositionMsg : public Msg
+	{
+		friend class InputHandler;
+	public:
+		//.____ Identification __________________________________________
+
+		const TypeInfo&		typeInfo(void) const override;
+		const static TypeInfo	TYPEINFO;
+
+		//.____ Content ________________________________________________________
+
+		const std::string&	text() const { return m_text; }
+		int		cursor() const { return m_cursor; }					///< Byte offset of the cursor in the text.
+		int		selectionLength() const { return m_selectionLength; }	///< Bytes selected from the cursor on, the part being converted.
+		char	inputId() const { return m_inputId; }
+
+	protected:
+		TextCompositionMsg( char inputId, std::string_view text, int cursor, int selectionLength, Widget * pWidget );
+
+		char		m_inputId;
+		std::string	m_text;
+		int			m_cursor;
+		int			m_selectionLength;
 	};
 
 	//____ EditCommandMsg ________________________________________________________

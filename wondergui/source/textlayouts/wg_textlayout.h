@@ -68,6 +68,7 @@ namespace wg
 		virtual bool		_caretVisible() const = 0;
 		virtual int			_caretOffset() const = 0;
 		virtual std::tuple<int,int>	_selectedText() const = 0;		// Begin/end of selection
+		virtual std::tuple<int,int>	_composition() const { return std::make_tuple(0,0); }	// Begin/end of text being composed in an input method.
 
 		virtual void		_mapperRequestRender() = 0;
 		virtual void		_mapperRequestRender(const RectSPX& rect) = 0;
@@ -181,6 +182,7 @@ namespace wg
 		bool				_caretVisible( const TextItem * pText ) const;
 		int					_caretOfs( const TextItem * pText ) const;
 		std::tuple<int,int>	_selection( const TextItem * pText ) const;		// Begin/end of selection
+		std::tuple<int,int>	_composition( const TextItem * pText ) const { return pText->_composition(); }
 
 		const std::string&	_text( const TextItem * pText ) const;
 		const void *		_dataBlock( const TextItem * pText) const;

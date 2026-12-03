@@ -157,7 +157,15 @@ Steps:
      same Blob share nothing but the Blob: each has its face and glyphs. The coordinates of a
      named instance are read from the font and set with the variations, as FreeType 2.14 leaves
      advances at the default for a face opened as a named instance.
-   - **IME composition for SDL3 first** (Tord), the other frameworks later.
+   - **IME composition for SDL3 first** (Tord), the other frameworks later. `TextCompositionMsg`
+     from `InputHandler::putComposition()`. `EditableText` puts what is composed into its text
+     where the caret is, replaces it as it changes and when committed text comes, and takes it
+     away if the composition ends empty or focus is lost. Keys don't edit while composing, as
+     the input method uses them. The layout underlines it (`TextItem::_composition()`). Where
+     the caret is goes to `HostBridge::setTextInputArea()`, so the window of candidates is next
+     to it. SDL3 is told that the application shows the composition
+     (`SDL_HINT_IME_IMPLEMENTED_UI`). Text input stays on for all windows, as before, rather than
+     only while an editor has focus, since applications may take `TextInputMsg` elsewhere.
 
 ### GPU backends
 

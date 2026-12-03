@@ -155,6 +155,12 @@ namespace wg
 
 		virtual bool	_caretVisible() const override { return m_editState.bCaret; }
 		virtual int		_caretOffset() const override { return m_editState.caretOfs; }
+		std::tuple<int,int>	_composition() const override { return std::make_tuple(m_compositionBegin, m_compositionBegin + m_compositionLength); }
+
+		void			_setComposition( const std::string& text, int cursor );
+		void			_endComposition();
+		void			_updateTextInputArea();
+
 		virtual std::tuple<int,int>	_selectedText() const override
 		{
 			int beg = std::min(m_editState.selectOfs,m_editState.caretOfs);
@@ -184,6 +190,10 @@ namespace wg
 		EditState		m_editState;
 		int				m_maxLines = 0;
 		int				m_maxChars = 0;
+
+		int				m_compositionBegin = 0;			// Text being composed in an input method, inserted into the text.
+		int				m_compositionLength = 0;		// Length in bytes, 0 when nothing is composed.
+		bool			m_bComposing = false;
 	};
 
 

@@ -121,6 +121,8 @@ public:
 
 	bool		requestFocus(uintptr_t windowRef) override;
 	bool		yieldFocus(uintptr_t windowRef) override;
+
+	bool		setTextInputArea(uintptr_t windowRef, const Rect& area, pts caretX) override;
 };
 
 
@@ -502,6 +504,11 @@ bool init_system()
 		g_mousePointers[i] = NULL;
 
 
+	// Text being composed in an input method (Chinese, Japanese...) comes as
+	// SDL_EVENT_TEXT_EDITING and is shown in the text, the input method shows its candidates.
+
+	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+
 	// initialize SDL video
 	if (!SDL_Init(SDL_INIT_VIDEO))
 	{
@@ -650,6 +657,19 @@ bool process_system_events(WonderApp * pApp)
 		case SDL_EVENT_TEXT_INPUT:
 			pInput->putText(e.text.text);
 			break;
+
+		case SDL_EVENT_TEXT_EDITING:
+		{
+			// SDL gives the cursor and selection in characters, WonderGUI in bytes.
+
+			std::string_view text = e.edit.text ? e.edit.text : "";
+
+			int cursor = e.edit.start < 0 ? int(text.size()) : Utf8::offsetOfCodepoint(text, e.edit.start);
+			int selectionEnd = e.edit.length <= 0 ? cursor : Utf8::offsetOfCodepoint(text, std::max(0,e.edit.start) + e.edit.length);
+
+			pInput->putComposition(text, cursor, selectionEnd - cursor);
+			break;
+		}
 
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 		case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
@@ -1255,6 +1275,20 @@ bool MyHostBridge::setClipboardText(const std::string& text )
 }
 
 //____ requestFocus() _________________________________________________________
+
+bool MyHostBridge::setTextInputArea(uintptr_t windowRef, const Rect& area, pts caretX)
+{
+	auto pWindow = reinterpret_cast<SDLWindow*>(windowRef);
+	if( !pWindow )
+		return false;
+
+	CoordF pos = pWindow->pointsToWindowCoord( area.pos() );
+	CoordF size = pWindow->pointsToWindowCoord( Coord(area.w, area.h) );
+	CoordF caret = pWindow->pointsToWindowCoord( Coord(caretX, 0) );
+
+	SDL_Rect rect = { int(pos.x), int(pos.y), std::max(1, int(size.x)), std::max(1, int(size.y)) };
+	return SDL_SetTextInputArea( pWindow->SDLWindowPtr(), &rect, int(caret.x) );
+}
 
 bool MyHostBridge::requestFocus(uintptr_t windowRef)
 {

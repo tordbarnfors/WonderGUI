@@ -21,6 +21,9 @@
 =========================================================================*/
 #include <algorithm>
 #include <wg_editabletext.h>
+#include <wg_base.h>
+#include <wg_hostbridge.h>
+#include <wg_rootpanel.h>
 #include <wax_utf8.h>
 #include <wg_msg.h>
 #include <wg_inputhandler.h>
@@ -119,7 +122,10 @@ namespace wg
 			case MsgType::KeyPress:
 			case MsgType::KeyRepeat:
 			{
-				if( m_editState.bCaret )
+				// Keys used by an input method while composing, like Backspace and the arrows,
+				// may come here too. They are for the input method.
+
+				if( m_editState.bCaret && !m_bComposing )
 				{
 					KeyMsg * p = static_cast<KeyMsg*>(pMsg);
 					ModKeys modKeys = p->modKeys();
@@ -209,8 +215,22 @@ namespace wg
 				break;
 
 			case MsgType::TextInput:
+				_endComposition();									// Committed text replaces the composition.
 				caretPut(static_cast<TextInputMsg*>(pMsg)->text() );
 				break;
+
+			case MsgType::TextComposition:
+			{
+				auto p = static_cast<TextCompositionMsg*>(pMsg);
+				if( m_editMode == TextEditMode::Editable && m_editState.bCaret )
+				{
+					if( p->text().empty() )
+						_endComposition();
+					else
+						_setComposition( p->text(), p->cursor() );
+				}
+				break;
+			}
 
 			case MsgType::EditCommand:
 			{
@@ -512,9 +532,11 @@ namespace wg
 				// Restart caret animation
 
 				_layout()->caretMove(this, m_editState.caretOfs, m_editState.caretOfs);
+				_updateTextInputArea();
 			}
 			else
 			{
+				_endComposition();
 				_requestRender(_layout()->rectForCaret(this));				
 				m_editState.bCaret = false;
 			}
@@ -1073,6 +1095,80 @@ namespace wg
 		return ret;
 	}
 
+	//____ _setComposition() ___________________________________________________
+
+	// Shows text being composed in an input method where the caret is, replacing what was
+	// composed before. It is in the text until committed or ended, and the layout
+	// underlines it.
+
+	void EditableText::_setComposition( const std::string& text, int cursor )
+	{
+		if( !m_bComposing )
+		{
+			if( hasSelection() )
+				eraseSelected();
+
+			m_compositionBegin = m_editState.caretOfs;
+			m_compositionLength = 0;
+			m_bComposing = true;
+		}
+
+		int sizeModif = _replace( m_compositionBegin, m_compositionLength, text );
+		m_compositionLength += sizeModif;
+
+		int caretOfs = m_compositionBegin + std::min( std::max(cursor, 0), m_compositionLength );
+		_moveCaret( caretOfs, MoveMethod::ApiCall );
+		_updateTextInputArea();
+	}
+
+	//____ _endComposition() ___________________________________________________
+
+	// Removes text being composed, as when committed text comes to replace it.
+
+	void EditableText::_endComposition()
+	{
+		if( !m_bComposing )
+			return;
+
+		m_bComposing = false;
+
+		int begin = m_compositionBegin;
+		int length = m_compositionLength;
+		m_compositionLength = 0;
+
+		if( length > 0 )
+			_replace( begin, length, "" );
+
+		_moveCaret( begin, MoveMethod::ApiCall );
+	}
+
+	//____ _updateTextInputArea() _______________________________________________
+
+	// Tells the host where the caret is, for the window of an input method.
+
+	void EditableText::_updateTextInputArea()
+	{
+		HostBridge * pBridge = Base::hostBridge();
+		if( !pBridge || !m_editState.bCaret )
+			return;
+
+		Root * pRoot = _widget()->_root();
+		if( !pRoot || !pRoot->isInstanceOf(RootPanel::TYPEINFO) )
+			return;
+
+		RectSPX caret = _layout()->rectForCaret(this);
+		if( m_bComposing )
+			caret = RectSPX::bounds( caret, _layout()->rectForRange(this, m_compositionBegin, m_compositionLength) );
+
+		RectSPX global = caret + _globalGeo().pos();
+		int scale = _scale();
+
+		Rect area = spxToPts( global, scale );
+		pts caretX = spxToPts( _layout()->rectForCaret(this).x + _globalGeo().x, scale ) - area.x;
+
+		pBridge->setTextInputArea( static_cast<RootPanel*>(pRoot)->windowRef(), area, caretX );
+	}
+
 	//____ _updateDisplayArea() _______________________________________________
 
 	void EditableText::_updateDisplayArea()
@@ -1092,6 +1188,9 @@ namespace wg
 		niceToHave = RectSPX::bounds(niceToHave,mustHave);
 		
 		_requestVisibility(mustHave, niceToHave);
+
+		if( m_bComposing || (m_editState.bCaret && m_state.isFocused()) )
+			_updateTextInputArea();
 	}
 
 } // namespace wg

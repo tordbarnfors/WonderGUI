@@ -55,6 +55,12 @@ namespace wg
 		
 		virtual bool		requestFocus(uintptr_t windowRef) = 0;
 		virtual bool		yieldFocus(uintptr_t windowRef) = 0;
+
+		// Where text is being edited, in points from the top left corner of the root of the
+		// window, so that the window of an input method (candidates for Chinese or Japanese
+		// text) is placed next to it. caretX is the position of the caret in it.
+
+		virtual bool		setTextInputArea(uintptr_t windowRef, const Rect& area, pts caretX) { return false; }
 	};
 }
 

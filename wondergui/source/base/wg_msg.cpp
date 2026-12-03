@@ -396,6 +396,26 @@ namespace wg
 		return TYPEINFO;
 	}
 
+	//____ TextCompositionMsg ____________________________________________________
+
+	const TypeInfo TextCompositionMsg::TYPEINFO = { "TextCompositionMsg", &Msg::TYPEINFO };
+
+	TextCompositionMsg::TextCompositionMsg( char inputId, std::string_view text, int cursor, int selectionLength, Widget * pWidget )
+	{
+		m_type				= MsgType::TextComposition;
+		m_inputId			= inputId;
+		m_text				= text;
+		m_cursor			= cursor;
+		m_selectionLength	= selectionLength;
+		m_pSource			= pWidget;
+		m_pCopyTo			= pWidget;
+	}
+
+	const TypeInfo& TextCompositionMsg::typeInfo(void) const
+	{
+		return TYPEINFO;
+	}
+
 	//____ TextInputMsg __________________________________________________________
 
 	const TypeInfo TextInputMsg::TYPEINFO = { "TextInputMsg", &Msg::TYPEINFO };

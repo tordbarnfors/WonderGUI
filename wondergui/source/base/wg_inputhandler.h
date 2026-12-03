@@ -73,6 +73,7 @@ namespace wg
 		void 		setKey(int nativeKeyCode, bool bPressed, int64_t timestamp = 0);
 
 		bool		putText(std::string_view text);			// UTF-8 encoded text.
+		bool		putComposition(std::string_view text, int cursor, int selectionLength);	// Text being composed in an input method, offsets in bytes. Empty ends it.
 
 		bool		lockHidePointer();
 		bool		unlockShowPointer();

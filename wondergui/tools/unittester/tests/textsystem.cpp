@@ -113,6 +113,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(bitmapCacheTest);
 	ADD_TEST(fontFeatureTest);
 	ADD_TEST(variableFontTest);
+	ADD_TEST(compositionTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1798,5 +1799,84 @@ bool TextSystemTest::variableFontTest(std::ostream& output)
 	TEST_ASSERT( pFirst && pLast );
 	TEST_ASSERT( pFirst->advance(m, size) != pLast->advance(m, size) );
 
+	return true;
+}
+
+//____ compositionTest() ______________________________________________________
+
+bool TextSystemTest::compositionTest(std::ostream& output)
+{
+	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+	auto pStyle = _createStyle();
+	TEST_ASSERT(pStyle != nullptr);
+
+	TextStyle_p pOldDefault = wg::Base::defaultStyle();
+	wg::Base::setDefaultStyle(pStyle);
+
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+	auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = {200,50}, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+	auto pRoot = RootPanel::create( WGBP(RootPanel, _.canvasSurface = pCanvas, _.gfxDevice = pDevice) );
+	auto pEditor = TextEditor::create();
+	pRoot->slot = pEditor;
+
+	auto pInput = wg::Base::inputHandler();
+	auto pRouter = wg::Base::msgRouter();
+
+	pInput->setFocusedWindow(pRoot);
+	pEditor->grabFocus();
+	pRouter->dispatch();
+
+	auto& editor = pEditor->editor;
+	editor.setText("ab");
+	editor.setCaretOfs(2);
+
+	// Text being composed is shown in the text where the caret is, and replaced as it changes.
+
+	pInput->putComposition("n", 1, 0);
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "abn" );
+
+	pInput->putComposition("ni", 2, 0);
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "abni" );
+	TEST_ASSERT( editor.caretOfs() == 4 );
+
+	pInput->putComposition("\xE4\xBD\xA0", 3, 0);					// ni, converted
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "ab\xE4\xBD\xA0" );
+
+	// Committed text replaces it, and an empty composition after it changes nothing.
+
+	pInput->putText("\xE4\xBD\xA0\xE5\xA5\xBD");					// nihao
+	pInput->putComposition("", 0, 0);
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "ab\xE4\xBD\xA0\xE5\xA5\xBD" );
+	TEST_ASSERT( editor.caretOfs() == 8 );
+
+	// An empty composition takes away what was composed.
+
+	pInput->putComposition("x", 1, 0);
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "ab\xE4\xBD\xA0\xE5\xA5\xBD" "x" );
+
+	pInput->putComposition("", 0, 0);
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "ab\xE4\xBD\xA0\xE5\xA5\xBD" );
+	TEST_ASSERT( editor.caretOfs() == 8 );
+
+	// Losing focus ends it too.
+
+	pInput->putComposition("y", 1, 0);
+	pRouter->dispatch();
+	pEditor->releaseFocus();
+	pRouter->dispatch();
+	TEST_ASSERT( editor.text() == "ab\xE4\xBD\xA0\xE5\xA5\xBD" );
+
+	pInput->setFocusedWindow(nullptr);
+	wg::Base::setDefaultStyle(pOldDefault);
 	return true;
 }

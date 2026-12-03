@@ -100,6 +100,17 @@ color glyph.
 
 `wax/extensions/freetypefont/wax_freetypefont.cpp` (`_renderBitmap()`)
 
+### Input methods only with the SDL3 frameworks, and not tried with a real one
+
+Text being composed in an input method (Chinese, Japanese, Korean) is shown in editors with the
+SDL3 frameworks only. The SDL2, Win32 and Cocoa frameworks, and plugins (`PluginHostBridge`),
+still only get committed text, so nothing shows while composing and the window of the input
+method isn't placed by the caret. With SDL3 it is tested with messages made by the test, not with
+an input method, as none is installed where it was written.
+
+`wonderapp/source/sdl3/main.cpp` (`SDL_EVENT_TEXT_EDITING`, `setTextInputArea()`),
+`wondergui/source/components/wg_editabletext.cpp`
+
 ### `StaticText::_setSize()` ignores a scale change if the size is the same
 
 It returns early when `size == m_size`, even if the scale changed, so the `TextLayout`

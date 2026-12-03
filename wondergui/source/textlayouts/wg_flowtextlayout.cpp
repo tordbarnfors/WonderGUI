@@ -1399,6 +1399,20 @@ namespace wg
 
 		pDevice->setTintColor( baseTint );
 
+		// Underline text being composed in an input method.
+
+		int compositionBegin, compositionEnd;
+		std::tie(compositionBegin, compositionEnd) = _composition(pText);
+		if( compositionEnd > compositionBegin )
+		{
+			std::vector<RectSPX> rects;
+			_rangeRects( pText, compositionBegin, compositionEnd, rects );
+
+			spx thickness = std::max( spx(64), align(baseAttr.size / 16) );
+			for( auto& r : rects )
+				pDevice->fill( RectSPX( canvas.x + r.x, canvas.y + r.y + r.h - thickness, r.w, thickness ), baseAttr.color );
+		}
+
 		// Render caret (if there is any)
 
 		if( _caretVisible(pText) )

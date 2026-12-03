@@ -662,6 +662,12 @@ last set on the font.
 `FreeTypeFont::Blueprint` has `namedInstance` and `variations` for variable fonts, like
 `{ fontTag("wght"), 600 }`. Create a font for each setting.
 
+Text composed in an input method comes as `TextCompositionMsg` (`MsgType::TextComposition`, after
+`TextInput`, so the numbers of the message types after it are one higher), and editors show it.
+`HostBridge` has `setTextInputArea()`, with a default that does nothing; a host bridge of your own
+can place the window of the input method with it. See KNOWN_ISSUES.md for the frameworks that
+have it.
+
 `TextStyle` has `features`, OpenType features like `{ fontTag("tnum"), 1 }`, and `language`, a
 BCP 47 tag like "ja", which picks letter forms and how lines break. `ShapeSpec` takes the same.
 

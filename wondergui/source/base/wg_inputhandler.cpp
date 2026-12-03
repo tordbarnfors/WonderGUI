@@ -235,6 +235,14 @@ namespace wg
 	}
 
 
+	//____ putComposition() ____________________________________________________
+
+	bool InputHandler::putComposition( std::string_view text, int cursor, int selectionLength )
+	{
+		Base::msgRouter()->post( new TextCompositionMsg( m_inputId, text, cursor, selectionLength, _focusedWidget() ));
+		return true;
+	}
+
 	//____ setPointer() ___________________________________________________________
 
 	void InputHandler::setPointer( Root * pRoot, Coord pos, int64_t timestamp )
