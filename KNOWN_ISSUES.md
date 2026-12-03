@@ -82,6 +82,15 @@ each time, hitting the `assert` in `_addGlyph()` in debug builds.
 
 `wax/extensions/freetypefont/wax_freetypefont.h` and `.cpp`
 
+### `BitmapCache` only keeps to its limit when the limit is set
+
+The limit given to `create()` is never checked as the cache grows: `getCacheSlot()` adds
+surfaces without looking at it, and only `setLimit()` truncates. When it does,
+`_truncateCache()` doesn't keep the lowest `creationNb` it has seen, so it removes the first
+surface of the last category that has any rather than the oldest surface.
+
+`wax/source/font/wax_bitmapcache.cpp`
+
 ### `StaticText::_setSize()` ignores a scale change if the size is the same
 
 It returns early when `size == m_size`, even if the scale changed, so the `TextLayout`
