@@ -31,49 +31,89 @@
 extern "C" {
 #endif
 
-	//____ wax_glyph ______________________________________________________________
+	//____ wax_glyphId __________________________________________________________
 
-	typedef struct wax_glyph_struct		// NOT BINARY EQUIVALENT!!!
+	typedef uint32_t wax_glyphId;					// Index of a glyph in its font, 0 for missing.
+
+	//____ wax_fontMetrics ______________________________________________________
+
+	typedef struct wax_fontMetrics_struct			// NOT BINARY EQUIVALENT!!!
 	{
-		wax_spx		advance;
-		uint32_t	kerningIndex;
-		void *		fontRef;
+		wax_spx		ascend;
+		wax_spx		descend;
+		wax_spx		lineGap;
+		wax_spx		maxAdvance;
+		wax_spx		strikethroughPos;
+		wax_spx		strikethroughThickness;
+		wax_spx		underlinePos;
+		wax_spx		underlineThickness;
+		wax_spx		whitespaceAdvance;
+	} wax_fontMetrics;
 
-		// These below are not updated by getGlyphWithoutBitmap().
+	//____ wax_glyphBitmap ______________________________________________________
 
-		wax_obj		surface;
-		wax_rectSPX	rect;
+	typedef struct wax_glyphBitmap_struct			// NOT BINARY EQUIVALENT!!!
+	{
+		int			bColor;
 		wax_spx		bearingX;
 		wax_spx		bearingY;
-	} wax_glyph;
+		wax_obj		surface;						// Not retained.
+		wax_rectSPX	rect;
+	} wax_glyphBitmap;
+
+	//____ wax_shapeSpec ________________________________________________________
+
+	typedef struct wax_shapeSpec_struct				// NOT BINARY EQUIVALENT!!!
+	{
+		int			begin;
+		int			bRightToLeft;
+		int			end;
+		const char*	language;						// BCP 47 tag or null.
+		uint32_t	script;							// ISO 15924 tag or 0.
+		wax_spx		size;
+		const char*	text;							// UTF-8, not null terminated.
+		int			textLength;						// Length of text in bytes.
+	} wax_shapeSpec;
+
+	//____ wax_shapedGlyph ______________________________________________________
+
+	typedef struct wax_shapedGlyph_struct			// Binary equivalent of wax::ShapedGlyph.
+	{
+		wax_glyphId	id;
+		int			cluster;
+		wax_spx		advance;
+		wax_spx		offsetX;
+		wax_spx		offsetY;
+	} wax_shapedGlyph;
 
 
-	//____ Rendering ____________________________________________
+	//____ Metrics ______________________________________________________________
 
-	WAX_EXPORT int		wax_setFontSize(wax_obj font, wax_spx size);
-	WAX_EXPORT wax_spx	wax_fontSize(wax_obj font);
-	WAX_EXPORT void		wax_getGlyphWithoutBitmap(wax_obj font, uint32_t chr, wax_glyph * pGlyph);
-	WAX_EXPORT void		wax_getGlyphWithBitmap(wax_obj font, uint32_t chr, wax_glyph * pGlyph);
-	WAX_EXPORT wax_spx	wax_getKerning(wax_obj font, wax_glyph * pLeftGlyph, wax_glyph * p_rightGlyph);
+	WAX_EXPORT void			wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics);
 
-	WAX_EXPORT wax_spx	wax_lineGap(wax_obj font);
-	WAX_EXPORT wax_spx	wax_whitespaceAdvance(wax_obj font);
-	WAX_EXPORT wax_spx	wax_maxAdvance(wax_obj font);
-	WAX_EXPORT wax_spx	wax_maxAscend(wax_obj font);
-	WAX_EXPORT wax_spx 	wax_maxDescend(wax_obj font);
+	//____ Glyphs _______________________________________________________________
 
-	//____ Misc ___________________________________________________________
+	WAX_EXPORT wax_glyphId	wax_getGlyphId(wax_obj font, uint32_t chr);
+	WAX_EXPORT wax_spx		wax_getGlyphAdvance(wax_obj font, wax_glyphId glyph, wax_spx size);
+	WAX_EXPORT wax_spx		wax_getKerning(wax_obj font, wax_glyphId left, wax_glyphId right, wax_spx size);
+	WAX_EXPORT int			wax_getGlyphBitmap(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap);
 
-	WAX_EXPORT int		wax_nbGlyphs(wax_obj font);
-	WAX_EXPORT int		wax_hasGlyphs(wax_obj font);
-	WAX_EXPORT int		wax_hasGlyph(wax_obj font, uint32_t chr);
-	WAX_EXPORT int		wax_isMonospace(wax_obj font);
-	WAX_EXPORT int		wax_isMonochrome(wax_obj font);
+	WAX_EXPORT wax_obj		wax_createSurfaceFromGlyph(wax_obj font, wax_glyphId glyph, wax_spx size, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
 
-	WAX_EXPORT wax_obj	wax_getBackupFont(wax_obj font);
+	//____ Shaping ______________________________________________________________
 
-	WAX_EXPORT wax_obj	wax_createSurfaceFromGlyph(wax_obj font, uint32_t chr, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
+	// Shapes with the font itself, without backup fonts. Writes at most maxGlyphs glyphs
+	// and returns the number of glyphs the text was shaped into, which may be more.
 
+	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs);
+
+	//____ Misc _________________________________________________________________
+
+	WAX_EXPORT int			wax_nbGlyphs(wax_obj font);
+	WAX_EXPORT int			wax_isMonospace(wax_obj font);
+	WAX_EXPORT int			wax_isMonochrome(wax_obj font);
+
+	WAX_EXPORT wax_obj		wax_getBackupFont(wax_obj font);
 
 
 #ifdef __cplusplus

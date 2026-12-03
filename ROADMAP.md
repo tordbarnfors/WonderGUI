@@ -51,7 +51,27 @@ with Tord 2026-12-03:
 
 Steps:
 
-1. `Font` by glyph id, shaping as a virtual, fallback by cluster.
+1. **Done:** `Font` by glyph id, shaping as a virtual, fallback by cluster. What was decided
+   on the way:
+   - **Sizes are given in each call** (Tord), so fonts are immutable but for their caches.
+     `FreeTypeFont` has an `FT_Size` for each size used, so switching size is cheap, and keeps
+     the measures of glyphs for each size as long as it lives. Sizes are rounded to whole
+     pixels, as `setSize()` did.
+   - **Glyphs are placed on whole pixels:** advances and offsets from HarfBuzz are rounded, as
+     glyph bitmaps aren't rendered at fractions of a pixel. HarfBuzz takes its advances from
+     FreeType, hinted like the bitmaps, and adds the positioning of the font to them. Kerning
+     smaller than half a pixel is lost, as it was with `FT_Get_Kerning()`.
+   - **Fonts without shaping identify glyphs by their character** (`BitmapFont`, `SysFont`).
+   - **Fallback:** `shapeWithFallback()` picks the first font of the chain with glyphs for all
+     characters of a grapheme cluster, default ignorable ones aside. Whitespace stays with the
+     font before it, and a cluster no font has gets the missing glyph (U+25A1, else `?`).
+     `fontFor()` does the same for single characters, for code that doesn't shape.
+   - **`Printer` doesn't shape;** it prints character by character with fallback and kerning.
+   - **The plugin interface keeps the old font calls** in their places, implemented by the
+     host on the new API, and has the new ones at the end, as its compatibility rules ask.
+     A `PluginFreeTypeFont` wraps the backup fonts of its font too.
+   - **Unicode segmentation is in Wax** (`Unicode::`, `wax_unicode.h`), with libunibreak, or
+     codepoints and the common combining marks without `WAX_UNICODE_TEXT`.
 2. `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by grapheme.
 3. Grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
 4. Bidi: lines reordered for display, caret and selection in mixed text, alignment to the

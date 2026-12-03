@@ -68,19 +68,21 @@ HTML is displayed as text (`MD_FLAG_NOHTML`).
 
 ### Text layout works on codepoints, not graphemes
 
-There is no shaping, grapheme clustering or bidirectional text. Combining marks and emoji
-sequences (ZWJ, skin tones, flags) are laid out and stepped over one codepoint at a time,
-and right-to-left text is displayed left-to-right. All positions are byte offsets and the
-layout decides where the caret may go, so this can be added without changing the API.
+Fonts shape text (`Font::shape()`, `shapeWithFallback()`), but `FlowTextLayout` doesn't use it
+yet: it lays out one codepoint at a time. So there is no shaping, grapheme clustering or
+bidirectional text in text components. Combining marks and emoji sequences (ZWJ, skin tones,
+flags) are laid out and stepped over one codepoint at a time, and right-to-left text is displayed
+left-to-right. All positions are byte offsets and the layout decides where the caret may go, so
+this can be added without changing the API. `NumberLayout` is shaped.
 
-### `FreeTypeFont` glyph cache misses non-integer pixel sizes
+### Color glyphs are not drawn
 
-`_findGlyph()` picks the size slot with `(size+32)/64` while `_addGlyph()` uses `size/64`.
-For sizes that aren't a whole number of pixels, like 13 pt at 150% scale (19.5 px), a glyph
-is stored in one slot and looked for in another, so it is never found and gets added again
-each time, hitting the `assert` in `_addGlyph()` in debug builds.
+`FreeTypeFont` renders glyphs into the `Alpha_8` surfaces of its `BitmapCache` only, so glyphs
+with colors of their own, like emoji, draw nothing. They are shaped and take their space. Fonts
+with only bitmaps in one size, like Noto Color Emoji, use that size whatever size is asked for.
+Step 5 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
 
-`wax/extensions/freetypefont/wax_freetypefont.h` and `.cpp`
+`wax/extensions/freetypefont/wax_freetypefont.cpp` (`_renderBitmap()`, `_sizeData()`)
 
 ### `BitmapCache` only keeps to its limit when the limit is set
 

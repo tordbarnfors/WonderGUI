@@ -45,32 +45,30 @@ namespace wg
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ______________________________________________________
+		//.____ Metrics ______________________________________________________
 
-		bool		setSize( spx size ) override;
-		spx			size() override;
+		FontMetrics	metrics( spx size ) override;
 
-		void		getGlyphWithoutBitmap(char32_t chr, Glyph& glyph) override;
-		spx			kerning(Glyph& leftGlyph, Glyph& rightGlyph) override;
+		//.____ Glyphs ________________________________________________________
 
-		spx			lineGap() override;
-		spx			whitespaceAdvance() override;
-		spx			maxAdvance() override;
-		spx			maxAscend() override;
-		spx			maxDescend() override;
+		GlyphId		glyphId( char32_t character ) override;
+		spx			advance( GlyphId glyph, spx size ) override;
+		spx			kerning( GlyphId left, GlyphId right, spx size ) override;
+
+		//.____ Shaping _______________________________________________________
+
+		void		shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 
 		int			nbGlyphs() override;
-		bool		hasGlyphs() override;
-		bool		hasGlyph( char32_t chr ) override;
 		bool		isMonospace() override;
+		bool		isMonochrome() override;
 
 		inline wax_obj	cObject() { return m_cFont; }
 
-
 	protected:
-		PluginFont( wax_obj cFont );
+		PluginFont( wax_obj cFont, Font * pBackupFont );
 		~PluginFont();
 
 		wax_obj		m_cFont;

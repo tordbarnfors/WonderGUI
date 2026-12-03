@@ -67,6 +67,9 @@ Then, on v4:
 - [ ] Edgemaps: a row for each sample where there was a column, see "Edgemaps". Record streams
       anew.
 - [ ] Rebuild plugins together with their hosts.
+- [ ] Fonts: pass the size to each call instead of `setSize()`, and look up glyphs by
+      `GlyphId`, see "Fonts". Give `Printer` its size with `setFontSize()`.
+- [ ] Targets that compile the `freetypefont` sources themselves link `harfbuzz::harfbuzz`.
 
 ## Build and repository layout
 
@@ -178,6 +181,17 @@ add_subdirectory(<wg>/wondergui)
 
 `freetypefont` finds or fetches FreeType itself now, and stops with an error if it can do
 neither. `wgdebugger` needs `WG_ROOT` set to the repository root, where it used to be `src/`.
+
+### HarfBuzz, SheenBidi and libunibreak
+
+`freetypefont` shapes text with HarfBuzz, which it finds (`find_package(harfbuzz CONFIG)`) or
+fetches like FreeType. A target that compiles `WAXFREETYPEFONT_SOURCES` itself, as a plugin does,
+links `harfbuzz::harfbuzz` beside `Freetype::Freetype`.
+
+Wax compiles SheenBidi and libunibreak from `thirdparty/` in. They are in `WAX_SOURCES` and
+`WAX_INCDIRS`, so a target that compiles the Wax sources itself gets them, and must have C
+enabled. `-DWAX_UNICODE_TEXT=OFF` leaves them out, for the smallest targets: text is then segmented
+by codepoint.
 
 ### SDL3, and no SDL_image
 
@@ -585,6 +599,65 @@ enum class TextDecoration : uint8_t { None = 0, Underline = 1, Strikethrough = 2
 
 Styles inside the prefix and suffix strings of `BasicNumberLayout` were used. They are now set
 with `prefixStyle` and `suffixStyle` in its Blueprint.
+
+### Fonts
+
+Fonts have no size of their own any more: each call takes the size, in spx, so a font can be
+shared without one user changing it for another. Glyphs are looked up by `GlyphId`, their index in
+the font, since shaping gives glyphs that have no character, like ligatures and the forms of
+Arabic letters. `Glyph` is gone.
+
+| breaking-changes | v4 |
+|---|---|
+| `pFont->setSize(size)` and `pFont->size()` | gone; pass the size to each call |
+| `maxAscend()`, `maxDescend()`, `lineGap()`, `whitespaceAdvance()`, `maxAdvance()` | `metrics(size)`, a `FontMetrics` with `ascend`, `descend`, `lineGap`, `whitespaceAdvance`, `maxAdvance`, and the place of underline and strikethrough |
+| `getGlyphWithoutBitmap(chr, glyph)` | `glyphId(chr)` and `advance(glyphId, size)` |
+| `getGlyphWithBitmap(chr, glyph)` | `glyphBitmap(glyphId, size, bitmap)`, false if the glyph draws nothing |
+| `kerning(leftGlyph, rightGlyph)` | `kerning(leftId, rightId, size)` |
+| `hasGlyph(chr)`, `hasGlyphs()` | `glyphId(chr) != 0`, `nbGlyphs() > 0` |
+| `getGlyphAsSurface(chr, bp, factory)` | `glyphAsSurface(glyphId, size, bp, factory)` |
+| `setBackupFont()` (deprecated) | gone; give `backupFont` when creating the font |
+| `BitmapFont::size()` | still there: the size its glyphs were drawn for |
+
+The old calls looked in the backup fonts when the font had no glyph. `glyphId()` and the others
+don't: `fontFor(chr, glyphId)` gives the first of the font and its backup fonts with a glyph.
+
+```cpp
+// before
+pFont->setSize(size);
+Glyph glyph;
+pFont->getGlyphWithBitmap(chr, glyph);
+if( glyph.pSurface )
+{
+	pDevice->setBlitSource(glyph.pSurface);
+	pDevice->blit(pos + CoordSPX(glyph.bearingX, glyph.bearingY), glyph.rect);
+}
+pos.x += glyph.advance;
+
+// after
+GlyphId id;
+Font * pGlyphFont = pFont->fontFor(chr, id);
+if( pGlyphFont )
+{
+	GlyphBitmap bitmap;
+	if( pGlyphFont->glyphBitmap(id, size, bitmap) )
+	{
+		pDevice->setBlitSource(bitmap.pSurface);
+		pDevice->blit(pos + CoordSPX(bitmap.bearingX, bitmap.bearingY), bitmap.rect);
+	}
+	pos.x += pGlyphFont->advance(id, size);
+}
+```
+
+Text that may need shaping goes through `shapeWithFallback()` instead, which picks a font for
+each grapheme cluster and gives positioned glyphs in runs of one font. `NumberLayout` does so.
+
+A `Font` subclass of your own implements `metrics()`, `glyphId()`, `advance()`, `kerning()`,
+`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. `shape()` has a default that maps characters
+to glyphs one to one.
+
+`Printer` has a font size of its own, `setFontSize()`, 10 pixels unless set. It printed at the size
+last set on the font.
 
 ## Widgets
 
@@ -1027,6 +1100,19 @@ Every `wg_` function and type of the graphics library is `wax_`, and every `WG_`
 
 New: `wax_surfaceIsContentLost()`, `wax_declineSurfaceRestore()`, `wax_dropSurfaceRestorer()`.
 
+The font functions follow the C++ API (see [Fonts](#fonts)):
+
+| breaking-changes | v4 |
+|---|---|
+| `wax_glyph`, `wax_setFontSize()`, `wax_fontSize()` | gone |
+| `wax_getGlyphWithoutBitmap()`, `wax_getGlyphWithBitmap()` | `wax_getGlyphId()`, `wax_getGlyphAdvance()`, `wax_getGlyphBitmap()` |
+| `wax_getKerning(font, glyph, glyph)` | `wax_getKerning(font, leftId, rightId, size)` |
+| `wax_lineGap()`, `wax_whitespaceAdvance()`, `wax_maxAdvance()`, `wax_maxAscend()`, `wax_maxDescend()` | `wax_getFontMetrics(font, size, &metrics)` |
+| `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getGlyphId()`, `wax_nbGlyphs()` |
+| `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
+
+New: `wax_shapeText()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`.
+
 Functions that create objects return NULL on failure, where they crashed: creating a FreeType
 font without a blob, a surface from a missing glyph, reading a surface from bad data, and creating
 edgemaps, surfaces, mirror surfaces and canvas layers from an invalid Blueprint. Check for NULL.
@@ -1047,12 +1133,18 @@ together.** A new plugin refuses to start in an old host.
 - `baggage` and `finalizer` in the Blueprint of a plugin's surface are lost. Set them on the
   surface afterwards.
 
+The font calls of the plugin interface have the calls of the new Font API at the end. The old
+calls keep their places and still work for plugins built with them: the host keeps the size such
+a plugin sets on a font, and looks in the backup fonts as before. A `PluginFreeTypeFont` now wraps
+the backup fonts of its font as well, since fallback is done on the side that lays out the text.
+
 ### C# wrapper
 
 It is in `wax/wrappers/c-sharp/Wax/Wax.csproj`, `namespace Wax`. `GfxBase` is `Base`, `GfxBackend`
 is `Backend`, `GfxDevice` is `Device`, `Printer.SetGfxDevice()` is `SetDevice()` and
 `SetDefaultGfxDevice()` is `SetDefaultDevice()`. `Surface.IsContentLost()` and
-`Surface.DropRestorer()` are new. It doesn't build on v4, nor on breaking-changes (see
+`Surface.DropRestorer()` are new. `Font.SetSize()` and `Glyph` are gone; `Font.Metrics()`,
+`GlyphId()`, `Advance()`, `Kerning()` and `Printer.SetFontSize()` are new. It doesn't build on v4, nor on breaking-changes (see
 KNOWN_ISSUES.md).
 
 ## Changes that compile but behave differently
@@ -1065,6 +1157,8 @@ The compiler finds none of these. Go through them after your code compiles.
 | `text().length()` and `StaticText::length()` are bytes | counts are too high for text that isn't ASCII | [Text](#offsets-are-bytes) |
 | `TextDecoration` is a bitmask | stored values change meaning, `==` fails for combinations, stacked styles combine | [Text](#textdecoration-is-a-bitmask) |
 | `PlainTextLayout` draws underlines and moves by word | text looks and behaves differently | [Text](#basictextlayout-is-plaintextlayout) |
+| `Printer` prints at its own font size, 10 pixels by default | other text size | [Text](#fonts) |
+| Number layouts are shaped, with kerning of the GPOS table | numbers a pixel narrower or wider | [Text](#fonts) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |
 | `Color8` from a named `Color` before `Base::init()` | transparent black | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |

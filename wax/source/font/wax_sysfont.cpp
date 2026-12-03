@@ -127,64 +127,67 @@ namespace wax
 		return TYPEINFO;
 	}
 
-	//____ getGlyphWithoutBitmap() ____________________________________________
+	//____ metrics() ________________________________________________________
 
-	void SysFont::getGlyphWithoutBitmap(char32_t chr, Glyph& glyph)
+	// Glyphs of 14x16 pixels at any size.
+
+	FontMetrics SysFont::metrics( spx size )
 	{
-		if (chr > 32 && chr < 127)
-		{
-			glyph.advance = 14 * 64;
-			glyph.kerningIndex = 0;
-			glyph.fontRef = this;
-		}
-		else
-		{
-			glyph.advance = 0;
-			glyph.kerningIndex = 0;
-			glyph.fontRef = nullptr;
-		}
+		FontMetrics m;
+		m.ascend					= 12*64;
+		m.descend					= 2*64;
+		m.lineGap					= 2*64;
+		m.maxAdvance				= 14*64;
+		m.whitespaceAdvance			= 14*64;
+		m.underlinePos				= 64;
+		m.underlineThickness		= 64;
+		m.strikethroughPos			= -5*64;
+		m.strikethroughThickness	= 64;
+		return m;
 	}
 
-	//____ getGlyphWithBitmap() _______________________________________________
+	//____ glyphId() __________________________________________________________
 
-	void SysFont::getGlyphWithBitmap(char32_t chr, Glyph& glyph)
+	// Glyphs are identified by their character, printable ASCII only.
+
+	GlyphId SysFont::glyphId( char32_t character )
 	{
-		if (chr > 32 && chr < 127)
-		{
-			glyph.advance = 14 * 64;
-			glyph.kerningIndex = 0;
-			glyph.fontRef = this;
-			glyph.pSurface = m_pSurface;
-			glyph.bearingX = 0;
-			glyph.bearingY = -12*64;
-			glyph.rect.x = ((chr - 32) % 32) * 16 * 64;
-			glyph.rect.y = ((chr - 32) / 32) * 16 * 64;
-			glyph.rect.w = 14 * 64;
-			glyph.rect.h = 16 * 64;
-		}
-		else
-		{
-			glyph.advance = 0;
-			glyph.kerningIndex = 0;
-			glyph.fontRef = nullptr;
-			glyph.pSurface = nullptr;
-		}
+		return (character > 32 && character < 127) ? GlyphId(character) : 0;
+	}
 
+	//____ advance() __________________________________________________________
+
+	spx SysFont::advance( GlyphId glyph, spx size )
+	{
+		return (glyph > 32 && glyph < 127) ? 14*64 : 0;
 	}
 
 	//____ kerning() __________________________________________________________
 
-	spx SysFont::kerning(Glyph& leftGlyph, Glyph& rightGlyph)
+	spx SysFont::kerning( GlyphId left, GlyphId right, spx size )
 	{
 		return 0;
 	}
 
-	//____ hasGlyph() _________________________________________________
+	//____ glyphBitmap() ______________________________________________________
 
-	bool SysFont::hasGlyph(char32_t chr)
+	bool SysFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
-		return (chr > 32 && chr < 127);
+		if( glyph <= 32 || glyph >= 127 )
+		{
+			bitmap.pSurface = nullptr;
+			return false;
+		}
 
+		bitmap.bColor	= false;
+		bitmap.pSurface	= m_pSurface;
+		bitmap.bearingX	= 0;
+		bitmap.bearingY	= -12*64;
+		bitmap.rect.x	= ((glyph - 32) % 32) * 16 * 64;
+		bitmap.rect.y	= ((glyph - 32) / 32) * 16 * 64;
+		bitmap.rect.w	= 14 * 64;
+		bitmap.rect.h	= 16 * 64;
+		return true;
 	}
 
 } // namespace

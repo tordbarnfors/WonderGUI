@@ -57,6 +57,16 @@ wax_obj wax_printerFont(wax_obj printer)
 	return reinterpret_cast<wax_obj>(static_cast<Object*>(getPtr(printer)->font().rawPtr()));
 }
 
+void wax_setPrinterFontSize( wax_obj printer, wax_spx size )
+{
+	getPtr(printer)->setFontSize(size);
+}
+
+wax_spx wax_printerFontSize( wax_obj printer )
+{
+	return getPtr(printer)->fontSize();
+}
+
 
 void wax_setPrinterOrigo( wax_obj printer, wax_coordSPX coord )
 {

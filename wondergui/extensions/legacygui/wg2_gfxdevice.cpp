@@ -290,12 +290,12 @@ void WgGfxDevice::_printEllipsisTextSpan( wg::GfxDevice * pDevice, WgPen& pen, c
 
 	Uint16	ellipsisChar = int(WgExtChar::Ellipsis);
 	ellipsisWidth = 0;
-	wg::Glyph ellipsis;
-	pen.GetFont()->getGlyphWithBitmap( int(WgExtChar::Ellipsis), ellipsis );
+	WgGlyph ellipsis;
+	WgGetGlyph( pen.GetFont(), pen.GetSize(), int(WgExtChar::Ellipsis), ellipsis, true );
 
 	if( !ellipsis.fontRef )
 	{
-		pen.GetFont()->getGlyphWithBitmap( '.', ellipsis );
+		WgGetGlyph( pen.GetFont(), pen.GetSize(), '.', ellipsis, true );
 		ellipsisChar = '.';
 	}
 
@@ -348,7 +348,7 @@ void WgGfxDevice::_printEllipsisTextSpan( wg::GfxDevice * pDevice, WgPen& pen, c
 
 		WgCoord savedPos = pen.GetPos();
 		pen.ApplyKerning();
-		wg::Glyph glyph = pen.GetGlyph();
+		WgGlyph glyph = pen.GetGlyph();
         if( pen.GetPosX() +  glyph.advance/64 + ellipsisWidth > endX )
 		{
 			pen.SetPos( savedPos );

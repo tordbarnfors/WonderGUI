@@ -1499,8 +1499,8 @@ int WgText::_countWriteSoftLines( int maxWidth, const wg::Char * pStart, WgTextL
 					// Check so a hyphen will fit on the line as well, otherwise we can't break here.
 					// We don't take kerning into account here, not so important.
 
-					wg::Glyph hyphen;
-					pen.GetFont()->getGlyphWithoutBitmap( '-', hyphen );
+					WgGlyph hyphen;
+					WgGetGlyph( pen.GetFont(), pen.GetSize(), '-', hyphen, false );
                     if( !hyphen.fontRef || (pen.GetPosX() + hyphen.advance/64) > maxWidth )
 						break;			// Can't break here, hyphen wouldn't fit on line.
 				}

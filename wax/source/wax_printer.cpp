@@ -172,7 +172,9 @@ namespace wax
 
 	void Printer::tab()
 	{
-		spx tablen = m_pFont->whitespaceAdvance() * m_tabSize;
+		spx tablen = m_pFont->metrics(m_fontSize).whitespaceAdvance * m_tabSize;
+		if( tablen <= 0 )
+			return;
 		m_cursorPos.x = m_cursorPos.x - (m_cursorPos.x % tablen) + tablen;
 	}
 
@@ -195,7 +197,7 @@ namespace wax
 		if( m_pFont )
 		{
 			m_cursorPos.x = m_cursorOrigo.x;
-			m_cursorPos.y += m_pFont->maxAscend() + m_pFont->maxDescend() + m_pFont->lineGap();
+			m_cursorPos.y += _lineHeight(m_fontSize);
 		}
 	}
 
@@ -204,13 +206,10 @@ namespace wax
 		if( m_pFont )
 		{
 			m_cursorPos.x = m_cursorOrigo.x;
-			spx oldSize = m_pFont->size();
-			m_pFont->setSize(maxFontSizeThisLine);
-			m_cursorPos.y += m_pFont->maxDescend() + m_pFont->lineGap();
-			m_pFont->setSize(maxFontSizeNextLine);
-			m_cursorPos.y += m_pFont->maxAscend();
-			m_pFont->setSize(oldSize);
-			
+
+			FontMetrics thisLine = m_pFont->metrics(maxFontSizeThisLine);
+			m_cursorPos.y += thisLine.descend + thisLine.lineGap;
+			m_cursorPos.y += m_pFont->metrics(maxFontSizeNextLine).ascend;
 		}
 	}
 
@@ -291,7 +290,7 @@ namespace wax
 	spx Printer::lineHeight()
 	{
 		if( m_pFont )
-			return m_pFont->maxAscend() + m_pFont->maxDescend() + m_pFont->lineGap();
+			return _lineHeight(m_fontSize);
 		else
 			return 0;
 	}
@@ -378,7 +377,7 @@ namespace wax
 
 		CoordSPX pos = box.pos();
 		pos.y += (box.h - wholeTextSize.h) * yMul / 2;
-		pos.y += m_pFont->maxAscend();
+		pos.y += m_pFont->metrics(m_fontSize).ascend;
 		
 		return _printAligned(pos, box.w, alignment, pText);
 	}
@@ -389,14 +388,13 @@ namespace wax
 	{
 		if( !m_pGfxDevice || !m_pFont )
 			return pos;
-				
-		Glyph	glyphs[2];
 
-		Glyph * pPrevGlyph = &glyphs[0];
-		Glyph * pGlyph = &glyphs[1];
-		
-		pPrevGlyph->fontRef = nullptr;
-		
+		FontMetrics metrics = m_pFont->metrics(m_fontSize);
+		spx			lineHeight = metrics.ascend + metrics.descend + metrics.lineGap;
+
+		Font *		pPrevFont = nullptr;
+		GlyphId		prevGlyph = 0;
+
 		const char * p = pBegin;
 		while( p != pEnd )
 		{
@@ -405,51 +403,62 @@ namespace wax
 			if( chr <= 32 )
 			{
 				if( chr == 32 )	// SPACE
-					pos.x += m_pFont->whitespaceAdvance();
+					pos.x += metrics.whitespaceAdvance;
 				else if( chr == 10 )	// LF
 				{
 					pos.x = origoX;
-					pos.y += m_pFont->maxAscend() + m_pFont->maxDescend() + m_pFont->lineGap();
+					pos.y += lineHeight;
 				}
 				else if( chr == 9 )	// TAB
 				{
-					spx tablen = m_pFont->whitespaceAdvance()*m_tabSize;
-					pos.x = pos.x - ((pos.x-origoX) % tablen) + tablen;
+					spx tablen = metrics.whitespaceAdvance*m_tabSize;
+					if( tablen > 0 )
+						pos.x = pos.x - ((pos.x-origoX) % tablen) + tablen;
 				}
 				else if( chr == 0 )
 				{
 					return pos;
 				}
-					
-				pPrevGlyph->fontRef = nullptr;
+
+				pPrevFont = nullptr;
 			}
 			 else
 			{
-				m_pFont->getGlyphWithBitmap(chr, *pGlyph);
-				
-				if( pGlyph->fontRef && pPrevGlyph->fontRef )
-					pos.x += m_pFont->kerning(*pPrevGlyph, *pGlyph);
-				
-				if( bWrap && (pos.x + pGlyph->advance > m_lineWidth ) )
+				GlyphId glyph;
+				Font * pFont = m_pFont->fontFor(chr, glyph);
+				if( !pFont )
+				{
+					pPrevFont = nullptr;
+					continue;
+				}
+
+				if( pFont == pPrevFont )
+					pos.x += pFont->kerning(prevGlyph, glyph, m_fontSize);
+
+				spx advance = pFont->advance(glyph, m_fontSize);
+
+				if( bWrap && (pos.x + advance > m_lineWidth ) )
 				{
 					pos.x = origoX + wrappedLinesIndent;
-					pos.y += m_pFont->maxAscend() + m_pFont->maxDescend() + m_pFont->lineGap();
+					pos.y += lineHeight;
 				}
-								
-				if (pGlyph->pSurface)
+
+				GlyphBitmap bitmap;
+				if( pFont->glyphBitmap(glyph, m_fontSize, bitmap) )
 				{
 					CoordSPX blitPos = pos;
-					blitPos.x += pGlyph->bearingX;
-					blitPos.y += pGlyph->bearingY;
-				
-					m_pGfxDevice->setBlitSource(pGlyph->pSurface);
-					m_pGfxDevice->blit(blitPos,pGlyph->rect);
+					blitPos.x += bitmap.bearingX;
+					blitPos.y += bitmap.bearingY;
+
+					m_pGfxDevice->setBlitSource(bitmap.pSurface);
+					m_pGfxDevice->blit(blitPos,bitmap.rect);
 				}
 
-				pos.x += pGlyph->advance;
+				pos.x += advance;
 
+				pPrevFont = pFont;
+				prevGlyph = glyph;
 			}
-			std::swap(pGlyph,pPrevGlyph);
 		}
 		return pos;
 	}
@@ -471,7 +480,7 @@ namespace wax
 			
 			_print(printPos, pBegin, pEnd, printPos.x );
 			pos.y += lineSize.h;
-			pos.y += m_pFont->lineGap();
+			pos.y += m_pFont->metrics(m_fontSize).lineGap;
 			
 			pBegin = pEnd;
 
@@ -544,19 +553,17 @@ namespace wax
 	{
 		if( !m_pGfxDevice || !m_pFont )
 			return SizeSPX();
-				
-		Glyph	glyphs[2];
 
-		Glyph * pPrevGlyph = &glyphs[0];
-		Glyph * pGlyph = &glyphs[1];
-		
-		pPrevGlyph->fontRef = nullptr;
-	
+		FontMetrics metrics = m_pFont->metrics(m_fontSize);
+
+		Font *		pPrevFont = nullptr;
+		GlyphId		prevGlyph = 0;
+
 		CoordSPX pos;
-		pos.y += m_pFont->maxAscend();
-		
+		pos.y += metrics.ascend;
+
 		spx maxX = 0;
-		
+
 		const char * p = pBegin;
 		while( p != pEnd && * p != 0 )
 		{
@@ -565,49 +572,79 @@ namespace wax
 			if( chr <= 32 )
 			{
 				if( chr == 32 )	// SPACE
-					pos.x += m_pFont->whitespaceAdvance();
+					pos.x += metrics.whitespaceAdvance;
 				else if( chr == 10 )	// LF
 				{
 					pos.x = 0;
-					pos.y += m_pFont->maxDescend() + m_pFont->lineGap() + m_pFont->maxAscend();
+					pos.y += metrics.descend + metrics.lineGap + metrics.ascend;
 				}
 				else if( chr == 9 )	// TAB
 				{
-					spx tablen = m_pFont->whitespaceAdvance()*m_tabSize;
-					pos.x = pos.x - (pos.x % tablen) + tablen;
+					spx tablen = metrics.whitespaceAdvance*m_tabSize;
+					if( tablen > 0 )
+						pos.x = pos.x - (pos.x % tablen) + tablen;
 				}
-					
-				pPrevGlyph->fontRef = nullptr;
+
+				pPrevFont = nullptr;
 			}
 			 else
 			{
-				m_pFont->getGlyphWithoutBitmap(chr, *pGlyph);
+				GlyphId glyph;
+				Font * pFont = m_pFont->fontFor(chr, glyph);
+				if( !pFont )
+				{
+					pPrevFont = nullptr;
+					continue;
+				}
 
-				spx newPosX = pos.x;
-				
-				newPosX += pGlyph->advance;
-				if( pGlyph->fontRef && pPrevGlyph->fontRef )
-					newPosX += m_pFont->kerning(*pPrevGlyph, *pGlyph);
-				
+				spx advance = pFont->advance(glyph, m_fontSize);
+
+				spx newPosX = pos.x + advance;
+				if( pFont == pPrevFont )
+					newPosX += pFont->kerning(prevGlyph, glyph, m_fontSize);
+
 				if( bWrap && newPosX > m_lineWidth )
 				{
 					if( pos.x > maxX )
 						maxX = pos.x;
-					pos.x = wrappedLinesIndent + pGlyph->advance;
-					pos.y += m_pFont->maxDescend() + m_pFont->lineGap() + m_pFont->maxAscend();
+					pos.x = wrappedLinesIndent + advance;
+					pos.y += metrics.descend + metrics.lineGap + metrics.ascend;
 				}
 				else
 					pos.x = newPosX;
-				
+
 				if( pos.x > maxX )
 					maxX = pos.x;
+
+				pPrevFont = pFont;
+				prevGlyph = glyph;
 			}
-			std::swap(pGlyph,pPrevGlyph);
 		}
 
-		pos.y += m_pFont->maxDescend();
-		
+		pos.y += metrics.descend;
+
 		return SizeSPX(maxX, pos.y);
+	}
+
+	//____ _lineHeight() __________________________________________________________
+
+	spx Printer::_lineHeight( spx fontSize )
+	{
+		FontMetrics metrics = m_pFont->metrics(fontSize);
+		return metrics.ascend + metrics.descend + metrics.lineGap;
+	}
+
+	//____ setFontSize() __________________________________________________________
+	/**
+	* @brief Set the size of the font for following prints.
+	*
+	* @param size	Size in spx, 10 pixels (640 spx) by default. Fonts with only one
+	*				size, like BitmapFont, ignore it.
+	*/
+
+	void Printer::setFontSize( spx size )
+	{
+		m_fontSize = size;
 	}
 
 

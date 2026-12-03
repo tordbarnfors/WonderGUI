@@ -597,9 +597,9 @@ void WgTextDisplay::_bringCursorInView()
 
 	int size = int(attr.size) * m_scale >> WG_SCALE_BINALS;
 
-    attr.pFont->setSize(size);
-    int glyphHeight = attr.pFont->maxAdvance()/64 + attr.pFont->maxDescend()/64;
-    int glyphWidth = attr.pFont->whitespaceAdvance()/64;
+    wg::FontMetrics metrics = attr.pFont->metrics(size);
+    int glyphHeight = metrics.maxAdvance/64 + metrics.descend/64;
+    int glyphWidth = metrics.whitespaceAdvance/64;
 
 	if(m_pSkin)
 		cursorPos += _skinContentOfs( m_pSkin, m_state, m_scale);

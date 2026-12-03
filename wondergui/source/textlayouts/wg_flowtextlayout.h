@@ -224,7 +224,7 @@ namespace wg
 		SizeSPX			_layoutLines( const TextItem * pText, const TextData * pData, int scale, State state, spx maxLineWidth, std::vector<LineInfo> * pLines ) const;
 
 		Caret *			_caret() const;
-		spx				_eolCaretWidth( Font * pFont, int scale ) const;
+		spx				_eolCaretWidth( const FontMetrics& metrics, int scale ) const;
 
 		const Run *		_runAt( const TextData * pData, int ofs ) const;
 		const Block *	_blockAt( const TextData * pData, int ofs ) const;

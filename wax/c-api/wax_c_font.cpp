@@ -23,114 +23,91 @@
 #include <wax_c_internal.h>
 #include <wax_font.h>
 
+#include <algorithm>
+#include <cstring>
+
 using namespace wax;
 
 inline Font* getPtr(wax_obj obj) {
 	return static_cast<Font*>(reinterpret_cast<Object*>(obj));
 }
 
-int wax_setFontSize(wax_obj font, wax_spx size)
+static_assert( sizeof(wax_shapedGlyph) == sizeof(ShapedGlyph), "wax_shapedGlyph must match ShapedGlyph" );
+
+void wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
 {
-	return getPtr(font)->setSize((spx)size);
+	FontMetrics m = getPtr(font)->metrics(size);
+
+	pMetrics->ascend				= m.ascend;
+	pMetrics->descend				= m.descend;
+	pMetrics->lineGap				= m.lineGap;
+	pMetrics->maxAdvance			= m.maxAdvance;
+	pMetrics->strikethroughPos		= m.strikethroughPos;
+	pMetrics->strikethroughThickness= m.strikethroughThickness;
+	pMetrics->underlinePos			= m.underlinePos;
+	pMetrics->underlineThickness	= m.underlineThickness;
+	pMetrics->whitespaceAdvance		= m.whitespaceAdvance;
 }
 
 
-wax_spx wax_fontSize(wax_obj font)
+wax_glyphId wax_getGlyphId(wax_obj font, uint32_t chr)
 {
-	return getPtr(font)->size();
+	return getPtr(font)->glyphId(chr);
 }
 
 
-void wax_getGlyphWithoutBitmap(wax_obj font, uint32_t chr, wax_glyph* pGlyph)
+wax_spx wax_getGlyphAdvance(wax_obj font, wax_glyphId glyph, wax_spx size)
 {
-	Glyph glyph;
-
-	getPtr(font)->getGlyphWithoutBitmap(chr, glyph);
-
-	pGlyph->advance = glyph.advance;
-	pGlyph->kerningIndex = glyph.kerningIndex;
-	pGlyph->fontRef = glyph.fontRef;
+	return getPtr(font)->advance(glyph, size);
 }
 
 
-void wax_getGlyphWithBitmap(wax_obj font, uint32_t chr, wax_glyph* pGlyph)
+wax_spx wax_getKerning(wax_obj font, wax_glyphId left, wax_glyphId right, wax_spx size)
 {
-	Glyph glyph;
-
-	getPtr(font)->getGlyphWithBitmap(chr, glyph);
-
-	pGlyph->advance = glyph.advance;
-	pGlyph->kerningIndex = glyph.kerningIndex;
-	pGlyph->fontRef = glyph.fontRef;
-	pGlyph->bearingX = glyph.bearingX;
-	pGlyph->bearingY = glyph.bearingY;
-	pGlyph->rect = * (wax_rectSPX*) &glyph.rect;
-	pGlyph->surface = static_cast<Object*>(glyph.pSurface.rawPtr());
+	return getPtr(font)->kerning(left, right, size);
 }
 
 
-wax_spx wax_getKerning(wax_obj font, wax_glyph* pLeftGlyph, wax_glyph* pRightGlyph)
+int wax_getGlyphBitmap(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap)
 {
-	Glyph left, right;
+	GlyphBitmap bitmap;
+	bool bDraws = getPtr(font)->glyphBitmap(glyph, size, bitmap);
 
-	left.advance = pLeftGlyph->advance;
-	left.kerningIndex = pLeftGlyph->kerningIndex;
-	left.fontRef = pLeftGlyph->fontRef;
-
-	right.advance = pRightGlyph->advance;
-	right.kerningIndex = pRightGlyph->kerningIndex;
-	right.fontRef = pRightGlyph->fontRef;
-
-	return (wax_spx) getPtr(font)->kerning(left, right);
+	pBitmap->bColor		= bitmap.bColor;
+	pBitmap->bearingX	= bitmap.bearingX;
+	pBitmap->bearingY	= bitmap.bearingY;
+	pBitmap->rect		= * (wax_rectSPX*) &bitmap.rect;
+	pBitmap->surface	= static_cast<Object*>(bitmap.pSurface.rawPtr());
+	return bDraws;
 }
 
 
-wax_spx wax_lineGap(wax_obj font)
+int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs)
 {
-	return (wax_spx)getPtr(font)->lineGap();
-}
+	ShapeSpec spec;
+	spec.begin			= pSpec->begin;
+	spec.bRightToLeft	= pSpec->bRightToLeft != 0;
+	spec.end			= pSpec->end;
+	spec.language		= pSpec->language;
+	spec.script			= pSpec->script;
+	spec.size			= pSpec->size;
+	spec.text			= std::string_view( pSpec->text, pSpec->textLength );
 
+	std::vector<ShapedGlyph> glyphs;
+	getPtr(font)->shape( spec, glyphs );
 
-wax_spx wax_whitespaceAdvance(wax_obj font)
-{
-	return (wax_spx)getPtr(font)->whitespaceAdvance();
-}
+	int nbGlyphs = int(glyphs.size());
+	int nbCopy = std::min( nbGlyphs, maxGlyphs );
+	if( nbCopy > 0 )
+		std::memcpy( pGlyphs, glyphs.data(), nbCopy * sizeof(wax_shapedGlyph) );
 
-
-wax_spx wax_maxAdvance(wax_obj font)
-{
-	return (wax_spx)getPtr(font)->maxAdvance();
-}
-
-
-wax_spx wax_maxAscend(wax_obj font)
-{
-	return (wax_spx)getPtr(font)->maxAscend();
-}
-
-
-wax_spx wax_maxDescend(wax_obj font)
-{
-	return (wax_spx)getPtr(font)->maxDescend();
+	return nbGlyphs;
 }
 
 
 int wax_nbGlyphs(wax_obj font)
 {
 	return getPtr(font)->nbGlyphs();
-
-}
-
-
-int wax_hasGlyphs(wax_obj font)
-{
-	return getPtr(font)->hasGlyphs();
-}
-
-
-int wax_hasGlyph(wax_obj font, uint32_t chr)
-{
-	return getPtr(font)->hasGlyph(chr);
 }
 
 
@@ -153,13 +130,13 @@ wax_obj wax_getBackupFont(wax_obj font)
 }
 
 
-wax_obj wax_createSurfaceFromGlyph(wax_obj font, uint32_t chr, const wax_surfaceBP* blueprint, wax_obj surfaceFactory)
+wax_obj wax_createSurfaceFromGlyph(wax_obj font, wax_glyphId glyph, wax_spx size, const wax_surfaceBP* blueprint, wax_obj surfaceFactory)
 {
 	Surface::Blueprint bp;
 
 	convertSurfaceBlueprint(&bp, blueprint);
 
-	auto p = getPtr(font)->getGlyphAsSurface(chr, bp, static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(surfaceFactory)));
+	auto p = getPtr(font)->glyphAsSurface(glyph, size, bp, static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(surfaceFactory)));
 	if( !p )
 		return nullptr;
 

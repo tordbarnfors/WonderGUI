@@ -48,27 +48,20 @@ namespace wax
 		const TypeInfo& typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ______________________________________________________
+		//.____ Metrics ______________________________________________________
 
-		inline bool		setSize(spx size) override { return (size == 14); };						// SizeI is just a dummy for SysFont...
-		inline spx		size() override { return 14; }
+		FontMetrics		metrics( spx size ) override;
 
-		void			getGlyphWithoutBitmap(char32_t chr, Glyph& glyph) override;
-		void			getGlyphWithBitmap(char32_t chr, Glyph& glyph) override;
-		spx				kerning(Glyph& leftGlyph, Glyph& rightGlyph) override;
+		//.____ Glyphs ________________________________________________________
 
-		inline spx		lineGap() override { return 2*64; }
-		inline spx		whitespaceAdvance() override { return 14*64; }
-		inline spx		maxAdvance() override { return 14*64; }
-		inline spx 		maxAscend() override { return 12*64; }
-		inline spx 		maxDescend() override { return 2*64; }
+		GlyphId			glyphId( char32_t character ) override;
+		spx				advance( GlyphId glyph, spx size ) override;
+		spx				kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool			glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 		//.____ Misc ___________________________________________________________
 
-
 		inline int		nbGlyphs() override { return 32*3; }
-		inline bool		hasGlyphs() override { return true; }
-		bool			hasGlyph(char32_t chr) override;
 		inline bool		isMonospace() override { return true; }
 		inline bool		isMonochrome() override { return true; }
 

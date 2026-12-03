@@ -243,25 +243,25 @@ bool MyApp::generateBitmapFont()
 	if( !pFont )
 		return false;
 
-	pFont->setSize(size);
-
 	std::u32string charmap = Utf8::toUtf32( m_pCharsEditor->editor.text() );
 	
-	generateFontSurface(pFont, charmap);
-	generateFontSpec(pFont, charmap);
+	generateFontSurface(pFont, size, charmap);
+	generateFontSpec(pFont, size, charmap);
 	
 	return true;
 }
 
 //____ generateFontSpec() _____________________________________________________
 
-bool MyApp::generateFontSpec( FreeTypeFont * pFont, const std::u32string& charmap )
+bool MyApp::generateFontSpec( FreeTypeFont * pFont, spx fontSize, const std::u32string& charmap )
 {
-	int size = pFont->size()/64;
-	int whitespace = pFont->whitespaceAdvance()/64;
+	FontMetrics metrics = pFont->metrics(fontSize);
+
+	int size = fontSize/64;
+	int whitespace = metrics.whitespaceAdvance/64;
 	int monochrome = pFont->isMonochrome();
-	int baseline = pFont->maxAscend()/64;
-	int linegap = pFont->lineGap()/64;
+	int baseline = metrics.ascend/64;
+	int linegap = metrics.lineGap/64;
 	
 	
 	char buffer[1024];
@@ -280,19 +280,18 @@ bool MyApp::generateFontSpec( FreeTypeFont * pFont, const std::u32string& charma
 	for( int i = 0 ; i < int(charmap.length()) ; i++ )
 	{
 		char32_t code1 = charmap[i];
-		Glyph glyph1;
-		pFont->getGlyphWithoutBitmap(code1, glyph1);
+		GlyphId glyph1 = pFont->glyphId(code1);
 		
 		for( int j = 0 ; j < int(charmap.length()) ; j++ )
 		{
 			char32_t code2 = charmap[j];
-			Glyph glyph2;
-			pFont->getGlyphWithoutBitmap(code2, glyph2);
+			GlyphId glyph2 = pFont->glyphId(code2);
 			
-			spx kerningSPX = pFont->kerning(glyph1, glyph2);
+			spx kerningSPX = pFont->kerning(glyph1, glyph2, fontSize);
 
-			if( glyph2.bearingX < 0 )
-				kerningSPX += glyph2.bearingX;
+			GlyphBitmap bitmap2;
+			if( pFont->glyphBitmap(glyph2, fontSize, bitmap2) && bitmap2.bearingX < 0 )
+				kerningSPX += bitmap2.bearingX;
 			
 			int kerning = (kerningSPX - 32) / 64;
 			
@@ -312,7 +311,7 @@ bool MyApp::generateFontSpec( FreeTypeFont * pFont, const std::u32string& charma
 
 //____ generateFontSurface() ___________________________________________________
 
-bool MyApp::generateFontSurface( FreeTypeFont * pFont, const std::u32string& chars )
+bool MyApp::generateFontSurface( FreeTypeFont * pFont, spx fontSize, const std::u32string& chars )
 {
 	bool bUseSRGB = (m_pStemDarkeningSelector->selectedEntryId() == 1);
 		
@@ -327,12 +326,12 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, const std::u32string& cha
 
 	for( int i = 0 ; i < int(chars.length()) ; i++ )
 	{
-		Glyph glyph;
-		pFont->getGlyphWithBitmap(chars[i], glyph);
+		GlyphId id = pFont->glyphId(chars[i]);
 
-		if( glyph.pSurface )
+		GlyphBitmap glyph;
+		if( pFont->glyphBitmap(id, fontSize, glyph) )
 		{
-			spx advance = glyph.advance;
+			spx advance = pFont->advance(id, fontSize);
 			if( glyph.bearingX < 0 )
 				advance -= glyph.bearingX;
 
@@ -348,7 +347,8 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, const std::u32string& cha
 	
 	SizeI surfaceSize;
 	
-	int rowPixelHeight = (pFont->maxAscend() + pFont->maxDescend()) / 64;
+	FontMetrics metrics = pFont->metrics(fontSize);
+	int rowPixelHeight = (metrics.ascend + metrics.descend) / 64;
 	surfaceSize.h = 1 + (rowPixelHeight+1) * nRows;
 	
 	if( nRows == 1 )
@@ -371,8 +371,8 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, const std::u32string& cha
 	pDevice->setBlendMode(BlendMode::Replace);
 
 	CoordSPX pos;
-	int rowHeight = (pFont->maxAscend() + pFont->maxDescend()) / 64;
-	spx baselineOfs = pFont->maxAscend();
+	int rowHeight = (metrics.ascend + metrics.descend) / 64;
+	spx baselineOfs = metrics.ascend;
 	
 	pDevice->setTintColor(Color::White);
 	pDevice->drawLine(pos, Direction::Right, surfaceSize.w*64, lineColor);
@@ -380,11 +380,13 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, const std::u32string& cha
 	
 	for( int i = 0 ; i < int(chars.length()) ; i++ )
 	{
-		Glyph glyph;
-		pFont->getGlyphWithBitmap(chars[i], glyph);
+		GlyphId id = pFont->glyphId(chars[i]);
+
+		GlyphBitmap glyph;
+		pFont->glyphBitmap(id, fontSize, glyph);
 		
 		spx bearingX = glyph.bearingX;
-		spx advance = glyph.advance;
+		spx advance = pFont->advance(id, fontSize);
 		if( bearingX < 0 )
 		{
 			advance -= bearingX;

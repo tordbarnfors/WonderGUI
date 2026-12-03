@@ -162,29 +162,62 @@ typedef struct wg_canvaslayers_calls_struct
 } wg_canvaslayers_calls;
 
 
+//____ wg_legacy_glyph ________________________________________________________
+
+// Glyph of the Font API before glyph ids, for the calls kept for older plugins.
+
+typedef struct wg_legacy_glyph_struct
+{
+	wax_spx		advance;
+	uint32_t	kerningIndex;			// Glyph id in the font of fontRef.
+	void *		fontRef;				// The font with the glyph, the font itself or a backup font.
+
+	// These below are not updated by getGlyphWithoutBitmap().
+
+	wax_obj		surface;
+	wax_rectSPX	rect;
+	wax_spx		bearingX;
+	wax_spx		bearingY;
+} wg_legacy_glyph;
+
 //____ wg_font_calls __________________________________________________________
 
 typedef struct wg_font_calls_struct
 {
 	int					structSize;
 
+	// The calls of the Font API before glyph ids and shaping (2026-12), kept for plugins
+	// built with them. The host implements them on the new API: a size set with
+	// setFontSize() is kept for the font, and glyphs are looked for in its backup fonts
+	// too, as they were. New plugins use the calls after them.
+
 	int					(*setFontSize)(wax_obj font, wax_spx size);
 	wax_spx				(*fontSize)(wax_obj font);
-	void				(*getGlyphWithoutBitmap)(wax_obj font, uint32_t chr, wax_glyph* pGlyph);
-	void				(*getGlyphWithBitmap)(wax_obj font, uint32_t chr, wax_glyph* pGlyph);
-	wax_spx				(*getKerning)(wax_obj font, wax_glyph* pLeftGlyph, wax_glyph* p_rightGlyph);
+	void				(*getGlyphWithoutBitmap)(wax_obj font, uint32_t chr, wg_legacy_glyph* pGlyph);
+	void				(*getGlyphWithBitmap)(wax_obj font, uint32_t chr, wg_legacy_glyph* pGlyph);
+	wax_spx				(*getKerningOfGlyphs)(wax_obj font, wg_legacy_glyph* pLeftGlyph, wg_legacy_glyph* p_rightGlyph);
 	wax_spx				(*lineGap)(wax_obj font);
 	wax_spx				(*whitespaceAdvance)(wax_obj font);
 	wax_spx				(*maxAdvance)(wax_obj font);
 	wax_spx				(*maxAscend)(wax_obj font);
-	wax_spx 				(*maxDescend)(wax_obj font);
+	wax_spx 			(*maxDescend)(wax_obj font);
 	int					(*nbGlyphs)(wax_obj font);
 	int					(*hasGlyphs)(wax_obj font);
 	int					(*hasGlyph)(wax_obj font, uint32_t chr);
 	int					(*isMonospace)(wax_obj font);
 	int					(*isMonochrome)(wax_obj font);
 	wax_obj				(*getBackupFont)(wax_obj font);
-	wax_obj				(*createSurfaceFromGlyph)(wax_obj font, uint32_t chr, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
+	wax_obj				(*createSurfaceFromChar)(wax_obj font, uint32_t chr, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
+
+	// Glyph ids, sizes given in each call and shaping.
+
+	void				(*getFontMetrics)(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics);
+	wax_glyphId			(*getGlyphId)(wax_obj font, uint32_t chr);
+	wax_spx				(*getGlyphAdvance)(wax_obj font, wax_glyphId glyph, wax_spx size);
+	wax_spx				(*getKerning)(wax_obj font, wax_glyphId left, wax_glyphId right, wax_spx size);
+	int					(*getGlyphBitmap)(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap);
+	int					(*shapeText)(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs);
+	wax_obj				(*createSurfaceFromGlyph)(wax_obj font, wax_glyphId glyph, wax_spx size, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
 
 } wg_font_calls;
 

@@ -44,6 +44,27 @@
 
 class WgCursor;
 
+//____ WgGlyph ___________________________________________________________
+// A glyph and the font it came from, which may be a backup font.
+
+struct WgGlyph
+{
+	wg::spx				advance = 0;
+	wg::GlyphId			id = 0;
+	wg::Font *			fontRef = nullptr;
+
+	// These below are only set by WgGetGlyph() with bWithBitmap.
+
+	wg::Surface_p		pSurface;
+	wg::RectSPX			rect;
+	wg::spx				bearingX = 0;
+	wg::spx				bearingY = 0;
+};
+
+// Gets the glyph of chr from pFont or its backup fonts. fontRef is null if none has it.
+
+void WgGetGlyph( wg::Font * pFont, wg::spx size, Uint32 chr, WgGlyph& glyph, bool bWithBitmap );
+
 //____ WgPen _____________________________________________________________
 
 class WgPen
@@ -78,13 +99,13 @@ public:
 	void					SetTab( int width ) { m_tabWidth = width; }
 	bool					SetChar( Uint32 chr );
 	void					FlushChar() { m_glyph = m_dummyGlyph; m_dummyGlyph.advance = 0; }
-    void					ApplyKerning() { if( m_glyph.fontRef && m_glyph.fontRef == m_prevGlyph.fontRef ) m_pos.x += (m_pFont->kerning( m_prevGlyph, m_glyph)+32)/64; }
+    void					ApplyKerning() { if( m_glyph.fontRef && m_glyph.fontRef == m_prevGlyph.fontRef ) m_pos.x += (m_glyph.fontRef->kerning( m_prevGlyph.id, m_glyph.id, m_size)+32)/64; }
 
     inline void				AdvancePos() { m_pos.x += m_glyph.advance/64; }							///< Advances position past current character.
-    inline void				AdvancePosMonospaced() { m_pos.x += m_pFont->maxAdvance()/64; }	///< Advances position past current character using monospace spacing.
+    inline void				AdvancePosMonospaced() { m_pos.x += m_pFont->metrics(m_size).maxAdvance/64; }	///< Advances position past current character using monospace spacing.
 	void					AdvancePosCursor( const WgCursorInstance& instance );
 
-	inline const wg::Glyph&	GetGlyph() const { return m_glyph; }
+	inline const WgGlyph&	GetGlyph() const { return m_glyph; }
 	inline WgCoord			GetPos() const { return m_pos; }
 	inline int				GetPosX() const { return m_pos.x; }
 	inline int				GetPosY() const { return m_pos.y; }
@@ -98,9 +119,9 @@ public:
 	inline WgColor			GetColor() const { return m_color; }
 	inline int				GetScale() const { return m_scale; }
 	
-    inline int				GetLineSpacing() const { return m_pFont->maxAscend()/64 + m_pFont->maxDescend()/64 + m_pFont->lineGap()/64; }
-    inline int				GetLineHeight() const { return m_pFont->maxAscend()/64 + m_pFont->maxDescend()/64; }
-    inline int				GetBaseline() const { return m_pFont->maxAscend()/64; }
+    inline int				GetLineSpacing() const { wg::FontMetrics m = m_pFont->metrics(m_size); return m.ascend/64 + m.descend/64 + m.lineGap/64; }
+    inline int				GetLineHeight() const { wg::FontMetrics m = m_pFont->metrics(m_size); return m.ascend/64 + m.descend/64; }
+    inline int				GetBaseline() const { return m_pFont->metrics(m_size).ascend/64; }
 
 	void					BlitChar() const;
 	bool					BlitCursor( const WgCursorInstance& instance ) const;
@@ -118,8 +139,8 @@ private:
 
 	wg::Font_p      m_pFont;		// Pointer at our glyphs.
 
-	wg::Glyph		m_prevGlyph;	// Previous glyph, saved to allow for kerning.
-	wg::Glyph		m_glyph;		// Current glyph.
+	WgGlyph			m_prevGlyph;	// Previous glyph, saved to allow for kerning.
+	WgGlyph			m_glyph;		// Current glyph.
 
 	int				m_wantedSize;	// Size we requested.
 	int				m_size;			// Fontsize we got a glyphset for, which might be smaller than what we requested.
@@ -131,7 +152,7 @@ private:
 	WgCoord			m_origo;		// Origo position, from where we start printing and count tab-positions.
 	WgCoord			m_pos;			// Position of this pen in screen pixels.
 
-	wg::Glyph		m_dummyGlyph;	// Dummy glyph used for whitespace, tab etc
+	WgGlyph			m_dummyGlyph;	// Dummy glyph used for whitespace, tab etc
 
 	int				m_tabWidth;		// Tab width in pixels.
 

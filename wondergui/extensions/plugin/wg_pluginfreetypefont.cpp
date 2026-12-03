@@ -22,6 +22,9 @@
 #include <wg_plugincalls.h>
 #include <wg_pluginfreetypefont.h>
 #include <wg_pluginsurface.h>
+#include <wg_pluginbitmapfont.h>
+
+#include <cstring>
 
 namespace wg
 {
@@ -31,14 +34,29 @@ namespace wg
 
 	//____ create() ___________________________________________________________
 
+	// The backup fonts of the font are wrapped too, with the same cache, as fallback
+	// is done on this side. A BitmapFont has its glyphs in a surface of its own.
+
 	PluginFreeTypeFont_p PluginFreeTypeFont::create(wax_obj cFreeTypeFont, PluginBitmapCache* pCache) 
-	{ 
-		return PluginFreeTypeFont_p(new PluginFreeTypeFont(cFreeTypeFont, pCache)); 
+	{
+		Font_p pBackupFont;
+
+		wax_obj cBackupFont = PluginCalls::font->getBackupFont(cFreeTypeFont);
+		if( cBackupFont )
+		{
+			const wax_typeInfo * pType = PluginCalls::object->getTypeInfo(cBackupFont);
+			if( pType && std::strcmp(pType->className, "BitmapFont") == 0 )
+				pBackupFont = PluginBitmapFont::create(cBackupFont);
+			else
+				pBackupFont = PluginFreeTypeFont::create(cBackupFont, pCache);
+		}
+
+		return PluginFreeTypeFont_p(new PluginFreeTypeFont(cFreeTypeFont, pCache, pBackupFont)); 
 	}
 
 	//____ constructor ____________________________________________________________
 
-	PluginFreeTypeFont::PluginFreeTypeFont( wax_obj cFreeTypeFont, PluginBitmapCache * pCache ) : PluginFont(cFreeTypeFont)
+	PluginFreeTypeFont::PluginFreeTypeFont( wax_obj cFreeTypeFont, PluginBitmapCache * pCache, Font * pBackupFont ) : PluginFont(cFreeTypeFont, pBackupFont)
 	{
 		m_pCache = pCache;
 	}
@@ -56,35 +74,23 @@ namespace wg
 		return TYPEINFO;
 	}
 
-	//____ getGlyphWithBitmap() ______________________________________________
+	//____ glyphBitmap() ____________________________________________________
 
-	void PluginFreeTypeFont::getGlyphWithBitmap(char32_t ch, Glyph& glyph)
+	bool PluginFreeTypeFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
-		wax_glyph	cGlyph;
-
-		PluginCalls::font->getGlyphWithBitmap(m_cFont, ch, &cGlyph);
-
-		if (cGlyph.advance != 0)
+		wax_glyphBitmap	cBitmap;
+		if( !PluginCalls::font->getGlyphBitmap(m_cFont, glyph, size, &cBitmap) )
 		{
-			glyph.advance = cGlyph.advance;
-			glyph.fontRef = cGlyph.fontRef;
-			glyph.kerningIndex = cGlyph.kerningIndex;
-
-			glyph.rect		= * (RectSPX*) &cGlyph.rect;
-			glyph.bearingX	= cGlyph.bearingX;
-			glyph.bearingY	= cGlyph.bearingY;
-
-			glyph.pSurface = m_pCache->wrapperSurface(cGlyph.surface);
-		}
-		else
-		{
-			glyph.advance = 0;
-			glyph.fontRef = 0;
-			glyph.kerningIndex = 0;
-			glyph.pSurface = nullptr;
+			bitmap.pSurface = nullptr;
+			return false;
 		}
 
-		return;
+		bitmap.bColor	= cBitmap.bColor;
+		bitmap.rect		= * (RectSPX*) &cBitmap.rect;
+		bitmap.bearingX	= cBitmap.bearingX;
+		bitmap.bearingY	= cBitmap.bearingY;
+		bitmap.pSurface	= m_pCache->wrapperSurface(cBitmap.surface);
+		return bitmap.pSurface != nullptr;
 	}
 
 } // namespace wg

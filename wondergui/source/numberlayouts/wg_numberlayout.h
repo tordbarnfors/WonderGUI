@@ -66,6 +66,7 @@ namespace wg
 
 		void	_renderSegments(GfxDevice * pDevice, const std::vector<Segment>& segments, const TextStyle * pBaseStyle, CoordSPX pos, int scale, State state ) const;
 		std::tuple<SizeSPX, spx> _segmentsSizeBaseline(const std::vector<Segment>& segments, const TextStyle * pBaseStyle, int scale, State state) const;
+		void	_shape( const std::string& text, const TextAttr& attr, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs ) const;
 
 	};
 

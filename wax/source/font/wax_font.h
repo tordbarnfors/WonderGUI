@@ -28,31 +28,112 @@
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
 
+#include <string_view>
+#include <vector>
+
 namespace wax
 {
 
 	class	Font;
-
-	//____ Glyph Info _________________________________________________________
-
-	struct Glyph
-	{
-		spx			advance = 0;			// Set to zero if glyph do not exist.
-		uint32_t	kerningIndex = 0;		//
-		void*		fontRef = nullptr;		// Needed for kerning in backup font.
-
-		// These below are not updated by getGlyphWithoutBitmap().
-
-		Surface_p 	pSurface;		// Set to null if no bitmap for glyph could be found.
-		RectSPX		rect;
-		spx			bearingX = 0;		// x offset when rendering the glyph (negated offset to glyph origo)
-		spx			bearingY = 0;		// y offset when rendering the glyph (negated offset to glyph origo)
-	};
-
-
-	class Font;
 	typedef	StrongPtr<Font>		Font_p;
 	typedef	WeakPtr<Font>		Font_wp;
+
+	//____ GlyphId ____________________________________________________________
+
+	typedef uint32_t	GlyphId;			///< Index of a glyph in its font. 0 is the glyph of missing characters, which may draw nothing.
+
+	//____ FontMetrics ________________________________________________________
+
+	/**
+		Measures of a font at one size, in spx.
+
+		Positions are relative to the baseline, positive downwards.
+	*/
+
+	struct FontMetrics
+	{
+		spx		ascend = 0;					///< Height above the baseline that the glyphs reach (positive).
+		spx		descend = 0;				///< Depth below the baseline that the glyphs reach (positive).
+		spx		lineGap = 0;				///< Space between the descend of a line and the ascend of the next.
+		spx		maxAdvance = 0;				///< Largest advance of a glyph.
+		spx		strikethroughPos = 0;		///< Top of a line through the text (negative, above the baseline).
+		spx		strikethroughThickness = 0;
+		spx		underlinePos = 0;			///< Top of an underline (positive, below the baseline).
+		spx		underlineThickness = 0;
+		spx		whitespaceAdvance = 0;		///< Advance of a space.
+	};
+
+	//____ GlyphBitmap ________________________________________________________
+
+	/**
+		Where the pixels of a glyph are and how to place them.
+
+		Glyphs of most fonts are in Alpha_8 surfaces and are drawn in the color of the
+		text. A glyph with bColor set has colors of its own, like an emoji, and is
+		drawn with only the alpha of the color of the text.
+	*/
+
+	struct GlyphBitmap
+	{
+		bool		bColor = false;			///< Glyph has colors of its own.
+		spx			bearingX = 0;			///< Offset from the pen position to the left edge of the glyph.
+		spx			bearingY = 0;			///< Offset from the baseline to the top edge of the glyph (negative above it).
+		Surface_p	pSurface;				///< Surface with the glyph, null if it draws nothing.
+		RectSPX		rect;					///< Area of the surface with the glyph.
+	};
+
+	//____ ShapeSpec __________________________________________________________
+
+	/**
+		A run of text to shape, see Font::shape().
+
+		The whole paragraph is given as text, so that shaping can look at the
+		characters around the run, as Arabic does to choose the form of a letter.
+		Only the characters from begin to end are shaped.
+	*/
+
+	struct ShapeSpec
+	{
+		int					begin = 0;			///< Byte offset of the first character to shape.
+		bool				bRightToLeft = false;
+		int					end = 0;			///< Byte offset following the last character to shape.
+		const char *		language = nullptr;	///< BCP 47 tag, like "sr" or "ar-EG", or null if not known.
+		uint32_t			script = 0;			///< ISO 15924 tag in big endian, like ('A'<<24 | 'r'<<16 | 'a'<<8 | 'b'), or 0 to have it guessed.
+		spx					size = 0;			///< Size of the font.
+		std::string_view	text;				///< UTF-8 text of the whole paragraph.
+	};
+
+	//____ ShapedGlyph ________________________________________________________
+
+	/**
+		A glyph positioned by shaping.
+
+		Characters that are shaped together into one or more glyphs, like a letter
+		with its marks or a ligature, form a cluster. All glyphs of a cluster have
+		the byte offset of the first character of the cluster.
+	*/
+
+	struct ShapedGlyph
+	{
+		GlyphId		id = 0;
+		int			cluster = 0;			///< Byte offset in the text of the first character of the cluster.
+		spx			advance = 0;			///< Distance to move the pen after the glyph, kerning included.
+		spx			offsetX = 0;			///< Offset of the glyph from the pen position.
+		spx			offsetY = 0;			///< Offset of the glyph from the baseline, positive downwards.
+	};
+
+	//____ GlyphRun ___________________________________________________________
+
+	/**
+		Glyphs shaped with the same font, see Font::shapeWithFallback().
+	*/
+
+	struct GlyphRun
+	{
+		Font *		pFont = nullptr;		///< The font, or one of its backup fonts.
+		int			begin = 0;				///< Index of the first glyph.
+		int			end = 0;				///< Index following the last glyph.
+	};
 
 	//____ Font _____________________________________________________________
 	/**
@@ -60,11 +141,21 @@ namespace wax
 	 * @file wax_font.h
 	 * @brief Base class for various types of fonts.
 	 *
-	 * The Font class is the base class from which all fonts are subclassed,
-	 * providing the functionality to get metrics for the font and metrics
-	 * and bitmaps of all its character glyphs.
+	 * A font gives metrics, glyphs and their bitmaps at any size. Sizes are in spx
+	 * and given in each call, so a font can be shared freely and has no state of
+	 * its own apart from caches.
+	 *
+	 * Glyphs are found by their GlyphId. glyphId() gives the glyph of a character,
+	 * but text is meant to go through shape(), which also gives the glyphs that
+	 * have no character of their own: ligatures, the forms of Arabic letters and
+	 * emoji sequences. Fonts that don't shape, like BitmapFont, map characters to
+	 * glyphs one to one and add kerning.
+	 *
+	 * A font can have a backup font, which has a backup font of its own and so on.
+	 * shapeWithFallback() and fontFor() look for glyphs in the backup fonts when
+	 * the font itself has none for a character. The other methods only look in
+	 * the font itself.
 	 */
-
 
 	class Font : public Object
 	{
@@ -74,52 +165,42 @@ namespace wax
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ____________________________________________
+		//.____ Metrics ______________________________________________________
 
-		virtual bool			setSize( spx size ) = 0;	///@brief Set the font size for subsequent calls.
-		virtual spx				size() = 0;
-		virtual void			getGlyphWithoutBitmap(char32_t chr, Glyph& glyph) = 0;
-		virtual void			getGlyphWithBitmap(char32_t chr, Glyph& glyph) = 0;
-		virtual spx				kerning( Glyph& leftGlyph, Glyph& rightGlyph ) = 0;
+		virtual FontMetrics		metrics( spx size ) = 0;
 
-		virtual spx				lineGap() = 0;					///@brief Returns distance between two lines of this font and current size.
-		virtual spx				whitespaceAdvance() = 0;		///@brief Returns width of a whitespace for current size.
-		virtual spx				maxAdvance() = 0;				///@brief Returns largets occupied width of a character for current size.
-		virtual spx				maxAscend() = 0;				///@brief Returns largets height from baseline of a character for current size.
-		virtual spx 			maxDescend() = 0;				///@brief Returns largets depth from baseline of a character for current size.
+		//.____ Glyphs ________________________________________________________
+
+		virtual GlyphId			glyphId( char32_t character ) = 0;			///< @brief Glyph of a character, 0 if the font has none.
+		virtual spx				advance( GlyphId glyph, spx size ) = 0;
+		virtual spx				kerning( GlyphId left, GlyphId right, spx size ) = 0;
+		virtual bool			glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) = 0;	///< @brief False if the glyph draws nothing.
+
+		Surface_p				glyphAsSurface( GlyphId glyph, spx size, const Surface::Blueprint& blueprint = Surface::Blueprint(), SurfaceFactory * pFactory = nullptr );
+
+		//.____ Shaping _______________________________________________________
+
+		virtual void			shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs );
+		void					shapeWithFallback( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs );
+
+		Font *					fontFor( char32_t character, GlyphId& glyph );	///< @brief First of the font and its backup fonts with a glyph for character, or null.
 
 		//.____ Misc ___________________________________________________________
 
-		virtual int				nbGlyphs() = 0;					///@brief Return number of distinct glyphs in the font.
-		virtual bool			hasGlyphs() = 0;				///@brief Check if font has any glyphs at all.
-		virtual bool			hasGlyph( char32_t chr ) = 0;	///@brief Check if font provides a glyph for specified character.
-		virtual bool			isMonospace() = 0;				///@brief Check if font is monospaced.
-		virtual bool			isMonochrome();					///@brief Check if font is monochrome or multi-colored.
+		virtual int				nbGlyphs() = 0;					///< @brief Number of glyphs in the font.
+		virtual bool			isMonospace() = 0;				///< @brief Check if font is monospaced.
+		virtual bool			isMonochrome();					///< @brief Check if font is monochrome or multi-colored.
 
-        inline Font_p           backupFont() const;             ///@brief Font used when glyph can't be found in our font.
+		inline Font_p			backupFont() const { return m_pBackupFont; }	///< @brief Font used when a glyph can't be found in this font.
 
-		Surface_p				getGlyphAsSurface(char32_t chr, const Surface::Blueprint& blueprint = Surface::Blueprint() , SurfaceFactory * pFactory = nullptr );
+		static const char32_t	c_missingGlyphChar = 0x25A1;	///< WHITE SQUARE, shown for characters that no font has.
 
-		//.____ Deprecated __________________________________________________________
-		
-		void				setBackupFont(Font* pFont);
-
-		
 	protected:
 		Font( Font * pBackupFont ) : m_pBackupFont(pBackupFont) {}
 		virtual ~Font() {}
 
-        Font_p         m_pBackupFont;
+		Font_p			m_pBackupFont;
 	};
-
-
-    //____ backupFont() _____________________________________________________
-
-    inline Font_p Font::backupFont() const
-    {
-        return  m_pBackupFont;
-    }
-
 
 } // namespace wax
 #endif // WAX_FONT_DOT_H

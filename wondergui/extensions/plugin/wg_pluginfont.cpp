@@ -31,7 +31,7 @@ namespace wg
 
 	//____ constructor ____________________________________________________________
 
-	PluginFont::PluginFont( wax_obj cFont ) : Font(nullptr), m_cFont(cFont)
+	PluginFont::PluginFont( wax_obj cFont, Font * pBackupFont ) : Font(pBackupFont), m_cFont(cFont)
 	{
 		PluginCalls::object->retain(cFont);
 	}
@@ -50,79 +50,86 @@ namespace wg
 		return TYPEINFO;
 	}
 
-	//____ setSize() __________________________________________________________
+	//____ metrics() __________________________________________________________
 
-	bool PluginFont::setSize( spx size )
+	FontMetrics PluginFont::metrics( spx size )
 	{
-		return PluginCalls::font->setFontSize(m_cFont, size);
+		wax_fontMetrics m;
+		PluginCalls::font->getFontMetrics(m_cFont, size, &m);
+
+		FontMetrics metrics;
+		metrics.ascend					= m.ascend;
+		metrics.descend					= m.descend;
+		metrics.lineGap					= m.lineGap;
+		metrics.maxAdvance				= m.maxAdvance;
+		metrics.strikethroughPos		= m.strikethroughPos;
+		metrics.strikethroughThickness	= m.strikethroughThickness;
+		metrics.underlinePos			= m.underlinePos;
+		metrics.underlineThickness		= m.underlineThickness;
+		metrics.whitespaceAdvance		= m.whitespaceAdvance;
+		return metrics;
 	}
-	
-	//____ size() _____________________________________________________________
 
-	spx PluginFont::size()
+	//____ glyphId() __________________________________________________________
+
+	GlyphId PluginFont::glyphId( char32_t character )
 	{
-		return PluginCalls::font->fontSize(m_cFont);
+		return PluginCalls::font->getGlyphId(m_cFont, character);
+	}
+
+	//____ advance() __________________________________________________________
+
+	spx PluginFont::advance( GlyphId glyph, spx size )
+	{
+		return PluginCalls::font->getGlyphAdvance(m_cFont, glyph, size);
 	}
 
 	//____ kerning() ___________________________________________________________
 
-	spx PluginFont::kerning( Glyph& leftGlyph, Glyph& rightGlyph )
+	spx PluginFont::kerning( GlyphId left, GlyphId right, spx size )
 	{
-		wax_glyph	left, right;
-
-		left.advance = leftGlyph.advance;
-		left.kerningIndex = leftGlyph.kerningIndex;
-		left.fontRef = leftGlyph.fontRef;
-
-		right.advance = rightGlyph.advance;
-		right.kerningIndex = rightGlyph.kerningIndex;
-		right.fontRef = rightGlyph.fontRef;
-
-		return PluginCalls::font->getKerning(m_cFont, &left, &right);
+		return PluginCalls::font->getKerning(m_cFont, left, right, size);
 	}
 
-	//____ whitespaceAdvance() _________________________________________________
+	//____ shape() ____________________________________________________________
 
-	spx PluginFont::whitespaceAdvance()
+	void PluginFont::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
 	{
-		return PluginCalls::font->whitespaceAdvance(m_cFont);
+		if( spec.end <= spec.begin )
+			return;
+
+		wax_shapeSpec cSpec;
+		cSpec.begin			= spec.begin;
+		cSpec.bRightToLeft	= spec.bRightToLeft;
+		cSpec.end			= spec.end;
+		cSpec.language		= spec.language;
+		cSpec.script		= spec.script;
+		cSpec.size			= spec.size;
+		cSpec.text			= spec.text.data();
+		cSpec.textLength	= int(spec.text.size());
+
+		// A glyph per byte is enough unless shaping adds glyphs, then we ask again.
+
+		size_t	first = glyphs.size();
+		int		maxGlyphs = spec.end - spec.begin;
+
+		glyphs.resize( first + maxGlyphs );
+		int nbGlyphs = PluginCalls::font->shapeText(m_cFont, &cSpec, (wax_shapedGlyph*) (glyphs.data() + first), maxGlyphs);
+
+		if( nbGlyphs > maxGlyphs )
+		{
+			glyphs.resize( first + nbGlyphs );
+			nbGlyphs = PluginCalls::font->shapeText(m_cFont, &cSpec, (wax_shapedGlyph*) (glyphs.data() + first), nbGlyphs);
+		}
+
+		glyphs.resize( first + nbGlyphs );
 	}
-
-	//____ lineGap() ____________________________________________________________
-
-	spx PluginFont::lineGap()
-	{
-		return PluginCalls::font->lineGap(m_cFont);
-	}
-
-
-	//____ maxAscend() ____________________________________________________________
-
-	spx PluginFont::maxAscend()
-	{
-		return PluginCalls::font->maxAscend(m_cFont);
-	}
-
-	//____ maxDescend() ____________________________________________________________
-
-	spx PluginFont::maxDescend()
-	{
-		return PluginCalls::font->maxDescend(m_cFont);
-	}
-
 
 	//____ nbGlyphs() __________________________________________________________
 
 	int PluginFont::nbGlyphs()
 	{
 		return PluginCalls::font->nbGlyphs(m_cFont);
-	}
-
-	//____ hasGlyphs() ____________________________________________________________
-
-	bool PluginFont::hasGlyphs()
-	{
-		return PluginCalls::font->hasGlyphs(m_cFont);
 	}
 
 	//____ isMonospace() __________________________________________________________
@@ -132,44 +139,11 @@ namespace wg
 		return PluginCalls::font->isMonospace(m_cFont);
 	}
 
-	//____ maxAdvance() ___________________________________________________
+	//____ isMonochrome() _________________________________________________________
 
-	spx PluginFont::maxAdvance()
+	bool PluginFont::isMonochrome()
 	{
-		return PluginCalls::font->maxAdvance(m_cFont);
-	}
-
-
-	//____ hasGlyph() _____________________________________________________________
-
-	bool PluginFont::hasGlyph( char32_t ch )
-	{
-		return PluginCalls::font->hasGlyph(m_cFont,ch);
-	}
-
-	//____ getGlyphWithoutBitmap() _____________________________________________________________
-
-	void PluginFont::getGlyphWithoutBitmap(char32_t ch, Glyph& glyph)
-	{
-		wax_glyph	cGlyph;
-
-		PluginCalls::font->getGlyphWithoutBitmap(m_cFont, ch, &cGlyph);
-
-		if (cGlyph.advance != 0)
-		{
-			glyph.advance		= cGlyph.advance;
-			glyph.fontRef		= cGlyph.fontRef;
-			glyph.kerningIndex	= cGlyph.kerningIndex;
-
-		}
-		else
-		{
-			glyph.advance = 0;
-			glyph.fontRef = 0;
-			glyph.kerningIndex = 0;
-		}
-
-		return;
+		return PluginCalls::font->isMonochrome(m_cFont);
 	}
 
 } // namespace wg

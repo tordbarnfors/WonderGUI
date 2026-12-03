@@ -37,6 +37,8 @@ WAX_EXPORT wax_obj		wax_printerDevice( wax_obj printer );
 
 WAX_EXPORT void			wax_setPrinterFont( wax_obj printer, wax_obj font );
 WAX_EXPORT wax_obj		wax_printerFont( wax_obj printer );
+WAX_EXPORT void			wax_setPrinterFontSize( wax_obj printer, wax_spx size );
+WAX_EXPORT wax_spx		wax_printerFontSize( wax_obj printer );
 
 WAX_EXPORT void			wax_setPrinterOrigo( wax_obj printer, wax_coordSPX coord );
 WAX_EXPORT wax_coordSPX	wax_printerOrigo( wax_obj printer );

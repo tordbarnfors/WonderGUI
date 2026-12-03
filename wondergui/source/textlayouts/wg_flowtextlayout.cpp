@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <wax_unicode.h>
 
 namespace wg
 {
@@ -39,39 +40,28 @@ namespace wg
 	static const char32_t c_legacyEllipsisCode	= 0xE018;		// Ellipsis in private use area of WonderGUI's own fonts.
 	static const char32_t c_missingGlyphCode	= 0x25A1;		// Unicode WHITE SQUARE.
 
-	//____ _getGlyph() ________________________________________________________
+	//____ _findGlyph() _______________________________________________________
 
-	static void _getGlyph( Font * pFont, char32_t code, Glyph& glyph, bool bWithBitmap )
+	// Font and glyph for a character, from the font or its backup fonts, or the
+	// missing glyph if none has it. Whitespace, control characters and default
+	// ignorable characters without glyphs have no font.
+
+	static Font * _findGlyph( Font * pFont, char32_t code, GlyphId& glyph )
 	{
-		if( code <= 32 || code == 0xA0 )
-		{
-			glyph.advance = 0;
-			glyph.kerningIndex = 0;
-			glyph.fontRef = nullptr;
-			glyph.pSurface = nullptr;
-			return;
-		}
+		glyph = 0;
 
-		if( bWithBitmap )
-		{
-			pFont->getGlyphWithBitmap(code, glyph);
-			if( glyph.advance == 0 )
-			{
-				pFont->getGlyphWithBitmap(c_missingGlyphCode, glyph);
-				if( glyph.advance == 0 )
-					pFont->getGlyphWithBitmap('?', glyph);
-			}
-		}
-		else
-		{
-			pFont->getGlyphWithoutBitmap(code, glyph);
-			if( glyph.advance == 0 )
-			{
-				pFont->getGlyphWithoutBitmap(c_missingGlyphCode, glyph);
-				if( glyph.advance == 0 )
-					pFont->getGlyphWithoutBitmap('?', glyph);
-			}
-		}
+		if( code <= 32 || code == 0xA0 )
+			return nullptr;
+
+		Font * pGlyphFont = pFont->fontFor(code, glyph);
+		if( pGlyphFont || Unicode::isDefaultIgnorable(code) )
+			return pGlyphFont;
+
+		pGlyphFont = pFont->fontFor(c_missingGlyphCode, glyph);
+		if( !pGlyphFont )
+			pGlyphFont = pFont->fontFor('?', glyph);
+
+		return pGlyphFont;
 	}
 
 
@@ -93,8 +83,6 @@ namespace wg
 		{
 			pLayout->_baseStyle(pText)->exportAttr( state, &m_baseAttr, scale );
 			m_length = int(m_text.size());
-			m_pGlyph = &m_glyphs[0];
-			m_pPrevGlyph = &m_glyphs[1];
 		}
 
 		void moveTo( int ofs )
@@ -105,8 +93,7 @@ namespace wg
 			auto it = std::upper_bound( m_runs.begin(), m_runs.end(), ofs, [](int ofs, const Run& run) { return ofs < run.end; } );
 			m_runIdx = int(it - m_runs.begin());
 
-			m_pPrevGlyph->advance = 0;
-			m_pPrevGlyph->fontRef = nullptr;
+			m_glyph = CursorGlyph();
 		}
 
 		// Returns true if style changed.
@@ -147,9 +134,8 @@ namespace wg
 
 					if( attr.pFont != m_attr.pFont || attr.size != m_attr.size || !m_bInitialized )
 					{
-						attr.pFont->setSize(attr.size);
-						m_pPrevGlyph->advance = 0;					// No kerning across different fonts or sizes.
-						m_pPrevGlyph->fontRef = nullptr;
+						m_metrics = attr.pFont->metrics(attr.size);
+						m_glyph = CursorGlyph();					// No kerning across different fonts or sizes.
 					}
 
 					m_attr = attr;
@@ -175,7 +161,7 @@ namespace wg
 
 		// Process codepoint at current position, updating x with its advance.
 
-		void advance( spx& x, bool bWithBitmap, int tabWidth )
+		void advance( spx& x, int tabWidth )
 		{
 			int ofs = m_pos;
 			char32_t code;
@@ -188,36 +174,46 @@ namespace wg
 			else
 				code = Utf8::decode(m_text, ofs);
 
-			Font * pFont = m_attr.pFont.rawPtr();
-			_getGlyph( pFont, code, *m_pGlyph, bWithBitmap );
+			CursorGlyph prev = m_glyph;
 
-			if( m_pGlyph->advance > 0 )
+			m_glyph.pFont = _findGlyph( m_attr.pFont.rawPtr(), code, m_glyph.id );
+			m_glyph.advance = m_glyph.pFont ? m_glyph.pFont->advance(m_glyph.id, m_attr.size) : 0;
+
+			if( m_glyph.advance > 0 )
 			{
-				m_glyphX = x + pFont->kerning(*m_pPrevGlyph, *m_pGlyph);
-				x = m_glyphX + m_pGlyph->advance;
+				m_glyphX = x;
+				if( prev.pFont == m_glyph.pFont && prev.advance > 0 )
+					m_glyphX += m_glyph.pFont->kerning(prev.id, m_glyph.id, m_attr.size);
+				x = m_glyphX + m_glyph.advance;
 			}
 			else
 			{
 				m_glyphX = x;
 				if( code == ' ' || code == 0xA0 )
-					x += pFont->whitespaceAdvance();
+					x += m_metrics.whitespaceAdvance;
 				else if( code == '\t' )
 				{
-					spx width = pFont->whitespaceAdvance() * tabWidth;
+					spx width = m_metrics.whitespaceAdvance * tabWidth;
 					if( width > 0 )
 						x += width - (x % width);
 				}
 			}
 
-			std::swap(m_pGlyph, m_pPrevGlyph);
 			m_pos = ofs;
 		}
 
-		int				pos() const { return m_pos; }
-		Font *			font() const { return m_attr.pFont.rawPtr(); }
-		const TextAttr&	attr() const { return m_attr; }
-		const Glyph&	glyph() const { return *m_pPrevGlyph; }			// Glyph of last advance().
-		spx				glyphX() const { return m_glyphX; }			// Position of last glyph, kerning applied.
+		struct CursorGlyph
+		{
+			Font *		pFont = nullptr;		// Font with the glyph, null if there is none.
+			GlyphId		id = 0;
+			spx			advance = 0;
+		};
+
+		int					pos() const { return m_pos; }
+		const TextAttr&		attr() const { return m_attr; }
+		const FontMetrics&	metrics() const { return m_metrics; }		// Metrics of the font in effect.
+		const CursorGlyph&	glyph() const { return m_glyph; }			// Glyph of last advance().
+		spx					glyphX() const { return m_glyphX; }			// Position of last glyph, kerning applied.
 
 	private:
 		const std::string&		m_text;
@@ -228,6 +224,7 @@ namespace wg
 
 		TextAttr				m_baseAttr;
 		TextAttr				m_attr;
+		FontMetrics				m_metrics;
 		const Run *				m_pRun = nullptr;
 		bool					m_bInitialized = false;
 
@@ -235,9 +232,7 @@ namespace wg
 		int						m_runIdx = 0;
 		int						m_styleEnd = -1;
 
-		Glyph					m_glyphs[2];
-		Glyph *					m_pGlyph;
-		Glyph *					m_pPrevGlyph;
+		CursorGlyph				m_glyph;
 		spx						m_glyphX = 0;
 	};
 
@@ -395,7 +390,7 @@ namespace wg
 			if( cursor.pos() == charOfs && cursor.peek() != '\n' )
 			{
 				spx x = lineX;
-				cursor.advance(x, false, m_tabWidth);
+				cursor.advance(x, m_tabWidth);
 				width = x - lineX;
 			}
 		}
@@ -495,7 +490,7 @@ namespace wg
 			if( cursor.pos() >= charOfs || cursor.pos() >= len || cursor.peek() == '\n' )
 				break;
 
-			cursor.advance(distance, false, m_tabWidth);
+			cursor.advance(distance, m_tabWidth);
 		}
 
 		return distance;
@@ -553,34 +548,33 @@ namespace wg
 
 		// Prepare ellipsis
 
-		Glyph	ellipsisGlyph;
-		int		nbEllipsisGlyphs = 0;
-		spx		ellipsisLength = 0;
-		bool 	bNeedsEllipsis = false;
+		Font *		pEllipsisFont = nullptr;
+		GlyphId		ellipsisGlyph = 0;
+		spx			ellipsisAdvance = 0;
+		int			nbEllipsisGlyphs = 0;
+		spx			ellipsisLength = 0;
+		bool 		bNeedsEllipsis = false;
 
 		if( m_bAutoEllipsis && bOverflow && !_caretVisible(pText) )
 		{
 			bNeedsEllipsis = true;
 
 			Font * pFont = baseAttr.pFont.rawPtr();
-			pFont->setSize(baseAttr.size);
 
-			if( pFont->hasGlyph(c_ellipsisCode) )
+			if( (ellipsisGlyph = pFont->glyphId(c_ellipsisCode)) != 0 || (ellipsisGlyph = pFont->glyphId(c_legacyEllipsisCode)) != 0 )
 			{
-				pFont->getGlyphWithBitmap(c_ellipsisCode, ellipsisGlyph);
-				nbEllipsisGlyphs = 1;
-			}
-			else if( pFont->hasGlyph(c_legacyEllipsisCode) )
-			{
-				pFont->getGlyphWithBitmap(c_legacyEllipsisCode, ellipsisGlyph);
+				pEllipsisFont = pFont;
 				nbEllipsisGlyphs = 1;
 			}
 			else
 			{
-				pFont->getGlyphWithBitmap('.', ellipsisGlyph);
+				pEllipsisFont = pFont->fontFor('.', ellipsisGlyph);
 				nbEllipsisGlyphs = 3;
 			}
-			ellipsisLength = ellipsisGlyph.advance * nbEllipsisGlyphs;
+
+			if( pEllipsisFont )
+				ellipsisAdvance = pEllipsisFont->advance(ellipsisGlyph, baseAttr.size);
+			ellipsisLength = ellipsisAdvance * nbEllipsisGlyphs;
 		}
 
 		// Render back colors
@@ -692,18 +686,19 @@ namespace wg
 					}
 
 					spx x = lineX;
-					cursor.advance(x, true, m_tabWidth);
+					cursor.advance(x, m_tabWidth);
 
-					const Glyph& glyph = cursor.glyph();
+					const auto& glyph = cursor.glyph();
 					if( glyph.advance > 0 )
 					{
 						if( bLineHasEllipsis && lineX + glyph.advance + ellipsisLength > canvas.w - (lineStart.x - canvas.x) )
 							break;
 
-						if( glyph.pSurface )
+						GlyphBitmap bitmap;
+						if( glyph.pFont->glyphBitmap(glyph.id, cursor.attr().size, bitmap) )
 						{
-							pDevice->setBlitSource(glyph.pSurface);
-							pDevice->blit( CoordSPX(lineStart.x + cursor.glyphX() + glyph.bearingX, baseline + glyph.bearingY), glyph.rect );
+							pDevice->setBlitSource(bitmap.pSurface);
+							pDevice->blit( CoordSPX(lineStart.x + cursor.glyphX() + bitmap.bearingX, baseline + bitmap.bearingY), bitmap.rect );
 						}
 
 						ellipsisX = x;
@@ -760,15 +755,16 @@ namespace wg
 					pDevice->setTintColor( baseTint * baseAttr.color );
 					bRecalcColor = true;
 
-					if( ellipsisGlyph.pSurface )
+					GlyphBitmap bitmap;
+					if( pEllipsisFont && pEllipsisFont->glyphBitmap(ellipsisGlyph, baseAttr.size, bitmap) )
 					{
-						pDevice->setBlitSource(ellipsisGlyph.pSurface);
+						pDevice->setBlitSource(bitmap.pSurface);
 
 						spx x = lineStart.x + ellipsisX;
 						for( int n = 0 ; n < nbEllipsisGlyphs ; n++ )
 						{
-							pDevice->blit( CoordSPX(x + ellipsisGlyph.bearingX, baseline + ellipsisGlyph.bearingY), ellipsisGlyph.rect );
-							x += ellipsisGlyph.advance;
+							pDevice->blit( CoordSPX(x + bitmap.bearingX, baseline + bitmap.bearingY), bitmap.rect );
+							x += ellipsisAdvance;
 						}
 					}
 
@@ -1144,11 +1140,11 @@ namespace wg
 			cursor.moveTo(ofs);
 			cursor.sync();
 
-			Font * pFont = cursor.font();
-			maxAscend = pFont->maxAscend();
-			maxDescend = pFont->maxDescend();
-			maxDescendGap = maxDescend + pFont->lineGap();
-			eolCaretWidth = _eolCaretWidth(pFont, scale);
+			const FontMetrics& metrics = cursor.metrics();
+			maxAscend = metrics.ascend;
+			maxDescend = metrics.descend;
+			maxDescendGap = maxDescend + metrics.lineGap;
+			eolCaretWidth = _eolCaretWidth(metrics, scale);
 
 			width = 0;
 			potentialWidth = 0;
@@ -1175,12 +1171,12 @@ namespace wg
 		{
 			if( cursor.sync() )
 			{
-				Font * pFont = cursor.font();
+				const FontMetrics& metrics = cursor.metrics();
 
-				maxAscend = std::max( maxAscend, pFont->maxAscend() );
-				maxDescend = std::max( maxDescend, pFont->maxDescend() );
-				maxDescendGap = std::max( maxDescendGap, pFont->maxDescend() + pFont->lineGap() );
-				eolCaretWidth = _eolCaretWidth(pFont, scale);
+				maxAscend = std::max( maxAscend, metrics.ascend );
+				maxDescend = std::max( maxDescend, metrics.descend );
+				maxDescendGap = std::max( maxDescendGap, metrics.descend + metrics.lineGap );
+				eolCaretWidth = _eolCaretWidth(metrics, scale);
 			}
 
 			int charOfs = cursor.pos();
@@ -1208,7 +1204,7 @@ namespace wg
 
 			spx preGlyphWidth = width;
 
-			cursor.advance(potentialWidth, false, m_tabWidth);
+			cursor.advance(potentialWidth, m_tabWidth);
 			if( cursor.glyph().advance > 0 )
 				width = potentialWidth;
 
@@ -1264,13 +1260,13 @@ namespace wg
 
 	//____ _eolCaretWidth() ____________________________________________________
 
-	spx FlowTextLayout::_eolCaretWidth( Font * pFont, int scale ) const
+	spx FlowTextLayout::_eolCaretWidth( const FontMetrics& metrics, int scale ) const
 	{
 		Caret * pCaret = _caret();
 		if( !pCaret )
 			return 0;
 
-		SizeSPX eolCellSize(1, pFont->maxAscend() + pFont->maxDescend());
+		SizeSPX eolCellSize(1, metrics.ascend + metrics.descend);
 		spx w = pCaret->eolWidth(eolCellSize, scale);
 		return alignUp(std::max(w, eolCellSize.w));
 	}
@@ -1452,9 +1448,7 @@ namespace wg
 		TextAttr		baseAttr;
 		_baseStyle(pText)->exportAttr( _state(pText), &baseAttr, _scale(pText) );
 
-		baseAttr.pFont->setSize(baseAttr.size);
-
-		spx whitespace = baseAttr.pFont->whitespaceAdvance();
+		spx whitespace = baseAttr.pFont->metrics(baseAttr.size).whitespaceAdvance;
 
 		cursorRect.x -= whitespace * whitespacesBeforeAfter;
 		cursorRect.w += whitespace * whitespacesBeforeAfter*2;
@@ -1891,7 +1885,7 @@ namespace wg
 				return lastCaretPos;			// We have passed the end of the line, probably in lines cursor-margin.
 
 			spx charBeg = distance;
-			cursor.advance(distance, false, m_tabWidth);
+			cursor.advance(distance, m_tabWidth);
 
 			// Check if we have passed our mark.
 

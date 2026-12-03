@@ -33,7 +33,7 @@ namespace wg
 
 	//____ constructor ____________________________________________________________
 
-	PluginBitmapFont::PluginBitmapFont( wax_obj cBitmapFont ) : PluginFont(cBitmapFont)
+	PluginBitmapFont::PluginBitmapFont( wax_obj cBitmapFont ) : PluginFont(cBitmapFont, nullptr)
 	{
 		wax_obj surface = PluginCalls::bitmapFont->getBitmapFontSurface(cBitmapFont);
 		
@@ -56,35 +56,23 @@ namespace wg
 		return TYPEINFO;
 	}
 
-	//____ getGlyphWithBitmap() ______________________________________________
+	//____ glyphBitmap() ____________________________________________________
 
-	void PluginBitmapFont::getGlyphWithBitmap(char32_t ch, Glyph& glyph)
+	bool PluginBitmapFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
-		wax_glyph	cGlyph;
-
-		PluginCalls::font->getGlyphWithBitmap(m_cFont, ch, &cGlyph);
-
-		if (cGlyph.advance != 0)
+		wax_glyphBitmap	cBitmap;
+		if( !PluginCalls::font->getGlyphBitmap(m_cFont, glyph, size, &cBitmap) )
 		{
-			glyph.advance = cGlyph.advance;
-			glyph.fontRef = cGlyph.fontRef;
-			glyph.kerningIndex = cGlyph.kerningIndex;
-
-			glyph.rect		= * (RectSPX*) &cGlyph.rect;
-			glyph.bearingX	= cGlyph.bearingX;
-			glyph.bearingY	= cGlyph.bearingY;
-
-			glyph.pSurface 	= m_pSurface;
-		}
-		else
-		{
-			glyph.advance = 0;
-			glyph.fontRef = 0;
-			glyph.kerningIndex = 0;
-			glyph.pSurface = nullptr;
+			bitmap.pSurface = nullptr;
+			return false;
 		}
 
-		return;
+		bitmap.bColor	= cBitmap.bColor;
+		bitmap.rect		= * (RectSPX*) &cBitmap.rect;
+		bitmap.bearingX	= cBitmap.bearingX;
+		bitmap.bearingY	= cBitmap.bearingY;
+		bitmap.pSurface	= m_pSurface;
+		return true;
 	}
 
 } // namespace wg

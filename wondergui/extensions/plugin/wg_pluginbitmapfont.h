@@ -48,9 +48,9 @@ namespace wg
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ______________________________________________________
+		//.____ Glyphs ________________________________________________________
 
-		void		getGlyphWithBitmap(char32_t chr, Glyph& glyph) override;
+		bool		glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 
 	private:

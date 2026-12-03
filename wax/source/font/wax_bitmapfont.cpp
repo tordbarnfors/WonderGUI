@@ -35,6 +35,9 @@
 #include <wax_bitmapfont.h>
 #include <wax_gridwalker.h>
 #include <wax_base.h>
+#include <wax_util.h>
+
+#include <algorithm>
 
 
 inline int readUTF8Char( const char *& _pStr )
@@ -143,58 +146,64 @@ namespace wax
 		return TYPEINFO;
 	}
 
-	//____ hasGlyph() _________________________________________________
+	//____ metrics() __________________________________________________________
 
-	bool BitmapFont::hasGlyph( char32_t chr )
+	// The glyphs are only drawn at one size, so the size is ignored. Decorations are
+	// placed as FlowTextLayout placed them before fonts had them.
+
+	FontMetrics BitmapFont::metrics( spx size )
 	{
-		const MyGlyph * pGlyph = _findGlyph(chr);
-		return pGlyph && pGlyph->pSurface;
+		spx designSize = m_size > 0 ? m_size : m_maxAscend + m_maxDescend;
+
+		FontMetrics m;
+		m.ascend					= m_maxAscend;
+		m.descend					= m_maxDescend;
+		m.lineGap					= m_lineGap;
+		m.maxAdvance				= m_maxAdvance;
+		m.whitespaceAdvance			= m_spaceAdvance;
+		m.underlineThickness		= std::max( spx(64), Util::align(designSize / 16) );
+		m.underlinePos				= std::max( spx(64), Util::align(designSize / 10) );
+		m.strikethroughThickness	= m.underlineThickness;
+		m.strikethroughPos			= -Util::align(designSize * 3 / 10 + m.strikethroughThickness / 2);
+		return m;
 	}
 
+	//____ glyphId() __________________________________________________________
 
-	//____ getGlyphWithoutBitmap() _________________________________________________________
+	// Glyphs are identified by their character.
 
-	void BitmapFont::getGlyphWithoutBitmap(char32_t chr, Glyph& glyph)
+	GlyphId BitmapFont::glyphId( char32_t character )
 	{
-		const MyGlyph * pGlyph = _findGlyph(chr);
+		const MyGlyph * pGlyph = _findGlyph(character);
+		return (pGlyph && pGlyph->pSurface) ? GlyphId(character) : 0;
+	}
+
+	//____ advance() __________________________________________________________
+
+	spx BitmapFont::advance( GlyphId glyph, spx size )
+	{
+		const MyGlyph * pGlyph = glyph != 0 ? _findGlyph(glyph) : nullptr;
+		return pGlyph ? pGlyph->advance : 0;
+	}
+
+	//____ glyphBitmap() ______________________________________________________
+
+	bool BitmapFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	{
+		const MyGlyph * pGlyph = glyph != 0 ? _findGlyph(glyph) : nullptr;
 
 		if( pGlyph && pGlyph->pSurface )
 		{
-			glyph.fontRef = this;
-			glyph.advance = pGlyph->advance;
-			glyph.kerningIndex = pGlyph->kerningIndex;
-			return;
+			bitmap.bColor	= false;
+			bitmap.pSurface	= pGlyph->pSurface;
+			bitmap.rect		= pGlyph->rect;
+			bitmap.bearingX	= pGlyph->bearingX;
+			bitmap.bearingY	= pGlyph->bearingY;
+			return true;
 		}
 
-		glyph.fontRef = 0;
-		glyph.advance = 0;
-		glyph.kerningIndex = 0;
-		return;
-	}
-
-	//____ getGlyphWithBitmap() _________________________________________________________
-
-	void BitmapFont::getGlyphWithBitmap(char32_t chr, Glyph& glyph)
-	{
-		const MyGlyph * pGlyph = _findGlyph(chr);
-
-		if( pGlyph && pGlyph->pSurface )
-		{
-			glyph.fontRef		= this;
-			glyph.advance		= pGlyph->advance;
-			glyph.kerningIndex	= pGlyph->kerningIndex;
-			glyph.pSurface		= pGlyph->pSurface;
-			glyph.rect			= pGlyph->rect;
-			glyph.bearingX		= pGlyph->bearingX;
-			glyph.bearingY		= pGlyph->bearingY;
-			return;
-		}
-
-		glyph.fontRef = 0;
-		glyph.advance = 0;
-		glyph.kerningIndex = 0;
-		glyph.pSurface = nullptr;
-		return;
+		bitmap.pSurface = nullptr;
+		return false;
 	}
 
 	//____ _findGlyph() _______________________________________________________
@@ -230,15 +239,17 @@ namespace wax
 
 	//____ kerning() _________________________________________________________
 
-	inline spx BitmapFont::kerning( Glyph& leftGlyph, Glyph&  rightGlyph )
+	spx BitmapFont::kerning( GlyphId left, GlyphId right, spx size )
 	{
-		if( !m_pKerningTable )
+		if( !m_pKerningTable || left == 0 || right == 0 )
 			return 0;
 
-		if( leftGlyph.fontRef != this || rightGlyph.fontRef != this )
+		const MyGlyph * pLeft = _findGlyph(left);
+		const MyGlyph * pRight = _findGlyph(right);
+		if( !pLeft || !pRight )
 			return 0;
 
-		return m_pKerningTable[ (leftGlyph.kerningIndex * m_nKerningGlyphs) + rightGlyph.kerningIndex ]*64;
+		return m_pKerningTable[ (pLeft->kerningIndex * m_nKerningGlyphs) + pRight->kerningIndex ]*64;
 	}
 
 
@@ -406,7 +417,7 @@ namespace wax
 			m_bMonospace = false;
 
 		if (maxAdvance * 64 > m_maxAdvance)
-			m_maxAdvance = maxAdvance * 54;
+			m_maxAdvance = maxAdvance * 64;
 
 		if (baseline * 64 > m_maxAscend)
 			m_maxAscend = baseline * 64;

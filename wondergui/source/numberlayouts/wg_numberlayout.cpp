@@ -50,12 +50,8 @@ namespace wg
 
 		Color	baseTint = pDevice->tintColor();
 
-		Glyph glyph[2];
-		Glyph* pGlyph = &glyph[0];
-		Glyph* pPrevGlyph = &glyph[1];
-
-		Font_p pFont;
-		spx fontSize = -1;
+		std::vector<ShapedGlyph>	glyphs;
+		std::vector<GlyphRun>		runs;
 
 		for( auto& segment : segments )
 		{
@@ -63,44 +59,26 @@ namespace wg
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
 
-			if( pFont != attr.pFont || fontSize != attr.size )
-			{
-				pFont = attr.pFont;
-				fontSize = attr.size;
-				pFont->setSize(attr.size);
-				pPrevGlyph->advance = 0;					// No kerning across different fonts or character of different size.
-			}
-
 			pDevice->setTintColor(baseTint * attr.color);
 
-			const char * p = segment.text.c_str();
-			const char * pEnd = p + segment.text.size();
+			glyphs.clear();
+			runs.clear();
+			_shape( segment.text, attr, glyphs, runs );
 
-			while( p < pEnd )
+			for( auto& run : runs )
 			{
-				char32_t charCode = Utf8::decodeUnchecked(p);
-
-				if( charCode > 32 )
+				for( int i = run.begin ; i < run.end ; i++ )
 				{
-					pFont->getGlyphWithBitmap(charCode, * pGlyph);
+					const ShapedGlyph& glyph = glyphs[i];
 
-					pos.x += pFont->kerning(* pPrevGlyph, * pGlyph);
-
-					if( pGlyph->pSurface )
+					GlyphBitmap bitmap;
+					if( run.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
 					{
-						pDevice->setBlitSource(pGlyph->pSurface);
-						pDevice->blit(CoordSPX(pos.x + pGlyph->bearingX, pos.y + pGlyph->bearingY), pGlyph->rect);
+						pDevice->setBlitSource(bitmap.pSurface);
+						pDevice->blit(CoordSPX(pos.x + glyph.offsetX + bitmap.bearingX, pos.y + glyph.offsetY + bitmap.bearingY), bitmap.rect);
 					}
-					pos.x += pGlyph->advance;
+					pos.x += glyph.advance;
 				}
-				else
-				{
-					pGlyph->advance = 0;
-					if (charCode == 32)
-						pos.x += pFont->whitespaceAdvance();
-				}
-
-				std::swap( pPrevGlyph, pGlyph );
 			}
 		}
 
@@ -114,12 +92,8 @@ namespace wg
 		TextAttr		baseAttr;
 		pBaseStyle->exportAttr(state, &baseAttr, scale);
 
-		Glyph glyph[2];
-		Glyph* pGlyph = &glyph[0];
-		Glyph* pPrevGlyph = &glyph[1];
-
-		Font_p pFont;
-		spx fontSize = -1;
+		std::vector<ShapedGlyph>	glyphs;
+		std::vector<GlyphRun>		runs;
 
 		spx maxAscend = 0;
 		spx maxDescend = 0;
@@ -131,43 +105,33 @@ namespace wg
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
 
-			if( pFont != attr.pFont || fontSize != attr.size )
-			{
-				pFont = attr.pFont;
-				fontSize = attr.size;
-				pFont->setSize(attr.size);
-				pPrevGlyph->advance = 0;					// No kerning across different fonts or fontsizes.
-			}
+			FontMetrics metrics = attr.pFont->metrics(attr.size);
+			maxAscend = std::max(maxAscend, metrics.ascend);
+			maxDescend = std::max(maxDescend, metrics.descend);
 
-			maxAscend = std::max(maxAscend, pFont->maxAscend());
-			maxDescend = std::max(maxDescend, pFont->maxDescend());
+			glyphs.clear();
+			runs.clear();
+			_shape( segment.text, attr, glyphs, runs );
 
-			const char * p = segment.text.c_str();
-			const char * pEnd = p + segment.text.size();
-
-			while( p < pEnd )
-			{
-				char32_t charCode = Utf8::decodeUnchecked(p);
-
-				if( charCode > 32 )
-				{
-					pFont->getGlyphWithoutBitmap(charCode, *pGlyph);
-					width += pFont->kerning(* pPrevGlyph, * pGlyph);
-					width += pGlyph->advance;
-				}
-				else
-				{
-					pGlyph->advance = 0;
-					if (charCode == 32)
-						width += pFont->whitespaceAdvance();
-				}
-
-				std::swap( pPrevGlyph, pGlyph );
-			}
+			for( auto& glyph : glyphs )
+				width += glyph.advance;
 		}
 
 		SizeSPX size( width, maxAscend + maxDescend );
 		return  std::make_tuple(Util::alignUp(size),maxAscend);
+	}
+
+	//____ _shape() ___________________________________________________________
+
+	void NumberLayout::_shape( const std::string& text, const TextAttr& attr, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs ) const
+	{
+		ShapeSpec spec;
+		spec.text = text;
+		spec.begin = 0;
+		spec.end = int(text.size());
+		spec.size = attr.size;
+
+		attr.pFont->shapeWithFallback( spec, glyphs, runs );
 	}
 
 } // namespace wg

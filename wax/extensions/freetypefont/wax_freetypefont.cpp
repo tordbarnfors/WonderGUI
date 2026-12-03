@@ -19,11 +19,6 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-/* TODO: See if we can be better off using multiple size-objects instead of changing size all the time.
-   TODO: Separate glyph bitmap from glyph struct, not render or prio cache slot until bitmap is accessed (probably has more to do with Pen).
-*/
-
-#include <array>
 #include <algorithm>
 #include <assert.h>
 
@@ -35,6 +30,10 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_SIZES_H
+#include FT_TRUETYPE_TABLES_H
+
+#include <hb.h>
 
 
 #define SUPPORT_STEM_DARKENING
@@ -55,8 +54,7 @@ namespace wax
 
 	FT_Library		FreeTypeFont::s_freeTypeLibrary;
 
-
-	//____ create() ______________________________________________________________
+	//____ create ______________________________________________________________
 
 	FreeTypeFont_p FreeTypeFont::create( Blob * pTTFBlob )
 	{
@@ -90,11 +88,8 @@ namespace wax
 
 		m_pFontFile = bp.blob;
 		m_pCache 	=  bp.cache ? BitmapCache_p(bp.cache) : Base::defaultBitmapCache();
-		m_size 			= 0;
 		m_xDPI		= bp.xDPI;
 		m_yDPI		= bp.yDPI;
-
-//		_growCachedFontSizes(c_maxFontSize);
 
 		FT_Error err = FT_New_Memory_Face(	s_freeTypeLibrary,
 											(const FT_Byte *)m_pFontFile->data(),
@@ -109,8 +104,6 @@ namespace wax
 		m_renderMode = bp.renderMode;
 		_refreshRenderFlags();
 
-		setSize( 10*64 );
-		
 		// Darken the stem if we have gammaCorrection enabled.
 
 #ifdef SUPPORT_STEM_DARKENING
@@ -126,6 +119,9 @@ namespace wax
 			FT_Face_Properties(m_ftFace, 1, properties);
 		}
 #endif
+
+		_createShaper();
+
 		m_pCache->addListener(this);
 
 		if (bp.finalizer)
@@ -136,16 +132,17 @@ namespace wax
 
 	FreeTypeFont::~FreeTypeFont()
 	{
-		for( int size = 0 ; size < m_nCachedFontSizes ; size++ )
+		for( auto pSize : m_sizes )
 		{
-			if (m_pCachedFontSizes[size] != nullptr)
-				delete m_pCachedFontSizes[size];
+			for( auto pPage : pSize->pages )
+				delete [] pPage;
+			delete pSize;
 		}
 
-        if(m_pCachedFontSizes != nullptr)
-            delete [] m_pCachedFontSizes;
+		hb_buffer_destroy( m_pHbBuffer );
+		hb_font_destroy( m_pHbFont );
 
-		FT_Done_Face( m_ftFace );
+		FT_Done_Face( m_ftFace );					// Also frees the FT_Size objects of the face.
 
 		s_nInstances--;
         if( s_nInstances == 0 )
@@ -161,39 +158,154 @@ namespace wax
 		return TYPEINFO;
 	}
 
-	//____ setSize() __________________________________________________________
+	//____ metrics() __________________________________________________________
 
-	bool FreeTypeFont::setSize( spx _size )
+	FontMetrics FreeTypeFont::metrics( spx size )
 	{
-		spx size = align(_size);
+		SizeData * pSize = _sizeData(size);
+		return pSize ? pSize->metrics : FontMetrics();
+	}
 
-		if( size == m_size )
-			return true;
+	//____ glyphId() __________________________________________________________
 
-		if (size < 0)
+	GlyphId FreeTypeFont::glyphId( char32_t character )
+	{
+		return FT_Get_Char_Index( m_ftFace, character );
+	}
+
+	//____ advance() __________________________________________________________
+
+	spx FreeTypeFont::advance( GlyphId glyph, spx size )
+	{
+		SizeData * pSize = _sizeData(size);
+		if( !pSize )
+			return 0;
+
+		MyGlyph * pGlyph = _glyph(pSize, glyph);
+		return pGlyph ? pGlyph->advance : 0;
+	}
+
+	//____ kerning() ___________________________________________________________
+
+	// Kerning of the kern table, for text that isn't shaped. Shaping applies the
+	// kerning of both the kern table and GPOS.
+
+	spx FreeTypeFont::kerning( GlyphId left, GlyphId right, spx size )
+	{
+		if( left == 0 || right == 0 || !FT_HAS_KERNING(m_ftFace) )
+			return 0;
+
+		SizeData * pSize = _sizeData(size);
+		if( !pSize )
+			return 0;
+
+		_activate(pSize);
+
+		FT_Vector	delta;
+		delta.x = 0;
+		FT_Get_Kerning( m_ftFace, left, right, FT_KERNING_DEFAULT, &delta );
+
+		return int(delta.x);
+	}
+
+	//____ glyphBitmap() ______________________________________________________
+
+	bool FreeTypeFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	{
+		bitmap.pSurface = nullptr;
+
+		SizeData * pSize = _sizeData(size);
+		if( !pSize )
 			return false;
 
-		int pxSize = size/64;
-
-		// Sanity check
-
-
-		FT_Error err = FT_Set_Char_Size( m_ftFace, size, 0, m_xDPI, m_yDPI );
-//		FT_Error err = FT_Set_Pixel_Sizes( m_ftFace, 0, size );
-		if( err )
-		{
-			m_size = 0;
+		MyGlyph * pGlyph = _glyph(pSize, glyph);
+		if( !pGlyph )
 			return false;
-		}
 
+		if( !pGlyph->bRendered )
+			_renderBitmap( pSize, glyph, pGlyph );
 
-		if (pxSize >= m_nCachedFontSizes)
-			_growCachedFontSizes(pxSize + 1);
+		if( !pGlyph->pSurface )
+			return false;
 
-		m_size = size;
+		bitmap.bColor	= pGlyph->bColor;
+		bitmap.pSurface	= pGlyph->pSurface;
+		bitmap.rect		= pGlyph->rect;
+		bitmap.bearingX	= pGlyph->bearingX;
+		bitmap.bearingY	= pGlyph->bearingY;
 		return true;
 	}
 
+	//____ shape() ____________________________________________________________
+
+	void FreeTypeFont::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
+	{
+		if( spec.end <= spec.begin )
+			return;
+
+		SizeData * pSize = _sizeData(spec.size);
+		if( !pSize )
+			return;
+
+		hb_buffer_clear_contents( m_pHbBuffer );
+		hb_buffer_add_utf8( m_pHbBuffer, spec.text.data(), int(spec.text.size()), spec.begin, spec.end - spec.begin );
+
+		hb_buffer_set_direction( m_pHbBuffer, spec.bRightToLeft ? HB_DIRECTION_RTL : HB_DIRECTION_LTR );
+		if( spec.script != 0 )
+			hb_buffer_set_script( m_pHbBuffer, hb_script_t(spec.script) );
+		if( spec.language )
+			hb_buffer_set_language( m_pHbBuffer, hb_language_from_string(spec.language, -1) );
+		hb_buffer_guess_segment_properties( m_pHbBuffer );
+
+		// Positions in spx at the scale of the size.
+
+		hb_font_set_scale( m_pHbFont, pSize->size, pSize->size );
+		hb_font_set_ppem( m_pHbFont, pSize->size / 64, pSize->size / 64 );
+
+		m_pShapingSize = pSize;
+		hb_shape( m_pHbFont, m_pHbBuffer, nullptr, 0 );
+		m_pShapingSize = nullptr;
+
+		unsigned int nbGlyphs;
+		const hb_glyph_info_t * pInfo = hb_buffer_get_glyph_infos( m_pHbBuffer, &nbGlyphs );
+		const hb_glyph_position_t * pPos = hb_buffer_get_glyph_positions( m_pHbBuffer, &nbGlyphs );
+
+		// Glyphs are placed on whole pixels, as their bitmaps are rendered for that.
+
+		size_t first = glyphs.size();
+		glyphs.resize( first + nbGlyphs );
+		ShapedGlyph * pOut = glyphs.data() + first;
+
+		for( unsigned int i = 0 ; i < nbGlyphs ; i++ )
+		{
+			pOut[i].id		= pInfo[i].codepoint;
+			pOut[i].cluster	= int(pInfo[i].cluster);
+			pOut[i].advance	= align( pPos[i].x_advance );
+			pOut[i].offsetX	= align( pPos[i].x_offset );
+			pOut[i].offsetY	= align( -pPos[i].y_offset );
+		}
+	}
+
+	//____ nbGlyphs() __________________________________________________________
+
+	int FreeTypeFont::nbGlyphs()
+	{
+		return int(m_ftFace->num_glyphs);
+	}
+
+	//____ isMonospace() __________________________________________________________
+
+	bool FreeTypeFont::isMonospace()
+	{
+		return FT_IS_FIXED_WIDTH( m_ftFace );
+	}
+
+	//____ isMonochrome() _________________________________________________________
+
+	bool FreeTypeFont::isMonochrome()
+	{
+		return !FT_HAS_COLOR( m_ftFace );
+	}
 
 	//____ _refreshRenderFlags() _______________________________________________
 
@@ -216,289 +328,245 @@ namespace wax
 		}
 	}
 
+	//____ _createShaper() _____________________________________________________
 
-	//____ kerning() ___________________________________________________________
+	/*
+		HarfBuzz reads the tables of the font itself, but takes the advances from us,
+		so they are hinted the same way as the glyphs we render. Kerning and other
+		positioning by the font is added on top of them.
+	*/
 
-	spx FreeTypeFont::kerning( Glyph& leftGlyph, Glyph& rightGlyph )
+	void FreeTypeFont::_createShaper()
 	{
-		if( leftGlyph.advance == 0 || rightGlyph.advance == 0 || leftGlyph.advance == 0 || rightGlyph.advance == 0 )
-			return 0;
+		hb_blob_t * pBlob = hb_blob_create( (const char *) m_pFontFile->data(), (unsigned int) m_pFontFile->size(),
+											HB_MEMORY_MODE_READONLY, nullptr, nullptr );
+		hb_face_t * pFace = hb_face_create( pBlob, m_ftFace ? (unsigned int) m_ftFace->face_index : 0 );
+		hb_blob_destroy( pBlob );
 
-		// Get kerning info
+		hb_font_t * pParent = hb_font_create( pFace );
+		hb_face_destroy( pFace );
 
-		FT_Vector	delta;
-		delta.x = 0;
-		FT_Get_Kerning( m_ftFace, leftGlyph.kerningIndex, rightGlyph.kerningIndex, FT_KERNING_DEFAULT, &delta );
-
-		return int(delta.x);
-	}
-
-	//____ whitespaceAdvance() _________________________________________________
-
-	spx FreeTypeFont::whitespaceAdvance()
-	{
-        int pxSize = m_size/64;
-        
-		if (m_pCachedFontSizes[pxSize] == nullptr)
+		static hb_font_funcs_t * s_pFuncs = nullptr;
+		if( !s_pFuncs )
 		{
-			m_pCachedFontSizes[pxSize] = new CachedFontSize();
+			s_pFuncs = hb_font_funcs_create();
+			hb_font_funcs_set_glyph_h_advances_func( s_pFuncs, (hb_font_get_glyph_h_advances_func_t) &FreeTypeFont::_hbAdvances, nullptr, nullptr );
+			hb_font_funcs_make_immutable( s_pFuncs );
 		}
 
+		m_pHbFont = hb_font_create_sub_font( pParent );
+		hb_font_destroy( pParent );
+		hb_font_set_funcs( m_pHbFont, s_pFuncs, this, nullptr );
 
-		if( !m_pCachedFontSizes[pxSize]->whitespaceAdvance )
+		m_pHbBuffer = hb_buffer_create();
+	}
+
+	//____ _hbAdvances() _______________________________________________________
+
+	void FreeTypeFont::_hbAdvances( hb_font_t * pFont, void * pFontData, unsigned int count, const uint32_t * pFirstGlyph,
+									unsigned int glyphStride, int32_t * pFirstAdvance, unsigned int advanceStride, void * pUserData )
+	{
+		auto pThis = static_cast<FreeTypeFont*>(pFontData);
+		SizeData * pSize = pThis->m_pShapingSize;
+
+		for( unsigned int i = 0 ; i < count ; i++ )
 		{
-			FT_Error err;
+			MyGlyph * pGlyph = pThis->_glyph( pSize, * pFirstGlyph );
+			* pFirstAdvance = pGlyph ? pGlyph->advance : 0;
 
-			// Load whitespace glyph
+			pFirstGlyph = (const uint32_t *) ((const char *) pFirstGlyph + glyphStride);
+			pFirstAdvance = (int32_t *) ((char *) pFirstAdvance + advanceStride);
+		}
+	}
 
-			err = FT_Load_Char( m_ftFace, ' ', FT_LOAD_RENDER );
-			if( err )
-				return 0;
+	//____ _sizeData() _________________________________________________________
 
-			// Get and return advance
-			m_pCachedFontSizes[pxSize]->whitespaceAdvance = align(int(m_ftFace->glyph->advance.x));
+	// Sizes are rounded to whole pixels. Each size has an FT_Size of its own, so that
+	// switching between sizes only activates it.
+
+	FreeTypeFont::SizeData * FreeTypeFont::_sizeData( spx _size )
+	{
+		spx size = align(_size);
+		if( size <= 0 )
+			return nullptr;
+
+		if( m_pActiveSize && m_pActiveSize->size == size )
+			return m_pActiveSize;
+
+		for( auto pSize : m_sizes )
+		{
+			if( pSize->size == size )
+				return pSize;
 		}
 
-        return m_pCachedFontSizes[pxSize]->whitespaceAdvance;
+		FT_Size ftSize;
+		if( FT_New_Size( m_ftFace, &ftSize ) != 0 )
+			return nullptr;
+
+		FT_Activate_Size( ftSize );
+		if( FT_Set_Char_Size( m_ftFace, size, 0, m_xDPI, m_yDPI ) != 0 )
+		{
+			// Fonts with bitmaps only, like most emoji fonts, take one of their sizes.
+			// Picked better, and scaled, when color glyphs are done.
+
+			if( m_ftFace->num_fixed_sizes == 0 || FT_Select_Size( m_ftFace, 0 ) != 0 )
+			{
+				FT_Done_Size( ftSize );
+				if( m_pActiveSize )
+					FT_Activate_Size( m_pActiveSize->ftSize );
+				return nullptr;
+			}
+		}
+
+		auto pSize = new SizeData();
+		pSize->size = size;
+		pSize->ftSize = ftSize;
+		m_sizes.push_back(pSize);
+
+		m_pActiveSize = pSize;
+		_calcMetrics(pSize);
+		return pSize;
 	}
 
-	//____ lineGap() ____________________________________________________________
+	//____ _activate() _________________________________________________________
 
-	spx FreeTypeFont::lineGap()
+	void FreeTypeFont::_activate( SizeData * pSize )
 	{
-		return align(int(m_ftFace->size->metrics.height - m_ftFace->size->metrics.ascender + m_ftFace->size->metrics.descender));
+		if( pSize != m_pActiveSize )
+		{
+			FT_Activate_Size( pSize->ftSize );
+			m_pActiveSize = pSize;
+		}
 	}
 
+	//____ _calcMetrics() ______________________________________________________
 
-	//____ maxAscend() ____________________________________________________________
-
-	spx FreeTypeFont::maxAscend()
+	void FreeTypeFont::_calcMetrics( SizeData * pSize )
 	{
-		return int(m_ftFace->size->metrics.ascender);
+		_activate(pSize);
+
+		const FT_Size_Metrics& sm = m_ftFace->size->metrics;
+		FontMetrics& m = pSize->metrics;
+
+		m.ascend		= int(sm.ascender);
+		m.descend		= -int(sm.descender);
+		m.lineGap		= align(int(sm.height - sm.ascender + sm.descender));
+		m.maxAdvance	= align(int(sm.max_advance));
+
+		// Decorations from the font if it has them, else as FlowTextLayout placed them
+		// before fonts had them.
+
+		spx size = pSize->size;
+		spx thickness = std::max( spx(64), align(size / 16) );
+
+		m.underlineThickness		= thickness;
+		m.underlinePos				= std::max( spx(64), align(size / 10) );
+		m.strikethroughThickness	= thickness;
+		m.strikethroughPos			= -align(size * 3 / 10 + thickness / 2);
+
+		if( FT_IS_SCALABLE(m_ftFace) )
+		{
+			if( m_ftFace->underline_thickness > 0 )
+			{
+				spx ulThickness = std::max( spx(64), align(int(FT_MulFix(m_ftFace->underline_thickness, sm.y_scale))) );
+				spx ulCenter = -int(FT_MulFix(m_ftFace->underline_position, sm.y_scale));
+
+				m.underlineThickness = ulThickness;
+				m.underlinePos = std::max( spx(64), align(ulCenter - ulThickness/2) );
+			}
+
+			auto pOS2 = static_cast<TT_OS2*>(FT_Get_Sfnt_Table( m_ftFace, FT_SFNT_OS2 ));
+			if( pOS2 && pOS2->version != 0xFFFF && pOS2->yStrikeoutSize > 0 )
+			{
+				m.strikethroughThickness = std::max( spx(64), align(int(FT_MulFix(pOS2->yStrikeoutSize, sm.y_scale))) );
+				m.strikethroughPos = -align(int(FT_MulFix(pOS2->yStrikeoutPosition, sm.y_scale)));
+			}
+		}
+
+		GlyphId space = FT_Get_Char_Index( m_ftFace, ' ' );
+		MyGlyph * pSpace = space != 0 ? _glyph(pSize, space) : nullptr;
+		m.whitespaceAdvance = pSpace ? pSpace->advance : m.maxAdvance / 2;
 	}
 
-	//____ maxDescend() ____________________________________________________________
+	//____ _glyph() ____________________________________________________________
 
-	spx FreeTypeFont::maxDescend()
+	// The glyph with its advance, or null if it can't be loaded.
+
+	FreeTypeFont::MyGlyph * FreeTypeFont::_glyph( SizeData * pSize, GlyphId glyph )
 	{
-		return -int(m_ftFace->size->metrics.descender);
+		if( glyph >= GlyphId(m_ftFace->num_glyphs) )
+			return nullptr;
+
+		int page = glyph / c_glyphsPerPage;
+		if( page >= int(pSize->pages.size()) )
+			pSize->pages.resize( page + 1, nullptr );
+
+		if( !pSize->pages[page] )
+			pSize->pages[page] = new MyGlyph[c_glyphsPerPage];
+
+		MyGlyph * pGlyph = &pSize->pages[page][glyph % c_glyphsPerPage];
+
+		if( !pGlyph->bLoaded && !_loadGlyph( pSize, glyph, pGlyph ) )
+			return nullptr;
+
+		return pGlyph;
 	}
 
+	//____ _loadGlyph() ________________________________________________________
 
-	//____ nbGlyphs() __________________________________________________________
-
-	int FreeTypeFont::nbGlyphs()
+	bool FreeTypeFont::_loadGlyph( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph )
 	{
-		return int(m_ftFace->num_glyphs);
-	}
+		_activate(pSize);
 
-	//____ hasGlyphs() ____________________________________________________________
-
-	bool FreeTypeFont::hasGlyphs()
-	{
-		return m_ftFace->num_glyphs?true:false;
-	}
-
-	//____ isMonospace() __________________________________________________________
-
-	bool FreeTypeFont::isMonospace()
-	{
-		return FT_IS_FIXED_WIDTH( m_ftFace );
-	}
-
-	//____ maxAdvance() ___________________________________________________
-
-	spx FreeTypeFont::maxAdvance()
-	{
-		return align(int(m_ftFace->size->metrics.max_advance));
-	}
-
-
-	//____ hasGlyph() _____________________________________________________________
-
-	bool FreeTypeFont::hasGlyph( char32_t ch )
-	{
-		int index = FT_Get_Char_Index( m_ftFace, ch );
-		if( index == 0 )
+		if( FT_Load_Glyph( m_ftFace, glyph, m_renderFlags ) != 0 )
 			return false;
 
+		pGlyph->advance = align(int(m_ftFace->glyph->advance.x));
+		pGlyph->bLoaded = true;
 		return true;
 	}
 
-	//____ getGlyphWithoutBitmap() _____________________________________________________________
+	//____ _renderBitmap() _______________________________________________________
 
-	void FreeTypeFont::getGlyphWithoutBitmap(char32_t ch, Glyph& glyph)
+	void FreeTypeFont::_renderBitmap( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph )
 	{
-		// Get cached glyph if we have one
+		_activate(pSize);
 
-		MyGlyph * pGlyph = _findGlyph( ch, m_size );
-		if( pGlyph == 0 )
+		pGlyph->bRendered = true;
+		pGlyph->pSurface = nullptr;
+
+		// Color glyphs are not loaded yet, they need surfaces with color in the cache.
+
+		if( FT_Load_Glyph( m_ftFace, glyph, FT_LOAD_RENDER | m_renderFlags ) != 0 )
 		{
-			FT_Error err;
-
-			// Load MyGlyph
-
-			FT_UInt char_index = FT_Get_Char_Index( m_ftFace, ch );
-			if( char_index == 0 )
-            {
-                // Glyph is missing, try to find it in backup font.
-
-				if (!m_pBackupFont)
-					goto no_glyph;
-
-				if (m_pBackupFont->size() == m_size)
-					m_pBackupFont->getGlyphWithoutBitmap(ch, glyph);
-				else
-				{
-					spx sz = m_pBackupFont->size();
-					m_pBackupFont->setSize(m_size);
-					m_pBackupFont->getGlyphWithoutBitmap(ch, glyph);
-					m_pBackupFont->setSize(sz);
-				}
-	            return;            	
-			}
-
-			err = FT_Load_Glyph( m_ftFace, char_index, m_renderFlags );
-			if (err)
-				goto no_glyph;
-
-			// Get some details about the glyph
-
-			spx advance = align(int(m_ftFace->glyph->advance.x));
-
-			// Get a MyGlyph object and fill in details
-
-			pGlyph = _addGlyph( ch, m_size, advance, char_index );
-		}
-
-		glyph.bearingX		= pGlyph->bearingX;
-		glyph.bearingY		= pGlyph->bearingY;
-		glyph.advance		= pGlyph->advance;
-		glyph.fontRef		= this;
-		glyph.kerningIndex	= pGlyph->kerningIndex;
-		return;
-
-	no_glyph:
-		glyph.bearingX		= 0;
-		glyph.bearingY		= 0;
-		glyph.advance = 0;
-		glyph.fontRef = nullptr;
-		glyph.kerningIndex = 0;
-		return;
-
-	}
-
-	//____ getGlyphWithBitmap() ______________________________________________
-
-	void FreeTypeFont::getGlyphWithBitmap(char32_t ch, Glyph& glyph)
-	{
-		// Get cached glyph if we have one
-
-		MyGlyph* pGlyph = _findGlyph(ch, m_size);
-		if (pGlyph == 0)
-		{
-			FT_Error err;
-
-			// Load MyGlyph
-
-			FT_UInt char_index = FT_Get_Char_Index(m_ftFace, ch);
-			if (char_index == 0)
-			{
-				// Glyph is missing, try to find it in backup font.
-
-				if (!m_pBackupFont)
-					goto no_glyph;
-
-				if (m_pBackupFont->size() == m_size)
-					m_pBackupFont->getGlyphWithBitmap(ch, glyph);
-				else
-				{
-					spx sz = m_pBackupFont->size();
-					m_pBackupFont->setSize(m_size);
-					m_pBackupFont->getGlyphWithBitmap(ch, glyph);
-					m_pBackupFont->setSize(sz);
-				}
-				return;
-			}
-
-			err = FT_Load_Glyph(m_ftFace, char_index, m_renderFlags);
-			if (err)
-				goto no_glyph;
-
-			// Get some details about the glyph
-
-			spx advance = align(int(m_ftFace->glyph->advance.x));
-
-			// Get a MyGlyph object and fill in details
-
-			pGlyph = _addGlyph(ch, m_size, advance, char_index);
-		}
-
-		glyph.fontRef = this;
-		glyph.advance = pGlyph->advance;
-		glyph.kerningIndex = pGlyph->kerningIndex;
-
-		if (pGlyph->pSurface == nullptr)
-			_generateBitmap(pGlyph);
-
-		glyph.pSurface = pGlyph->pSurface;
-		glyph.rect = pGlyph->rect;
-		glyph.bearingX = pGlyph->bearingX;
-		glyph.bearingY = pGlyph->bearingY;
-		return;
-
-	no_glyph:
-		glyph.fontRef = 0;
-		glyph.advance = 0;
-		glyph.kerningIndex = 0;
-		glyph.pSurface = nullptr;
-		return;
-	}
-
-
-
-	//____ _generateBitmap() _______________________________________________________
-
-	void FreeTypeFont::_generateBitmap( MyGlyph * pGlyph )
-	{
-		FT_Error err;
-
-        //
-
-        bool bDifferentSize = pGlyph->size != m_size;
-
-        if( bDifferentSize )
-             FT_Set_Char_Size( m_ftFace, align(pGlyph->size), 0, 0,0 );
-
-		// Load MyGlyph
-
-		err = FT_Load_Glyph( m_ftFace, pGlyph->kerningIndex, FT_LOAD_RENDER | FT_LOAD_COLOR | m_renderFlags );
-		if( err )
-        {
 			Base::throwError(ErrorLevel::Error, ErrorCode::Internal, "FreeType failed to load glyph for bitmap generation", this, &FreeTypeFont::TYPEINFO, __func__, __FILE__, __LINE__);
-			
-            if( bDifferentSize )
-                FT_Set_Char_Size( m_ftFace, m_size, 0, 0,0 );
-            return;
-        }
+			return;
+		}
 
-		// Get some details about the glyph
+		FT_Bitmap * pBitmap = &m_ftFace->glyph->bitmap;
 
-		int width = m_ftFace->glyph->bitmap.width;
-		int height = m_ftFace->glyph->bitmap.rows;
+		int width = pBitmap->width;
+		int height = pBitmap->rows;
+
+		if( width == 0 || height == 0 )
+			return;
+
+		if( pBitmap->pixel_mode != FT_PIXEL_MODE_MONO && pBitmap->pixel_mode != FT_PIXEL_MODE_GRAY )
+			return;
 
 		// Get a cache slot
 
-		_getCacheSlot( width, height, pGlyph );
+		Surface_p	pSurface;
+		CoordI		ofs;
+		std::tie(pSurface,ofs) = m_pCache->getCacheSlot( {width,height} );
 
-		pGlyph->bearingX = m_ftFace->glyph->bitmap_left*64;
-		pGlyph->bearingY = -m_ftFace->glyph->bitmap_top*64;
+		pGlyph->pSurface	= pSurface;
+		pGlyph->rect		= RectSPX( ofs.x*64, ofs.y*64, width*64, height*64 );
+		pGlyph->bearingX	= m_ftFace->glyph->bitmap_left*64;
+		pGlyph->bearingY	= -m_ftFace->glyph->bitmap_top*64;
+		pGlyph->bColor		= false;
 
-
-		_copyBitmap( &m_ftFace->glyph->bitmap, pGlyph );	// Copy our glyph bitmap to the slot
-
-        if( bDifferentSize )
-            FT_Set_Char_Size( m_ftFace, m_size, 0, 0,0 );
+		_copyBitmap( pBitmap, pGlyph );
 	}
 
 
@@ -512,10 +580,6 @@ namespace wax
 
 		assert( pSurf->pixelFormat() == PixelFormat::Alpha_8);
 
-		// Copy glyph bitmap into alpha channel of slot, making sure to clear any
-		// left over area of slots alpha channel.
-
-
 		switch( pFTBitmap->pixel_mode )
 		{
 			case (FT_PIXEL_MODE_MONO):
@@ -523,9 +587,6 @@ namespace wax
 				break;
 			case (FT_PIXEL_MODE_GRAY):
 				_copyA8ToA8( pFTBitmap->buffer, pFTBitmap->width, pFTBitmap->rows, pFTBitmap->pitch, pixbuf.pixels, pixbuf.pitch );
-				break;
-			case (FT_PIXEL_MODE_BGRA):
-				_copyBGRA8ToBGRA8(pFTBitmap->buffer, pFTBitmap->width, pFTBitmap->rows, pFTBitmap->pitch, pixbuf.pixels, pixbuf.pitch);
 				break;
 			default:
 				assert( false );
@@ -569,77 +630,21 @@ namespace wax
 		}
 	}
 
-	//____ _copyBGRA8ToBGRA8() _____________________________________________________
-
-	void FreeTypeFont::_copyBGRA8ToBGRA8(const uint8_t* pSrc, int src_width, int src_height, int src_pitch,
-		uint8_t* pDest, int dest_pitch)
-	{
-		for (int y = 0; y < src_height; y++)
-		{
-			for (int x = 0; x < src_width*4; x++)
-				pDest[x] = pSrc[x];
-
-			pSrc += src_pitch;
-			pDest += dest_pitch;
-		}
-
-	}
-
-
-	//___ _addGlyph() ________________________________________________________
-
-	FreeTypeFont::MyGlyph * FreeTypeFont::_addGlyph( char32_t ch, spx size, spx advance, uint32_t kerningIndex )
-	{
-		int szOfs = size/64;
-
-		if (m_pCachedFontSizes[szOfs] == nullptr)
-			m_pCachedFontSizes[szOfs] = new CachedFontSize();
-
-		MyGlyph * pGlyph;
-
-		if( ch <= 0xFFFF )
-		{
-			if (m_pCachedFontSizes[szOfs]->page[ch >> 7] == nullptr)
-				m_pCachedFontSizes[szOfs]->page[ch >> 7] = new MyGlyph[128];
-
-			pGlyph = &m_pCachedFontSizes[szOfs]->page[ch >> 7][ch & 0x7F];
-		}
-		else
-			pGlyph = &m_pCachedFontSizes[szOfs]->extended[ch];
-
-		assert( !pGlyph->isInitialized() );
-
-		pGlyph->character = ch;
-		pGlyph->size = size;
-		pGlyph->advance = advance;
-		pGlyph->kerningIndex = kerningIndex;
-		
-		return pGlyph;
-	}
-
 	//____ _forEachCachedGlyph() _________________________________________________
 
 	template<typename Func>
 	void FreeTypeFont::_forEachCachedGlyph( Func func )
 	{
-		for (int size = 0; size < m_nCachedFontSizes; size++)
+		for( auto pSize : m_sizes )
 		{
-			CachedFontSize * pCached = m_pCachedFontSizes[size];
-			if (pCached == nullptr)
-				continue;
-
-			for (int page = 0; page < 512; page++)
+			for( auto pPage : pSize->pages )
 			{
-				if (pCached->page[page] != nullptr)
+				if( pPage )
 				{
-					auto pGlyphs = pCached->page[page];
-					for( int glyph = 0 ; glyph < 128 ; glyph++ )
-						func(pGlyphs[glyph]);
+					for( int i = 0 ; i < c_glyphsPerPage ; i++ )
+						func(pPage[i]);
 				}
 			}
-
-			for( auto& entry : pCached->extended )
-				func(entry.second);
 		}
 	}
 
@@ -677,48 +682,5 @@ namespace wax
 			}
 		});
 	}
-
-
-	//____ _getCacheSlot() _________________________________________________________
-
-	void FreeTypeFont::_getCacheSlot( int width, int height, MyGlyph * pGlyph )
-	{
-		Surface_p	pSurface;
-		CoordI		ofs;
-				
-		std::tie(pSurface,ofs) = m_pCache->getCacheSlot( {width,height} );
-				
-		pGlyph->pSurface = pSurface;
-		pGlyph->rect.x = ofs.x*64;
-		pGlyph->rect.y = ofs.y*64;
-		pGlyph->rect.w = width*64;
-		pGlyph->rect.h = height*64;
-	}
-
-	//____ _growCachedFontSizes() ________________________________________________
-
-	void FreeTypeFont::_growCachedFontSizes(int newSize)
-	{
-		auto pNew = new CachedFontSize*[newSize];
-
-		for (int i = 0; i < m_nCachedFontSizes; i++)
-			pNew[i] = m_pCachedFontSizes[i];
-
-		for (int i = m_nCachedFontSizes; i < newSize; i++)
-			pNew[i] = nullptr;
-
-		delete [] m_pCachedFontSizes;
-		m_pCachedFontSizes = pNew;
-		m_nCachedFontSizes = newSize;
-	}
-
-/*
-	FreeTypeFont::MyGlyph::MyGlyph( uint16_t character, spx size, spx advance, uint32_t kerningIndex, Font * pFont )
-	: Glyph( advance, kerningIndex, pFont )
-	{
-		m_size = size;
-		m_character = character;
-	}
-*/
 
 } // namespace wax

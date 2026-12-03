@@ -41,6 +41,34 @@ WgPen::WgPen( wg::GfxDevice * pDevice, const WgCoord& origo )
 	m_pos		= origo;
 }
 
+//____ WgGetGlyph() __________________________________________________________
+
+void WgGetGlyph( wg::Font * pFont, wg::spx size, Uint32 chr, WgGlyph& glyph, bool bWithBitmap )
+{
+	glyph = WgGlyph();
+
+	wg::GlyphId id;
+	wg::Font * pGlyphFont = pFont->fontFor( chr, id );
+	if( !pGlyphFont )
+		return;
+
+	glyph.fontRef = pGlyphFont;
+	glyph.id = id;
+	glyph.advance = pGlyphFont->advance( id, size );
+
+	if( bWithBitmap )
+	{
+		wg::GlyphBitmap bitmap;
+		if( pGlyphFont->glyphBitmap( id, size, bitmap ) )
+		{
+			glyph.pSurface = bitmap.pSurface;
+			glyph.rect = bitmap.rect;
+			glyph.bearingX = bitmap.bearingX;
+			glyph.bearingY = bitmap.bearingY;
+		}
+	}
+}
+
 //____ _init() _________________________________________________________________
 
 void WgPen::_init()
@@ -84,7 +112,6 @@ void WgPen::_onAttrChanged()
 	}
 
 	m_size = m_wantedSize;
-	m_pFont->setSize(m_size);
 }
 
 //____ SetAttributes() ________________________________________________________
@@ -155,7 +182,7 @@ bool WgPen::SetChar( Uint32 chr )
 		{
 			m_glyph = m_dummyGlyph;
 			if(m_pFont)
-                m_glyph.advance = m_pFont->whitespaceAdvance();
+                m_glyph.advance = m_pFont->metrics(m_size).whitespaceAdvance;
 			return false;
 		}
 
@@ -196,21 +223,21 @@ bool WgPen::SetChar( Uint32 chr )
 
 	// First we try to get the glyph from our Glyphset.
 
-	wg::Glyph glyph;
+	WgGlyph glyph;
 	
-	m_pFont->getGlyphWithBitmap( chr, glyph );
+	WgGetGlyph( m_pFont, m_size, chr, glyph, true );
 	if( !glyph.pSurface )
 	{
 		// The glyph doesn't exist in this font, try to get the unicode
 		// WHITE_BOX as a replacement glyph.
 
-		m_pFont->getGlyphWithBitmap( 0xFFFD, glyph );
+		WgGetGlyph( m_pFont, m_size, 0xFFFD, glyph, true );
 		if( !glyph.pSurface )
 		{
 			// We don't have the white box, try with the most suitable
 			// common ascii character instead...
 
-			m_pFont->getGlyphWithBitmap( '*', glyph );
+			WgGetGlyph( m_pFont, m_size, '*', glyph, true );
 			if( !glyph.pSurface )
 			{
 				// Total failure, nothing to render...

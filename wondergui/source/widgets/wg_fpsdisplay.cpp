@@ -89,10 +89,7 @@ namespace wg
 		TextAttr attr;
 		values._style()->exportAttr( State(State::Default), &attr, scale );
 
-		int prevSize = attr.pFont->size();
-		attr.pFont->setSize(attr.size);
-		contentSize.w += attr.pFont->maxAdvance() * 7;			// Reserve space for: ' 999.99' after longest label.
-		attr.pFont->setSize(prevSize);
+		contentSize.w += attr.pFont->metrics(attr.size).maxAdvance * 7;			// Reserve space for: ' 999.99' after longest label.
 
 		int valueHeight = values._defaultSize(scale).h;
 		if( valueHeight > contentSize.h )

@@ -30,6 +30,20 @@ public class Printer : Objekt
         wax_setPrinterFont(_obj, font.CHandle());
     }
 
+    //____ SetFontSize() ______________________________________________________
+
+    public void SetFontSize(int size)
+    {
+        wax_setPrinterFontSize(_obj, size);
+    }
+
+    //____ FontSize() _________________________________________________________
+
+    public int FontSize()
+    {
+        return wax_printerFontSize(_obj);
+    }
+
 
     //____ SetCursorOrigo() ___________________________________________________
 
@@ -187,6 +201,12 @@ public class Printer : Objekt
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr wax_printerFont(IntPtr printer);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void wax_setPrinterFontSize(IntPtr printer, int size);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int wax_printerFontSize(IntPtr printer);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void wax_setPrinterOrigo(IntPtr printer, CoordSPX coord);

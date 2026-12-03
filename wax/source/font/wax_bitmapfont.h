@@ -49,32 +49,26 @@ namespace wax
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ______________________________________________________
+		//.____ Metrics ______________________________________________________
 
-		inline bool			setSize( spx size ) override { return (size == m_size);};						// SizeI is just a dummy for BitmapFont...
-		inline spx			size() override { return m_size; }
+		FontMetrics			metrics( spx size ) override;
 
-		void				getGlyphWithoutBitmap(char32_t chr, Glyph& glyph) override;
-		void				getGlyphWithBitmap(char32_t chr, Glyph& glyph) override;
-		spx					kerning(Glyph& leftGlyph, Glyph& rightGlyph) override;
+		//.____ Glyphs ________________________________________________________
 
-		inline spx			lineGap() override { return m_lineGap; }
-		inline spx			whitespaceAdvance() override { return m_spaceAdvance; }
-		inline spx			maxAdvance() override { return m_maxAdvance; }
-		inline spx 			maxAscend() override { return m_maxAscend; }
-		inline spx 			maxDescend() override { return m_maxDescend; }
+		GlyphId				glyphId( char32_t character ) override;
+		spx					advance( GlyphId glyph, spx size ) override;
+		spx					kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool				glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 		//.____ Misc ___________________________________________________________
 
-
 		inline int			nbGlyphs() override { return m_nGlyphs; }
-		inline bool			hasGlyphs() override { return m_nGlyphs?true:false; }
-		bool				hasGlyph( char32_t chr ) override;
 		inline bool			isMonospace() override { return m_bMonospace; }
 		inline bool			isMonochrome() override { return m_bMonochrome; }
 
+		inline spx			size() const { return m_size; }		///< @brief The size the glyphs were drawn for. They are drawn the same at any size.
 		inline Surface_p	surface() { return m_pSurface;}
-		
+
 	protected:
 		BitmapFont( Surface * pSurf, const char * pGlyphSpec, Font * pBackupFont );
 		~BitmapFont();

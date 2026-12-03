@@ -24,7 +24,6 @@
 #pragma once
 
 #include <vector>
-#include <unordered_map>
 
 #include <wax_types.h>
 #include <wax_chain.h>
@@ -40,13 +39,28 @@ typedef struct FT_LibraryRec_  *FT_Library;
 
 struct	FT_FaceRec_;
 typedef struct FT_FaceRec_*	FT_Face;
+typedef struct FT_SizeRec_*	FT_Size;
 typedef struct  FT_Bitmap_ FT_Bitmap;
+
+struct	hb_font_t;
+struct	hb_buffer_t;
 
 namespace wax
 {
 	class FreeTypeFont;
 	typedef	StrongPtr<FreeTypeFont>		FreeTypeFont_p;
 	typedef	WeakPtr<FreeTypeFont>	FreeTypeFont_wp;
+
+	//____ FreeTypeFont _______________________________________________________
+	/**
+		A font in any format FreeType reads, like TrueType and OpenType, shaped
+		by HarfBuzz.
+
+		Sizes are rounded to whole pixels. Glyph bitmaps are rendered when first
+		needed and kept in the BitmapCache of the font, the default one of Base
+		unless the Blueprint gives one. Measures of glyphs are kept for each size
+		used, as long as the font lives.
+	*/
 
 	class FreeTypeFont : public Font, protected BitmapCacheListener
 	{
@@ -83,27 +97,26 @@ namespace wax
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Rendering ______________________________________________________
+		//.____ Metrics ______________________________________________________
 
-		bool		setSize( spx size ) override;
-		inline spx	size() override { return m_size; }
+		FontMetrics	metrics( spx size ) override;
 
-		void		getGlyphWithoutBitmap(char32_t chr, Glyph& glyph) override;
-		void		getGlyphWithBitmap(char32_t chr, Glyph& glyph) override;
-		spx			kerning(Glyph& leftGlyph, Glyph& rightGlyph) override;
+		//.____ Glyphs ________________________________________________________
 
-		spx			lineGap() override;
-		spx			whitespaceAdvance() override;
-		spx			maxAdvance() override;
-		spx			maxAscend() override;
-		spx			maxDescend() override;
+		GlyphId		glyphId( char32_t character ) override;
+		spx			advance( GlyphId glyph, spx size ) override;
+		spx			kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool		glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
+
+		//.____ Shaping _______________________________________________________
+
+		void		shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 
 		int			nbGlyphs() override;
-		bool		hasGlyphs() override;
-		bool		hasGlyph( char32_t chr ) override;
 		bool		isMonospace() override;
+		bool		isMonochrome() override;
 
 		inline BitmapCache_p bitmapCache() { return m_pCache; }
 		
@@ -116,83 +129,70 @@ namespace wax
 		FreeTypeFont( const Blueprint& bp );
 		~FreeTypeFont();
 
-		class MyGlyph
+		struct MyGlyph
 		{
-		public:
-			inline void	bitmapLost() { pSurface = nullptr; }
-			inline bool isInitialized() { return character != 0; }
+			inline void	bitmapLost() { pSurface = nullptr; bRendered = false; }
 
-			char32_t	character = 0;			// Unicode for character.
-			spx			size = 0;				// size of character.
-
+			bool		bLoaded = false;		// advance is set.
+			bool		bRendered = false;		// Bitmap is rendered, pSurface is null if glyph draws nothing.
+			bool		bColor = false;
 			spx			advance = 0;
-			uint32_t	kerningIndex = 0;		//
 
-			Surface_p 	pSurface;			// Set to null if no bitmap for glyph could be found.
+			Surface_p 	pSurface;
 			RectSPX		rect;
 			spx			bearingX = 0;			// x offset when rendering the glyph (negated offset to glyph origo)
 			spx			bearingY = 0;			// y offset when rendering the glyph (negated offset to glyph origo)
 		};
 
-		struct CachedFontSize
+		static const int c_glyphsPerPage = 128;
+
+		struct SizeData
 		{
-			CachedFontSize() 
-			{
-				whitespaceAdvance = 0;
-				for (int i = 0; i < 512; i++)
-					page[i] = nullptr;
-			}
-
-			~CachedFontSize()
-			{
-				for (int i = 0; i < 512; i++)
-					if( page[i] )
-						delete [] page[i];
-			}
-
-			spx			whitespaceAdvance;
-			MyGlyph*	page[512];						// Glyphs of the Basic Multilingual Plane (U+0000 - U+FFFF).
-			std::unordered_map<char32_t,MyGlyph>	extended;	// Glyphs outside the BMP.
+			spx						size = 0;
+			FT_Size					ftSize = nullptr;
+			FontMetrics				metrics;
+			std::vector<MyGlyph*>	pages;				// c_glyphsPerPage glyphs each, by GlyphId.
 		};
 
 		void 				_cacheSurfaceAdded(Surface* pSurface) override;
 		void 				_cacheSurfacesRemoved(int nSurfaces, Surface* pSurfaces[]) override;
 		void 				_cacheCleared() override;
 
-		
-		void 				_getCacheSlot(int width, int height, MyGlyph* pBitmap);
+		SizeData *			_sizeData( spx size );
+		void				_activate( SizeData * pSize );
+		void				_calcMetrics( SizeData * pSize );
+		MyGlyph *			_glyph( SizeData * pSize, GlyphId glyph );
+		bool				_loadGlyph( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph );
 
 		void				_copyA8ToA8( const uint8_t * pSrc, int src_width, int src_height, int src_pitch, uint8_t * pDest, int dest_pitch );
 		void				_copyA1ToA8( const uint8_t * pSrc, int src_width, int src_height, int src_pitch, uint8_t * pDest, int dest_pitch );
-		void				_copyBGRA8ToBGRA8(const uint8_t* pSrc, int src_width, int src_height, int src_pitch, uint8_t* pDest, int dest_pitch);
 
-		void				_generateBitmap( MyGlyph * pGlyph );
+		void				_renderBitmap( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph );
 		void				_copyBitmap( FT_Bitmap * pBitmap, MyGlyph * pSlot );
-
-		MyGlyph *			_addGlyph( char32_t ch, spx size, spx advance, uint32_t kerningIndex );
-		inline MyGlyph *	_findGlyph( char32_t ch, spx size ) const;
 
 		template<typename Func>
 		void				_forEachCachedGlyph( Func func );
 
 		void				_refreshRenderFlags();
 
-		void				_growCachedFontSizes(int newSize);
-
+		void				_createShaper();
+		static void			_hbAdvances( hb_font_t * pFont, void * pFontData, unsigned int count, const uint32_t * pFirstGlyph,
+										 unsigned int glyphStride, int32_t * pFirstAdvance, unsigned int advanceStride, void * pUserData );
 
 		FT_Face				m_ftFace;
 		Blob_p				m_pFontFile;
 		
 		BitmapCache_p		m_pCache;
 
-		CachedFontSize **	m_pCachedFontSizes = nullptr;				//	[X sizes][512 codepages][128 glyphs/codepage]
-		int					m_nCachedFontSizes = 0;
+		std::vector<SizeData*>	m_sizes;
+		SizeData *			m_pActiveSize = nullptr;		// Size active in m_ftFace.
+		SizeData *			m_pShapingSize = nullptr;		// Size being shaped, for _hbAdvances().
 
-		uint32_t			m_surfCreationNb = 0;
+		hb_font_t *			m_pHbFont = nullptr;
+		hb_buffer_t *		m_pHbBuffer = nullptr;
 
 		int					m_renderFlags;
 		RenderMode			m_renderMode;
-		spx					m_size;
 
 		int					m_xDPI = 72;
 		int					m_yDPI = 72;
@@ -203,32 +203,6 @@ namespace wax
 
 		static FT_Library		s_freeTypeLibrary;
 	};
-
-	//____ _findGlyphInIndex() _______________________________________________________
-
-	FreeTypeFont::MyGlyph * FreeTypeFont::_findGlyph( char32_t ch, spx size ) const
-	{
-		int sizeOfs = (size+32)/64;
-
-		CachedFontSize * pCached = m_pCachedFontSizes[sizeOfs];
-		if( pCached == nullptr )
-			return 0;
-
-		if( ch <= 0xFFFF )
-		{
-			if( pCached->page[ch>>7] != nullptr && pCached->page[ch >> 7][ch&0x7F].isInitialized() )
-				return &pCached->page[ch >> 7][ch & 0x7F];
-		}
-		else
-		{
-			auto it = pCached->extended.find(ch);
-			if( it != pCached->extended.end() )
-				return &it->second;
-		}
-
-		return 0;
-	}
-
 
 } // namespace wax
 

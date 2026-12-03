@@ -49,8 +49,11 @@ namespace wax
 	 * All print-methods are meant to be used within a Device render-cycle, where things such as Canvas,
 	 * BlendMode and TintColor has already been setup.
 	 *
-	 * To change the size of the font between prints you simply change the size in the Font-object itself. If you
+	 * To change the size of the font between prints you call setFontSize(). If you
 	 * want to print in another color you change tint color of the Device.
+	 *
+	 * Characters are printed one by one, with the glyphs of the font and its backup fonts and kerning, but
+	 * without shaping, so it is for text that doesn't need it.
 	 *
 	 * At a minimum you need to set Device and Font before you can start printing. You should also set
 	 * line width if you want to do aligned printing (since line width needs to be known for alignment).
@@ -76,6 +79,9 @@ namespace wax
 
 		void		setFont(Font * pFont);
 		Font_p		font() const { return m_pFont;  }
+
+		void		setFontSize( spx size );
+		spx			fontSize() const { return m_fontSize; }
 		
 		void		setCursorOrigo( CoordSPX origo );
 		CoordSPX	cursorOrigo() const { return m_cursorOrigo;  }
@@ -115,11 +121,13 @@ namespace wax
 		CoordSPX	_printAligned( CoordSPX pos, spx lineWidth, Placement xAlignment, const char * pBegin );
 
 		const char * _lineEnd( const char * pPos );
+		spx			_lineHeight( spx fontSize );
 		SizeSPX		_textSize( const char * pBegin, const char * pEnd, bool bWrap = false, spx wrappedLinesIndent = 0 );
 		
 		Device_p	m_pGfxDevice;
 		Font_p		m_pFont;
-		
+		spx			m_fontSize = 10*64;
+
 		CoordSPX	m_cursorPos;
 		CoordSPX	m_cursorOrigo;
 		

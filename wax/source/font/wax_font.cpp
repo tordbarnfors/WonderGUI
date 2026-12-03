@@ -19,11 +19,12 @@
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 
 =========================================================================*/
-#include <stdio.h>
-#include <limits.h>
-#include <string.h>
 #include <wax_font.h>
 #include <wax_base.h>
+#include <wax_utf8.h>
+#include <wax_unicode.h>
+
+#include <algorithm>
 
 namespace wax
 {
@@ -44,50 +45,259 @@ namespace wax
 		return true;
 	}
 
-	//____ getGlyphAsSurface() ___________________________________________________
+	//____ glyphAsSurface() ___________________________________________________
 
-	Surface_p Font::getGlyphAsSurface(char32_t chr, const Surface::Blueprint& _bp, SurfaceFactory * pFactory )
+	Surface_p Font::glyphAsSurface( GlyphId glyph, spx size, const Surface::Blueprint& _bp, SurfaceFactory * pFactory )
 	{
-		Glyph glyph;
-		getGlyphWithBitmap(chr, glyph);
-		
-		if( glyph.pSurface == nullptr )
+		GlyphBitmap bitmap;
+		if( !glyphBitmap(glyph, size, bitmap) )
 			return nullptr;
-		
+
 		if( pFactory == nullptr )
 			pFactory = Base::defaultSurfaceFactory();
-		
+
 		if( !pFactory )
 			return nullptr;
-		
-		RectI pixelRect = glyph.rect/64;
-		
+
+		RectI pixelRect = bitmap.rect/64;
+
 		Surface::Blueprint bp = _bp;
 		if( bp.size.isEmpty() )
 			bp.size = pixelRect.size();
-		
+
 		auto pSurface = pFactory->createSurface(bp);
-		pSurface->copy({ 0,0 }, glyph.pSurface, pixelRect );
+		pSurface->copy({ 0,0 }, bitmap.pSurface, pixelRect );
 		return pSurface;
 	}
 
-	//____ setBackupFont() _______________________________________________________
+	//____ fontFor() __________________________________________________________
 
-	void Font::setBackupFont(Font* pFont)
+	Font * Font::fontFor( char32_t character, GlyphId& glyph )
 	{
-		Font* p = pFont;
-		while(p != this && p != nullptr )
-			p = p->backupFont();
-
-		if (p == this)
+		for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
 		{
-			Base::throwError( ErrorLevel::Error, ErrorCode::InvalidParam, "Can't set backup font, would create cyclic fallback.", this, &TYPEINFO, __func__, __FILE__, __LINE__ );
-			return;
+			GlyphId id = pFont->glyphId(character);
+			if( id != 0 )
+			{
+				glyph = id;
+				return pFont;
+			}
 		}
 
-		m_pBackupFont = pFont;
+		glyph = 0;
+		return nullptr;
 	}
 
+	//____ shape() ____________________________________________________________
 
+	// For fonts that don't shape: one glyph per character, with kerning added to the
+	// advance of the glyph to the left. Spaces get the whitespace advance even if the
+	// font has no glyph for them.
+
+	void Font::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
+	{
+		size_t	first = glyphs.size();
+		spx		whitespaceAdvance = -1;
+		GlyphId	prev = 0;
+
+		int ofs = spec.begin;
+		while( ofs < spec.end )
+		{
+			ShapedGlyph glyph;
+			glyph.cluster = ofs;
+
+			char32_t c = Utf8::decode(spec.text, ofs);
+
+			if( c == ' ' || c == 0xA0 )
+			{
+				if( whitespaceAdvance < 0 )
+					whitespaceAdvance = metrics(spec.size).whitespaceAdvance;
+
+				glyph.advance = whitespaceAdvance;
+				prev = 0;
+			}
+			else
+			{
+				glyph.id = glyphId(c);
+				if( glyph.id != 0 )
+				{
+					glyph.advance = advance(glyph.id, spec.size);
+					if( prev != 0 )
+						glyphs.back().advance += kerning(prev, glyph.id, spec.size);
+				}
+				prev = glyph.id;
+			}
+
+			glyphs.push_back(glyph);
+		}
+
+		if( spec.bRightToLeft )
+			std::reverse( glyphs.begin() + first, glyphs.end() );
+	}
+
+	//____ shapeWithFallback() ________________________________________________
+
+	/*
+		Shapes with this font and its backup fonts. The font is chosen for each
+		grapheme cluster: the first that has glyphs for all its characters, apart from
+		the default ignorable ones. Clusters of whitespace stay with the font before
+		them. Clusters that no font has are shown as the missing glyph of the first
+		font that has one.
+
+		Clusters next to each other with the same font are shaped together. The
+		glyphs come in visual order, so for right-to-left text the runs of the last
+		characters come first.
+	*/
+
+	void Font::shapeWithFallback( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs )
+	{
+		int len = spec.end - spec.begin;
+		if( len <= 0 )
+			return;
+
+		std::string_view text = spec.text.substr(spec.begin, len);
+
+		uint8_t		shortBuffer[256];
+		std::vector<uint8_t> longBuffer;
+
+		uint8_t * pBoundaries = shortBuffer;
+		if( len > int(sizeof(shortBuffer)) )
+		{
+			longBuffer.resize(len);
+			pBoundaries = longBuffer.data();
+		}
+
+		Unicode::graphemeBoundaries( text, pBoundaries );
+
+		// Split into segments of clusters with the same font.
+
+		struct Segment
+		{
+			Font *	pFont;			// Null for clusters that no font has.
+			int		begin;
+			int		end;
+		};
+
+		std::vector<Segment> segments;
+
+		auto addSegment = [&segments]( Font * pFont, int begin, int end )
+		{
+			if( !segments.empty() && segments.back().pFont == pFont )
+				segments.back().end = end;
+			else
+				segments.push_back( { pFont, begin, end } );
+		};
+
+		Font *	pPrevFont = this;
+		int		clusterBeg = 0;
+
+		while( clusterBeg < len )
+		{
+			int clusterEnd = clusterBeg + 1;
+			while( clusterEnd < len && pBoundaries[clusterEnd] == 0 )
+				clusterEnd++;
+
+			// Find the first font with glyphs for all characters of the cluster.
+
+			bool	bOnlySpace = true;
+			Font *	pClusterFont = nullptr;
+
+			for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+			{
+				bool bHasAll = true;
+
+				int ofs = clusterBeg;
+				while( ofs < clusterEnd )
+				{
+					char32_t c = Utf8::decode(text, ofs);
+
+					if( c == ' ' || c == '\t' || c == 0xA0 || Unicode::isDefaultIgnorable(c) )
+						continue;
+
+					bOnlySpace = false;
+					if( pFont->glyphId(c) == 0 )
+					{
+						bHasAll = false;
+						break;
+					}
+				}
+
+				if( bOnlySpace )
+				{
+					pClusterFont = pPrevFont;
+					break;
+				}
+
+				if( bHasAll )
+				{
+					pClusterFont = pFont;
+					break;
+				}
+			}
+
+			addSegment( pClusterFont, spec.begin + clusterBeg, spec.begin + clusterEnd );
+
+			if( pClusterFont )
+				pPrevFont = pClusterFont;
+
+			clusterBeg = clusterEnd;
+		}
+
+		// Shape the segments, in visual order.
+
+		ShapeSpec sub = spec;
+
+		int nbSegments = int(segments.size());
+		for( int i = 0 ; i < nbSegments ; i++ )
+		{
+			const Segment& seg = segments[spec.bRightToLeft ? nbSegments - 1 - i : i];
+
+			int first = int(glyphs.size());
+
+			if( seg.pFont )
+			{
+				sub.begin = seg.begin;
+				sub.end = seg.end;
+				seg.pFont->shape( sub, glyphs );
+
+				runs.push_back( { seg.pFont, first, int(glyphs.size()) } );
+			}
+			else
+			{
+				// One missing glyph for each cluster.
+
+				GlyphId id;
+				Font * pFont = fontFor( c_missingGlyphChar, id );
+				if( !pFont )
+					pFont = fontFor( '?', id );
+				if( !pFont )
+				{
+					pFont = this;
+					id = 0;
+				}
+
+				spx glyphAdvance = pFont->advance(id, spec.size);
+
+				int ofs = seg.begin;
+				while( ofs < seg.end )
+				{
+					ShapedGlyph glyph;
+					glyph.id = id;
+					glyph.cluster = ofs;
+					glyph.advance = glyphAdvance;
+					glyphs.push_back(glyph);
+
+					ofs++;
+					while( ofs < seg.end && pBoundaries[ofs - spec.begin] == 0 )
+						ofs++;
+				}
+
+				if( spec.bRightToLeft )
+					std::reverse( glyphs.begin() + first, glyphs.end() );
+
+				runs.push_back( { pFont, first, int(glyphs.size()) } );
+			}
+		}
+	}
 
 } // namespace wax

@@ -101,6 +101,9 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(markdownRenderTest);
 	ADD_TEST(sizeScaleTest);
 	ADD_TEST(decorationTest);
+	ADD_TEST(graphemeTest);
+	ADD_TEST(shapingTest);
+	ADD_TEST(fallbackTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -122,6 +125,17 @@ TextStyle_p TextSystemTest::_createStyle( int size )
 
 	auto pFont = FreeTypeFont::create(pBlob);
 	return WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = size);
+}
+
+//____ _loadFont() ___________________________________________________________
+
+Font_p TextSystemTest::_loadFont( const char * pPath, Font * pBackupFont )
+{
+	auto pBlob = loadBlob(pPath);
+	if( !pBlob )
+		return nullptr;
+
+	return FreeTypeFont::create( WAXBP(FreeTypeFont, _.backupFont = pBackupFont, _.blob = pBlob) );
 }
 
 //____ utf8Test() _____________________________________________________________
@@ -976,6 +990,196 @@ bool TextSystemTest::decorationTest(std::ostream& output)
 
 	TEST_ASSERT(mdUnderline == underline[underlineRow]);
 	TEST_ASSERT(mdStrike == strikethrough[strikeRow]);
+
+	return true;
+}
+
+//____ graphemeTest() _________________________________________________________
+
+// Byte offsets where grapheme clusters begin.
+
+static std::vector<int> graphemeStarts( std::string_view text )
+{
+	std::vector<uint8_t> boundaries(text.size());
+	Unicode::graphemeBoundaries(text, boundaries.data());
+
+	std::vector<int> starts;
+	for( int i = 0 ; i < int(text.size()) ; i++ )
+		if( boundaries[i] )
+			starts.push_back(i);
+	return starts;
+}
+
+bool TextSystemTest::graphemeTest(std::ostream& output)
+{
+
+	// Letter with combining acute accent, then x.
+
+	TEST_ASSERT( graphemeStarts("e\xCC\x81" "x") == std::vector<int>({0, 3}) );
+
+	// A letter, a ZWJ family (man, woman, girl) and a letter.
+
+	TEST_ASSERT( graphemeStarts("a\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7" "b") == std::vector<int>({0, 1, 19}) );
+
+	// Thumbs up with skin tone modifier.
+
+	TEST_ASSERT( graphemeStarts("\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD" "!") == std::vector<int>({0, 8}) );
+
+	if( Unicode::hasUnicodeRules() )
+	{
+		// Two flags of regional indicator pairs (SE, NO).
+
+		TEST_ASSERT( graphemeStarts("\xF0\x9F\x87\xB8\xF0\x9F\x87\xAA\xF0\x9F\x87\xB3\xF0\x9F\x87\xB4") == std::vector<int>({0, 8}) );
+
+		// Hangul syllable of conjoining jamo, and CR LF.
+
+		TEST_ASSERT( graphemeStarts("\xE1\x84\x80\xE1\x85\xA1\r\nz") == std::vector<int>({0, 6, 8}) );
+	}
+
+	TEST_ASSERT( Unicode::isDefaultIgnorable(0x200D) );
+	TEST_ASSERT( Unicode::isDefaultIgnorable(0xFE0F) );
+	TEST_ASSERT( !Unicode::isDefaultIgnorable('a') );
+
+	return true;
+}
+
+//____ shapingTest() __________________________________________________________
+
+bool TextSystemTest::shapingTest(std::ostream& output)
+{
+	auto pLatin = _loadFont("resources/NotoSans-Regular.ttf");
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	TEST_ASSERT( pLatin && pArabic );
+
+	std::vector<ShapedGlyph> glyphs;
+
+	auto shape = [&glyphs]( Font * pFont, std::string_view text, bool bRightToLeft, spx size = 16*64 )
+	{
+		glyphs.clear();
+		ShapeSpec spec;
+		spec.text = text;
+		spec.begin = 0;
+		spec.end = int(text.size());
+		spec.size = size;
+		spec.bRightToLeft = bRightToLeft;
+		pFont->shape(spec, glyphs);
+	};
+
+	// Kerning from GPOS pulls V closer to A. Positions are whole pixels, so at a size
+	// where the kerning is more than half a pixel.
+
+	shape( pLatin, "AV", false, 64*64 );
+	TEST_ASSERT( glyphs.size() == 2 );
+	spx kerned = glyphs[0].advance + glyphs[1].advance;
+	spx unkerned = pLatin->advance(pLatin->glyphId('A'), 64*64) + pLatin->advance(pLatin->glyphId('V'), 64*64);
+	TEST_ASSERT( kerned < unkerned );
+
+	// Clusters are byte offsets, in order for left-to-right text.
+
+	shape( pLatin, "a\xC3\xA5" "b", false );
+	TEST_ASSERT( glyphs.size() == 3 );
+	TEST_ASSERT( glyphs[0].cluster == 0 && glyphs[1].cluster == 1 && glyphs[2].cluster == 3 );
+
+	// A combining mark becomes a glyph of the cluster of its letter, unless the font
+	// composes them into one glyph.
+
+	shape( pLatin, "e\xCC\x81", false );
+	TEST_ASSERT( !glyphs.empty() );
+	for( auto& glyph : glyphs )
+		TEST_ASSERT( glyph.cluster == 0 );
+
+	// Arabic letters take the form of their position. Seen begins the word, so it isn't
+	// the glyph of the character alone. Glyphs come in visual order, so the first
+	// glyph is the last letter.
+
+	shape( pArabic, "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85", true );		// salam
+	TEST_ASSERT( glyphs.size() >= 3 );
+	TEST_ASSERT( glyphs.back().cluster == 0 );
+	TEST_ASSERT( glyphs.front().cluster == 6 );
+	TEST_ASSERT( glyphs.back().id != pArabic->glyphId(0x0633) );
+
+	// Only the range is shaped, but with the text around it as context: the last letter
+	// of bayt alone is in its final form, as it joins the letter before it.
+
+	glyphs.clear();
+	ShapeSpec spec;
+	spec.text = "\xD8\xA8\xD9\x8A\xD8\xAA";		// bayt
+	spec.begin = 4;
+	spec.end = 6;
+	spec.size = 16*64;
+	spec.bRightToLeft = true;
+	pArabic->shape(spec, glyphs);
+	TEST_ASSERT( glyphs.size() == 1 && glyphs[0].cluster == 4 );
+	TEST_ASSERT( glyphs[0].id != pArabic->glyphId(0x062A) );
+
+	return true;
+}
+
+//____ fallbackTest() _________________________________________________________
+
+bool TextSystemTest::fallbackTest(std::ostream& output)
+{
+	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf", pEmoji);
+	auto pLatin = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	TEST_ASSERT( pEmoji && pHebrew && pLatin );
+
+	std::vector<ShapedGlyph>	glyphs;
+	std::vector<GlyphRun>		runs;
+
+	auto shape = [&]( std::string_view text, bool bRightToLeft )
+	{
+		glyphs.clear();
+		runs.clear();
+		ShapeSpec spec;
+		spec.text = text;
+		spec.begin = 0;
+		spec.end = int(text.size());
+		spec.size = 16*64;
+		spec.bRightToLeft = bRightToLeft;
+		pLatin->shapeWithFallback(spec, glyphs, runs);
+	};
+
+	// Hebrew from the backup font, the space stays with the Latin before it.
+
+	shape( "ab \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", false );		// ab shalom
+	TEST_ASSERT( runs.size() == 2 );
+	TEST_ASSERT( runs[0].pFont == pLatin && runs[0].end - runs[0].begin == 3 );
+	TEST_ASSERT( runs[1].pFont == pHebrew && runs[1].begin == 3 && runs[1].end == int(glyphs.size()) );
+
+	// Flags are clusters of two regional indicators, all of them from the emoji font.
+
+	shape( "a\xF0\x9F\x87\xB8\xF0\x9F\x87\xAA\xF0\x9F\x87\xB3\xF0\x9F\x87\xB4" "b", false );
+	TEST_ASSERT( runs.size() == 3 );
+	TEST_ASSERT( runs[0].pFont == pLatin && runs[1].pFont == pEmoji && runs[2].pFont == pLatin );
+	for( int i = runs[1].begin ; i < runs[1].end ; i++ )
+		TEST_ASSERT( glyphs[i].cluster == 1 || glyphs[i].cluster == 9 );
+	TEST_ASSERT( glyphs[runs[2].begin].cluster == 17 );
+
+	// Right to left, the runs of the last characters come first.
+
+	shape( "ab \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", true );
+	TEST_ASSERT( runs.size() == 2 );
+	TEST_ASSERT( runs[0].pFont == pHebrew && runs[1].pFont == pLatin );
+	TEST_ASSERT( glyphs.front().cluster == 9 && glyphs.back().cluster == 0 );
+
+	// A character that no font has is shown as the missing glyph of the first font with one.
+
+	GlyphId missing;
+	Font * pMissingFont = pLatin->fontFor(Font::c_missingGlyphChar, missing);
+	if( !pMissingFont )
+		pMissingFont = pLatin->fontFor('?', missing);
+
+	shape( "x\xE0\xB8\x81", false );		// x and Thai ko kai
+	TEST_ASSERT( glyphs.size() == 2 );
+	TEST_ASSERT( runs.back().pFont == pMissingFont );
+	TEST_ASSERT( glyphs[1].id == missing && glyphs[1].cluster == 1 );
+
+	// fontFor() looks in the backup fonts.
+
+	GlyphId id;
+	TEST_ASSERT( pLatin->fontFor(0x05E9, id) == pHebrew && id != 0 );
+	TEST_ASSERT( pLatin->fontFor(0x0E01, id) == nullptr && id == 0 );
 
 	return true;
 }

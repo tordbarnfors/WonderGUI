@@ -45,7 +45,10 @@
 
 #include <wax_c_tint.h>
 
+#include <wax_font.h>
+
 #include <mutex>
+#include <unordered_map>
 
 
 inline std::recursive_mutex g_apiMutex;     // the "big lock", lives in the host
@@ -63,6 +66,92 @@ struct Locked<Func>
 };
 
 #define LOCKED(f) (&Locked<&f>::call)
+
+
+//____ Font calls for older plugins ___________________________________________
+//
+// Plugins built before glyph ids set a size on the font and then asked for glyphs by
+// character. The sizes they set are kept here, by font. An entry is left when its font
+// is gone, which only matters if a new font at the same address is used without
+// setting a size, and these plugins always set one.
+
+namespace legacy
+{
+	using namespace wax;
+
+	static std::unordered_map<Object*, spx>	s_fontSizes;
+
+	static Font * font( wax_obj obj ) { return static_cast<Font*>(reinterpret_cast<Object*>(obj)); }
+
+	static spx size( wax_obj obj )
+	{
+		auto it = s_fontSizes.find(reinterpret_cast<Object*>(obj));
+		return it != s_fontSizes.end() ? it->second : 10*64;
+	}
+
+	static int setFontSize( wax_obj obj, wax_spx size )
+	{
+		s_fontSizes[reinterpret_cast<Object*>(obj)] = size;
+		return 1;
+	}
+
+	static wax_spx fontSize( wax_obj obj ) { return size(obj); }
+
+	static void getGlyph( wax_obj obj, uint32_t chr, wg_legacy_glyph * pGlyph, bool bWithBitmap )
+	{
+		spx sz = size(obj);
+
+		GlyphId id;
+		Font * pFont = font(obj)->fontFor(chr, id);
+
+		pGlyph->fontRef = pFont;
+		pGlyph->kerningIndex = id;
+		pGlyph->advance = pFont ? pFont->advance(id, sz) : 0;
+
+		if( bWithBitmap )
+		{
+			GlyphBitmap bitmap;
+			if( pFont && pFont->glyphBitmap(id, sz, bitmap) )
+			{
+				pGlyph->surface = static_cast<Object*>(bitmap.pSurface.rawPtr());
+				pGlyph->rect = * (wax_rectSPX*) &bitmap.rect;
+				pGlyph->bearingX = bitmap.bearingX;
+				pGlyph->bearingY = bitmap.bearingY;
+			}
+			else
+				pGlyph->surface = nullptr;
+		}
+	}
+
+	static void getGlyphWithoutBitmap( wax_obj obj, uint32_t chr, wg_legacy_glyph * pGlyph ) { getGlyph(obj, chr, pGlyph, false); }
+	static void getGlyphWithBitmap( wax_obj obj, uint32_t chr, wg_legacy_glyph * pGlyph ) { getGlyph(obj, chr, pGlyph, true); }
+
+	static wax_spx getKerning( wax_obj obj, wg_legacy_glyph * pLeft, wg_legacy_glyph * pRight )
+	{
+		if( !pLeft->fontRef || pLeft->fontRef != pRight->fontRef || pLeft->advance == 0 || pRight->advance == 0 )
+			return 0;
+
+		return static_cast<Font*>(pLeft->fontRef)->kerning(pLeft->kerningIndex, pRight->kerningIndex, size(obj));
+	}
+
+	static wax_spx lineGap( wax_obj obj ) { return font(obj)->metrics(size(obj)).lineGap; }
+	static wax_spx whitespaceAdvance( wax_obj obj ) { return font(obj)->metrics(size(obj)).whitespaceAdvance; }
+	static wax_spx maxAdvance( wax_obj obj ) { return font(obj)->metrics(size(obj)).maxAdvance; }
+	static wax_spx maxAscend( wax_obj obj ) { return font(obj)->metrics(size(obj)).ascend; }
+	static wax_spx maxDescend( wax_obj obj ) { return font(obj)->metrics(size(obj)).descend; }
+	static int hasGlyphs( wax_obj obj ) { return font(obj)->nbGlyphs() > 0; }
+	static int hasGlyph( wax_obj obj, uint32_t chr ) { return font(obj)->glyphId(chr) != 0; }
+
+	static wax_obj createSurfaceFromChar( wax_obj obj, uint32_t chr, const wax_surfaceBP * blueprint, wax_obj surfaceFactory )
+	{
+		GlyphId id;
+		Font * pFont = font(obj)->fontFor(chr, id);
+		if( !pFont )
+			return nullptr;
+
+		return wax_createSurfaceFromGlyph( static_cast<Object*>(pFont), id, size(obj), blueprint, surfaceFactory );
+	}
+}
 
 
 struct wg_c_calls_body
@@ -128,22 +217,30 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->canvasLayers.layerFormat			= LOCKED(wax_layerFormat);
 
 	pBody->font.structSize					= sizeof(wg_font_calls);
-	pBody->font.setFontSize					= LOCKED(wax_setFontSize);
-	pBody->font.fontSize					= LOCKED(wax_fontSize);
-	pBody->font.getGlyphWithoutBitmap		= LOCKED(wax_getGlyphWithoutBitmap);
-	pBody->font.getGlyphWithBitmap			= LOCKED(wax_getGlyphWithBitmap);
-	pBody->font.getKerning					= LOCKED(wax_getKerning);
-	pBody->font.lineGap						= LOCKED(wax_lineGap);
-	pBody->font.whitespaceAdvance			= LOCKED(wax_whitespaceAdvance);
-	pBody->font.maxAdvance					= LOCKED(wax_maxAdvance);
-	pBody->font.maxAscend					= LOCKED(wax_maxAscend);
-	pBody->font.maxDescend					= LOCKED(wax_maxDescend);
+	pBody->font.setFontSize					= LOCKED(legacy::setFontSize);
+	pBody->font.fontSize					= LOCKED(legacy::fontSize);
+	pBody->font.getGlyphWithoutBitmap		= LOCKED(legacy::getGlyphWithoutBitmap);
+	pBody->font.getGlyphWithBitmap			= LOCKED(legacy::getGlyphWithBitmap);
+	pBody->font.getKerningOfGlyphs			= LOCKED(legacy::getKerning);
+	pBody->font.lineGap						= LOCKED(legacy::lineGap);
+	pBody->font.whitespaceAdvance			= LOCKED(legacy::whitespaceAdvance);
+	pBody->font.maxAdvance					= LOCKED(legacy::maxAdvance);
+	pBody->font.maxAscend					= LOCKED(legacy::maxAscend);
+	pBody->font.maxDescend					= LOCKED(legacy::maxDescend);
 	pBody->font.nbGlyphs					= LOCKED(wax_nbGlyphs);
-	pBody->font.hasGlyphs					= LOCKED(wax_hasGlyphs);
-	pBody->font.hasGlyph					= LOCKED(wax_hasGlyph);
+	pBody->font.hasGlyphs					= LOCKED(legacy::hasGlyphs);
+	pBody->font.hasGlyph					= LOCKED(legacy::hasGlyph);
 	pBody->font.isMonospace					= LOCKED(wax_isMonospace);
 	pBody->font.isMonochrome				= LOCKED(wax_isMonochrome);
 	pBody->font.getBackupFont				= LOCKED(wax_getBackupFont);
+	pBody->font.createSurfaceFromChar		= LOCKED(legacy::createSurfaceFromChar);
+
+	pBody->font.getFontMetrics				= LOCKED(wax_getFontMetrics);
+	pBody->font.getGlyphId					= LOCKED(wax_getGlyphId);
+	pBody->font.getGlyphAdvance				= LOCKED(wax_getGlyphAdvance);
+	pBody->font.getKerning					= LOCKED(wax_getKerning);
+	pBody->font.getGlyphBitmap				= LOCKED(wax_getGlyphBitmap);
+	pBody->font.shapeText					= LOCKED(wax_shapeText);
 	pBody->font.createSurfaceFromGlyph		= LOCKED(wax_createSurfaceFromGlyph);
 
 

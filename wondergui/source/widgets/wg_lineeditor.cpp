@@ -91,9 +91,9 @@ namespace wg
 
 			if (pFont)
 			{
-				pFont->setSize( pStyle->size( State::Default ) * scale );
-				contentSize.w = pFont->whitespaceAdvance() * m_defaultLengthInChars;
-				contentSize.h = pFont->maxAscend() + pFont->maxDescend();
+				FontMetrics metrics = pFont->metrics( pStyle->size( State::Default ) * scale );
+				contentSize.w = metrics.whitespaceAdvance * m_defaultLengthInChars;
+				contentSize.h = metrics.ascend + metrics.descend;
 			}
 			else
 			{

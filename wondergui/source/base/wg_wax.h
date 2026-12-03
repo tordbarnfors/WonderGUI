@@ -266,7 +266,12 @@ namespace wg
 
 	//____ wax_font.h ______________________________________________________________
 
-	using wax::Glyph;
+	using wax::GlyphId;
+	using wax::FontMetrics;
+	using wax::GlyphBitmap;
+	using wax::ShapeSpec;
+	using wax::ShapedGlyph;
+	using wax::GlyphRun;
 	using wax::Font_p;
 	using wax::Font_wp;
 	using wax::Font;
@@ -572,6 +577,7 @@ namespace wg
 	//____ wax_utf8.h ______________________________________________________________
 
 	namespace Utf8 = wax::Utf8;
+	namespace Unicode = wax::Unicode;
 
 	//____ wax_warpmap.h ___________________________________________________________
 

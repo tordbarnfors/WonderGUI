@@ -51,13 +51,6 @@ namespace wax
 		return 0;
 	}
 
-	//____ hasGlyphs() ________________________________________________________
-
-	bool DummyFont::hasGlyphs()
-	{
-		return false;
-	}
-
 	//____ isMonospace() ______________________________________________________
 
 	bool DummyFont::isMonospace()
@@ -72,86 +65,48 @@ namespace wax
 		return true;
 	}
 
-	//____ hasGlyph() _________________________________________________________
+	//____ metrics() __________________________________________________________
 
-	bool DummyFont::hasGlyph( char32_t chr )
+	FontMetrics DummyFont::metrics( spx size )
 	{
-		return false;
+		FontMetrics m;
+		m.ascend					= 64;
+		m.lineGap					= 64;
+		m.maxAdvance				= 64;
+		m.whitespaceAdvance			= 64;
+		m.underlinePos				= 64;
+		m.underlineThickness		= 64;
+		m.strikethroughPos			= -64;
+		m.strikethroughThickness	= 64;
+		return m;
 	}
 
-	//____ setSize() _________________________________________________________
+	//____ glyphId() __________________________________________________________
 
-	bool DummyFont::setSize( spx size )
+	GlyphId DummyFont::glyphId( char32_t character )
 	{
-		return false;
+		return 0;
 	}
 
-	//____ size() _____________________________________________________________
+	//____ advance() __________________________________________________________
 
-	spx DummyFont::size()
+	spx DummyFont::advance( GlyphId glyph, spx size )
 	{
-		return 64;
+		return 0;
 	}
-
-	//____ getGlyphWithoutBitmap() ____________________________________________
-
-	void DummyFont::getGlyphWithoutBitmap(char32_t chr, Glyph& glyph)
-	{
-		glyph.fontRef = nullptr;
-		glyph.advance = 0;
-		glyph.kerningIndex = 0;
-	}
-
-	//____ getGlyphWithBitmap() _______________________________________________
-
-	void DummyFont::getGlyphWithBitmap(char32_t chr, Glyph& glyph)
-	{
-		glyph.fontRef = nullptr;
-		glyph.advance = 0;
-		glyph.kerningIndex = 0;
-		glyph.pSurface = nullptr;
-	}
-
 
 	//____ kerning() __________________________________________________________
 
-	spx DummyFont::kerning( Glyph& leftGlyph, Glyph& rightGlyph )
+	spx DummyFont::kerning( GlyphId left, GlyphId right, spx size )
 	{
 		return 0;
 	}
 
-	//____ lineGap() __________________________________________________________
+	//____ glyphBitmap() ______________________________________________________
 
-	spx DummyFont::lineGap()
+	bool DummyFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
-		return 64;
-	}
-
-	//____ whitespaceAdvance() ________________________________________________
-
-	spx DummyFont::whitespaceAdvance()
-	{
-		return 64;
-	}
-
-	//____ maxAdvance() _______________________________________________________
-
-	spx DummyFont::maxAdvance()
-	{
-		return 64;
-	}
-
-	//____ maxAscend() ________________________________________________________
-
-	spx DummyFont::maxAscend()
-	{
-		return 64;
-	}
-
-	//____ maxDescend() _______________________________________________________
-
-	spx DummyFont::maxDescend()
-	{
-		return 0;
+		bitmap.pSurface = nullptr;
+		return false;
 	}
 }
