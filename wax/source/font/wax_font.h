@@ -103,6 +103,19 @@ namespace wax
 		return uint32_t(uint8_t(tag[0])) << 24 | uint32_t(uint8_t(tag[1])) << 16 | uint32_t(uint8_t(tag[2])) << 8 | uint32_t(uint8_t(tag[3]));
 	}
 
+	//____ FontVariation ______________________________________________________
+
+	/**
+		The setting of an axis of a variable font, like weight or width, in the units of
+		the axis: { fontTag("wght"), 600 } for semibold.
+	*/
+
+	struct FontVariation
+	{
+		uint32_t	axis = 0;
+		float		value = 0.f;
+	};
+
 	//____ ShapeSpec __________________________________________________________
 
 	/**

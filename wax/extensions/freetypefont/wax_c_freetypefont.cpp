@@ -40,6 +40,10 @@ wax_obj wax_createFreeTypeFont( wax_freeTypeFontBP blueprint )
 	bp.stemDarkening = blueprint.stemDarkening;
 	bp.xDPI			= blueprint.xDPI;
 	bp.yDPI			= blueprint.yDPI;
+	bp.namedInstance = blueprint.namedInstance;
+
+	for( int i = 0 ; i < blueprint.nbVariations ; i++ )
+		bp.variations.push_back( { blueprint.pVariations[i].axis, blueprint.pVariations[i].value } );
 
 	auto pFont = FreeTypeFont::create(bp);
 	if( !pFont )

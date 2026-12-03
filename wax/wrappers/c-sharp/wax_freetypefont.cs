@@ -23,10 +23,12 @@ public class FreeTypeFont : Font
 		public Blob? Blob;
 		public BitmapCache? Cache;
 		public int FaceIndex = 0;
+		public int NamedInstance = 0;
 		public RenderMode RenderMode = RenderMode.BestShapes;
 		public bool StemDarkening = true;
 		public int XDPI = 72;
 		public int YDPI = 72;
+		public FontVariation[]? Variations;
 	}
 
 	//____ Constructor ________________________________________________________
@@ -43,8 +45,20 @@ public class FreeTypeFont : Font
 		cbp.stemDarkening = bp.StemDarkening ? 1 : 0;
 		cbp.xDPI = bp.XDPI;
 		cbp.yDPI = bp.YDPI;
+		cbp.namedInstance = bp.NamedInstance;
+
+		GCHandle variations = default;
+		if (bp.Variations != null)
+		{
+			variations = GCHandle.Alloc(bp.Variations, GCHandleType.Pinned);
+			cbp.nbVariations = bp.Variations.Length;
+			cbp.pVariations = variations.AddrOfPinnedObject();
+		}
 
 		_obj = wax_createFreeTypeFont(cbp);
+
+		if (variations.IsAllocated)
+			variations.Free();
 	}
 
 
@@ -59,6 +73,9 @@ public class FreeTypeFont : Font
 		public int stemDarkening;
 		public int xDPI;
 		public int yDPI;
+		public int namedInstance;
+		public int nbVariations;
+		public IntPtr pVariations;
 	} 
 
     //____ DLL functions ______________________________________________________

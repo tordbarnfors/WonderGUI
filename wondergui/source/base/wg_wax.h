@@ -268,6 +268,7 @@ namespace wg
 
 	using wax::GlyphId;
 	using wax::FontFeature;
+	using wax::FontVariation;
 	using wax::fontTag;
 	using wax::FontMetrics;
 	using wax::GlyphBitmap;

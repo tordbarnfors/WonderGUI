@@ -153,7 +153,10 @@ Steps:
      the language of the base style of the text.
    - **`NumberLayout` shapes with `tnum`** unless its style sets it (Tord: it will be reworked).
    - **Variable fonts: one font object per setting of the axes** (Tord), in the Blueprint of
-     `FreeTypeFont`, rather than settings per call.
+     `FreeTypeFont` (`namedInstance`, `variations`), rather than settings per call. Fonts of the
+     same Blob share nothing but the Blob: each has its face and glyphs. The coordinates of a
+     named instance are read from the font and set with the variations, as FreeType 2.14 leaves
+     advances at the default for a face opened as a named instance.
    - **IME composition for SDL3 first** (Tord), the other frameworks later.
 
 ### GPU backends

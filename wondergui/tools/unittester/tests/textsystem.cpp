@@ -112,6 +112,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(colorGlyphTest);
 	ADD_TEST(bitmapCacheTest);
 	ADD_TEST(fontFeatureTest);
+	ADD_TEST(variableFontTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1729,6 +1730,73 @@ bool TextSystemTest::fontFeatureTest(std::ostream& output)
 		TEST_ASSERT( pLayout->charRect(&text, 1).w == pLayout->charRect(&text, 2).w );		// Cells of the ffi ligature.
 		TEST_ASSERT( pLayout->charRect(&text, 2).x + pLayout->charRect(&text, 2).w == pLayout->charRect(&text, 3).x );
 	}
+
+	return true;
+}
+
+//____ variableFontTest() _____________________________________________________
+
+bool TextSystemTest::variableFontTest(std::ostream& output)
+{
+	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+	auto pBlob = loadBlob("resources/Cantarell-VF.otf");
+	TEST_ASSERT( pBlob );
+
+	auto pThin = FreeTypeFont::create( WAXBP(FreeTypeFont, _.blob = pBlob, _.variations = { { fontTag("wght"), 100 } }) );
+	auto pBold = FreeTypeFont::create( WAXBP(FreeTypeFont, _.blob = pBlob, _.variations = { { fontTag("wght"), 800 } }) );
+	TEST_ASSERT( pThin && pBold );
+
+	// Bold is wider and has more ink.
+
+	spx size = 40*64;
+	GlyphId m = pThin->glyphId('m');
+	TEST_ASSERT( m != 0 && pBold->glyphId('m') == m );
+	TEST_ASSERT( pBold->advance(m, size) > pThin->advance(m, size) );
+
+	auto ink = [&]( Font * pFont )
+	{
+		GlyphBitmap bitmap;
+		if( !pFont->glyphBitmap(m, size, bitmap) )
+			return 0;
+
+		RectI r = bitmap.rect / 64;
+		auto buffer = bitmap.pSurface->allocPixelBuffer(r);
+		bitmap.pSurface->pushPixels(buffer);
+
+		int sum = 0;
+		for( int y = 0 ; y < r.h ; y++ )
+			for( int x = 0 ; x < r.w ; x++ )
+				sum += buffer.pixels[y * buffer.pitch + x];
+
+		bitmap.pSurface->freePixelBuffer(buffer);
+		return sum;
+	};
+
+	TEST_ASSERT( ink(pBold) > ink(pThin) * 2 );
+
+	// HarfBuzz shapes with the same settings.
+
+	auto shapedAdvance = [&]( Font * pFont )
+	{
+		std::vector<ShapedGlyph> glyphs;
+		ShapeSpec spec;
+		spec.text = "m";
+		spec.end = 1;
+		spec.size = size;
+		pFont->shape(spec, glyphs);
+		return glyphs.size() == 1 ? glyphs[0].advance : 0;
+	};
+
+	TEST_ASSERT( shapedAdvance(pBold) == pBold->advance(m, size) );
+	TEST_ASSERT( shapedAdvance(pThin) == pThin->advance(m, size) );
+
+	// Named instances are other settings of the axes.
+
+	auto pFirst = FreeTypeFont::create( WAXBP(FreeTypeFont, _.blob = pBlob, _.namedInstance = 1) );
+	auto pLast = FreeTypeFont::create( WAXBP(FreeTypeFont, _.blob = pBlob, _.namedInstance = 5) );
+	TEST_ASSERT( pFirst && pLast );
+	TEST_ASSERT( pFirst->advance(m, size) != pLast->advance(m, size) );
 
 	return true;
 }

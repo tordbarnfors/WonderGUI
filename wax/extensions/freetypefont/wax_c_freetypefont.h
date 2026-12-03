@@ -39,6 +39,14 @@ typedef enum
 } wax_renderMode;
 
 
+//____ wax_fontVariation ___________________________________________________________
+
+typedef struct wax_fontVariation_struct		// Binary equivalent of wax::FontVariation.
+{
+	uint32_t		axis;					// Four letters, the first in the most significant byte.
+	float			value;
+} wax_fontVariation;
+
 //____ wax_freeTypeFontBP __________________________________________________________
 
 struct wax_freeTypeFontBP_struct			// NOT BINARY EQUIVALENT!
@@ -51,7 +59,10 @@ struct wax_freeTypeFontBP_struct			// NOT BINARY EQUIVALENT!
 	int				stemDarkening;
 	int				xDPI;
 	int				yDPI;
-} wax_freeTypeFontBP_default = { 0, 0, 0, 0, WAX_FT_BESTSHAPES, false, 72, 72 };
+	int				namedInstance;			// Of a variable font, from 1. 0 for none.
+	int				nbVariations;
+	const wax_fontVariation * pVariations;	// Settings of axes of a variable font.
+} wax_freeTypeFontBP_default = { 0, 0, 0, 0, WAX_FT_BESTSHAPES, false, 72, 72, 0, 0, 0 };
 
 
 typedef struct wax_freeTypeFontBP_struct	wax_freeTypeFontBP;

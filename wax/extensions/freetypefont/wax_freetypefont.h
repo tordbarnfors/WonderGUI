@@ -56,6 +56,10 @@ namespace wax
 		A font in any format FreeType reads, like TrueType and OpenType, shaped
 		by HarfBuzz.
 
+		A variable font is used with the axes set by the Blueprint, from a named
+		instance and variations. For other settings, like another weight, create
+		another FreeTypeFont from the same Blob.
+
 		Sizes are rounded to whole pixels. Glyph bitmaps are rendered when first
 		needed and kept in the BitmapCache of the font, the default one of Base
 		unless the Blueprint gives one. Measures of glyphs are kept for each size
@@ -80,8 +84,10 @@ namespace wax
 			BitmapCache_p	cache;
 			int				faceIndex = 0;
 			Finalizer_p		finalizer = nullptr;
+			int				namedInstance = 0;						// Named instance of a variable font, like "Bold", from 1 in the order of the font. 0 for none.
 			RenderMode		renderMode = RenderMode::BestShapes;
 			bool			stemDarkening = true;					// Compensates for text looking thin when blended in linear space.
+			std::vector<FontVariation> variations;					// Settings of axes of a variable font, on top of the named instance.
 			int				xDPI = 72;
 			int				yDPI = 72;
 		};
@@ -183,6 +189,7 @@ namespace wax
 		void				_refreshRenderFlags();
 
 		void				_createShaper();
+		void				_setVariations( const Blueprint& bp );
 		static void			_hbAdvances( hb_font_t * pFont, void * pFontData, unsigned int count, const uint32_t * pFirstGlyph,
 										 unsigned int glyphStride, int32_t * pFirstAdvance, unsigned int advanceStride, void * pUserData );
 

@@ -42,6 +42,7 @@ private:
 	bool colorGlyphTest(std::ostream& output);
 	bool bitmapCacheTest(std::ostream& output);
 	bool fontFeatureTest(std::ostream& output);
+	bool variableFontTest(std::ostream& output);
 
 	wg::TextStyle_p		_createStyle( int size = 16 );
 	wg::Font_p			_loadFont( const char * pPath, wg::Font * pBackupFont = nullptr );		// Font and style are created per test, so nothing outlives Base::exit().

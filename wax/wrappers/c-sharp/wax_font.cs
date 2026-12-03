@@ -18,6 +18,15 @@ public struct FontMetrics
     public int      WhitespaceAdvance;
 }
 
+//____ FontVariation __________________________________________________________
+
+[StructLayout(LayoutKind.Sequential)]
+public struct FontVariation
+{
+    public uint     Axis;           // Four letters, the first in the most significant byte, like 'w' << 24 | 'g' << 16 | 'h' << 8 | 't'.
+    public float    Value;
+}
+
 //____ Font ___________________________________________________________________
 
 public class Font : Objekt

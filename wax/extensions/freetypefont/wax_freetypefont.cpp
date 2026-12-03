@@ -33,6 +33,7 @@
 #include FT_SIZES_H
 #include FT_TRUETYPE_TABLES_H
 #include FT_ADVANCES_H
+#include FT_MULTIPLE_MASTERS_H
 
 #include <hb.h>
 
@@ -122,6 +123,7 @@ namespace wax
 #endif
 
 		_createShaper();
+		_setVariations(bp);
 
 		m_pCache->addListener(this);
 
@@ -370,6 +372,60 @@ namespace wax
 		hb_font_set_funcs( m_pHbFont, s_pFuncs, this, nullptr );
 
 		m_pHbBuffer = hb_buffer_create();
+	}
+
+	//____ _setVariations() ____________________________________________________
+
+	// Sets the axes of a variable font from the variations of the Blueprint, on top of the
+	// named instance, and gives HarfBuzz the same coordinates for all axes. The named
+	// instance is taken from the font, not opened as a face of its own, as FreeType (2.14)
+	// then leaves advances as they are at the default until the coordinates change.
+
+	void FreeTypeFont::_setVariations( const Blueprint& bp )
+	{
+		if( !FT_HAS_MULTIPLE_MASTERS(m_ftFace) )
+			return;
+
+		FT_MM_Var * pMM;
+		if( FT_Get_MM_Var( m_ftFace, &pMM ) != 0 )
+			return;
+
+		int nbAxes = int(pMM->num_axis);
+		std::vector<FT_Fixed> coords( nbAxes );
+
+		if( bp.namedInstance > 0 && bp.namedInstance <= int(pMM->num_namedstyles) )
+		{
+			for( int i = 0 ; i < nbAxes ; i++ )
+				coords[i] = pMM->namedstyle[bp.namedInstance-1].coords[i];
+		}
+		else
+		{
+			for( int i = 0 ; i < nbAxes ; i++ )
+				coords[i] = pMM->axis[i].def;
+		}
+
+		for( auto& variation : bp.variations )
+		{
+			for( int i = 0 ; i < nbAxes ; i++ )
+			{
+				if( pMM->axis[i].tag == variation.axis )
+				{
+					FT_Fixed value = FT_Fixed( variation.value * 65536.f );
+					coords[i] = std::min( std::max( value, pMM->axis[i].minimum ), pMM->axis[i].maximum );
+				}
+			}
+		}
+
+		FT_Set_Var_Design_Coordinates( m_ftFace, nbAxes, coords.data() );
+
+		std::vector<float> hbCoords( nbAxes );
+		for( int i = 0 ; i < nbAxes ; i++ )
+			hbCoords[i] = coords[i] / 65536.f;
+
+		hb_font_set_var_coords_design( hb_font_get_parent(m_pHbFont), hbCoords.data(), nbAxes );
+		hb_font_set_var_coords_design( m_pHbFont, hbCoords.data(), nbAxes );
+
+		FT_Done_MM_Var( s_freeTypeLibrary, pMM );
 	}
 
 	//____ _hbAdvances() _______________________________________________________
