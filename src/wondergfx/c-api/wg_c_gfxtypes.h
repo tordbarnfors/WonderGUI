@@ -206,10 +206,15 @@ typedef enum
 
 //____ wg_pixelDescription _____________________________________________________
 
+// Binary equivalent to wg::PixelDescription, pointers are cast between the two.
+// The type is therefore an int and not a wg_pixelType, since the size of a
+// C enum depends on compiler and settings (one byte with -fshort-enums, which
+// is default for ARM bare-metal toolchains).
+
 typedef struct wg_pixelDescription_struct
 {
 	int				bits;			///< Number of bits for the pixel, includes any non-used padding bits.
-	wg_pixelType	type;
+	int				type;			///< One of the values of wg_pixelType.
 	uint8_t			bigEndian;		///< Byte order of the pixels (of the 16-bit words for bitplanes).
 
 	uint64_t		R_mask;			///< bitmask for getting the red bits out of chunky pixel
