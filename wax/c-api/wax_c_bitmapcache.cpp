@@ -110,6 +110,16 @@ wax_cacheSlot wax_getCacheSlot(wax_obj bitmapCache, wax_sizeI size)
 	return {static_cast<Object*>(pSurf.rawPtr()),{coord.x,coord.y}};
 }
 
+wax_cacheSlot wax_getCacheSlotOfFormat(wax_obj bitmapCache, wax_sizeI size, wax_pixelFormat format)
+{
+	Surface_p	pSurf;
+	CoordI		coord;
+
+	std::tie(pSurf,coord) = getPtr(bitmapCache)->getCacheSlot({size.w,size.h}, (PixelFormat) format);
+
+	return {static_cast<Object*>(pSurf.rawPtr()),{coord.x,coord.y}};
+}
+
 int wax_getNbCacheSurfaces(wax_obj bitmapCache)
 {
 	return getPtr(bitmapCache)->nbSurfaces();

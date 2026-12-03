@@ -450,8 +450,21 @@ namespace wax
 					blitPos.x += bitmap.bearingX;
 					blitPos.y += bitmap.bearingY;
 
+					// Glyphs with colors of their own only take the alpha of the tint.
+
+					Color tint = m_pGfxDevice->tintColor();
+					if( bitmap.bColor )
+					{
+						Color white = Color::White;
+						white.a = tint.a;
+						m_pGfxDevice->setTintColor(white);
+					}
+
 					m_pGfxDevice->setBlitSource(bitmap.pSurface);
 					m_pGfxDevice->blit(blitPos,bitmap.rect);
+
+					if( bitmap.bColor )
+						m_pGfxDevice->setTintColor(tint);
 				}
 
 				pos.x += advance;

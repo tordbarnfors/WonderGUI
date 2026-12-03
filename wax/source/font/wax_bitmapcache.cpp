@@ -24,6 +24,8 @@
 #include <wax_base.h>
 
 #include <algorithm>
+#include <climits>
+#include <cstdint>
 
 namespace wax
 {
@@ -99,8 +101,9 @@ namespace wax
 
 		// Clear cache
 
-		for (int i = 0; i < 10; i++)
-			m_cacheSurfaces[i].clear();
+		for (int kind = 0; kind < 2; kind++)
+			for (int i = 0; i < 10; i++)
+				m_cacheSurfaces[kind][i].clear();
 
 		m_cacheSize = 0;
 	}
@@ -125,30 +128,50 @@ namespace wax
 	}
 
 	//____ getCacheSlot() _________________________________________________________
+	/*
+		Gives an area of the given size in a cache surface of the given format, Alpha_8
+		for glyphs drawn in the color of the text or ARGB_8 for glyphs with colors of
+		their own. If the cache grows beyond its limit, the oldest surfaces are removed.
+	*/
 
-	std::tuple<Surface_p, CoordI> BitmapCache::getCacheSlot( SizeI size )
+	std::tuple<Surface_p, CoordI> BitmapCache::getCacheSlot( SizeI size, PixelFormat format )
 	{
+		int kind = format == PixelFormat::ARGB_8 ? 1 : 0;
 		int category = size.h > 128 ? 9 : s_sizeToCategory[size.h];
 
+		auto& surfaces = m_cacheSurfaces[kind][category];
 		CacheSurf * pCacheSurf;
 
 		if( category == 9  )
-			pCacheSurf = _addCacheSurface( category, size.w, size.h );
-		else if(m_cacheSurfaces[category].empty())
-			pCacheSurf = _addCacheSurface(category, 1024, s_categoryHeight[category]);
+			pCacheSurf = _addCacheSurface( kind, category, size.w, size.h );
+		else if( surfaces.empty() || surfaces.back().capacity - surfaces.back().used < size.w )
+			pCacheSurf = _addCacheSurface( kind, category, std::max(1024, size.w), s_categoryHeight[category]);
 		else
-		{
-			auto& ref = m_cacheSurfaces[category].back();
-			
-			if( ref.capacity - ref.used >= size.w )
-				pCacheSurf = &ref;
-			else
-				pCacheSurf = _addCacheSurface( category, 1024, s_categoryHeight[category]);
-		}
-		
+			pCacheSurf = &surfaces.back();
+
 		int ofs = pCacheSurf->used;
 		pCacheSurf->used += size.w;
-		return std::make_tuple(pCacheSurf->pSurface, CoordI(ofs,0));
+
+		std::tuple<Surface_p, CoordI> slot = std::make_tuple(pCacheSurf->pSurface, CoordI(ofs,0));
+
+		// Keep to the limit. The surface we just gave from is the newest, so it stays unless
+		// it is all the cache has.
+
+		if( m_cacheLimit > 0 && m_cacheSize > m_cacheLimit )
+			_truncateCache(m_cacheLimit);
+
+		return slot;
+	}
+
+	//____ nbSurfaces() __________________________________________________________
+
+	int BitmapCache::nbSurfaces() const
+	{
+		int nb = 0;
+		for( auto& kind : m_cacheSurfaces )
+			for( auto& vec : kind )
+				nb += int(vec.size());
+		return nb;
 	}
 
 	//____ getSurfaces() _________________________________________________________
@@ -157,32 +180,34 @@ namespace wax
 	{
 		std::vector<Surface_p>	output;
 		
-		for( const std::vector<CacheSurf>& vec : m_cacheSurfaces )
-		{
-			for( auto& entry : vec )
-				output.push_back(entry.pSurface);
-		}
+		for( auto& kind : m_cacheSurfaces )
+			for( const std::vector<CacheSurf>& vec : kind )
+			{
+				for( auto& entry : vec )
+					output.push_back(entry.pSurface);
+			}
 		
 		return output;
 	}
 
 	//____ _addCacheSurface() __________________________________________________
 
-	BitmapCache::CacheSurf * BitmapCache::_addCacheSurface( int category, int width, int height )
+	BitmapCache::CacheSurf * BitmapCache::_addCacheSurface( int kind, int category, int width, int height )
 	{
 		auto pFactory = m_pFactory ? m_pFactory : Base::defaultSurfaceFactory();
-		
-		Surface_p pSurf;
-		
-		if( category == 9 )
-			pSurf = pFactory->createSurface( WAXBP(Surface, _.size = {width,height}, _.format = PixelFormat::Alpha_8) );
-		else
-			pSurf = pFactory->createSurface( WAXBP(Surface, _.size = {width,s_categoryHeight[category]}, _.format = PixelFormat::Alpha_8) );
+		PixelFormat format = kind == 1 ? PixelFormat::ARGB_8 : PixelFormat::Alpha_8;
 
-		m_cacheSize += width * height;
+		Surface_p pSurf = pFactory->createSurface( WAXBP(Surface, _.format = format, _.size = {width,height}) );
 
-		m_cacheSurfaces[category].emplace_back(pSurf,width,m_surfacesCreated++);
-		return &m_cacheSurfaces[category].back();
+		m_cacheSize += width * height * (kind == 1 ? 4 : 1);
+
+		auto& surfaces = m_cacheSurfaces[kind][category];
+		surfaces.emplace_back(pSurf,width,m_surfacesCreated++);
+
+		for (auto pListener : m_listeners)
+			pListener->_cacheSurfaceAdded(pSurf);
+
+		return &surfaces.back();
 	}
 
 	//____ _truncateCache() ___________________________________________________
@@ -192,41 +217,43 @@ namespace wax
 		Surface*	removedSurfaces[32];
 		int			nRemovedSurfaces = 0;
 
-		// Remove cache entries
+		// Remove the oldest surfaces, but never the last one of the cache.
 
-		while (m_cacheSize > maxSize && nRemovedSurfaces < 32 )
+		while (m_cacheSize > maxSize && nRemovedSurfaces < 32 && nbSurfaces() > 1 )
 		{
-			// Find category with oldest cache entry
+			uint32_t lowestCreationNb = UINT32_MAX;
+			std::vector<CacheSurf> * pOldest = nullptr;
 
-			uint32_t lowestCreationNb = m_surfacesCreated;
-			int oldestCat = -1;
-			for (int cat = 0; cat < 10; cat++)
-			{
-				if (!m_cacheSurfaces[cat].empty() && m_cacheSurfaces[cat].front().creationNb < lowestCreationNb)
-					oldestCat = cat;
-			}
+			for (auto& kind : m_cacheSurfaces)
+				for (auto& vec : kind)
+				{
+					if (!vec.empty() && vec.front().creationNb < lowestCreationNb)
+					{
+						lowestCreationNb = vec.front().creationNb;
+						pOldest = &vec;
+					}
+				}
 
-			auto& toRemove = m_cacheSurfaces[oldestCat].front();
-
-			// Decreaste s_cacheSize
+			auto& toRemove = pOldest->front();
 
 			SizeI pixels = toRemove.pSurface->pixelSize();
-			m_cacheSize -= pixels.w * pixels.h;
-
-			// Remove surface and add to list of removed.
+			m_cacheSize -= pixels.w * pixels.h * (toRemove.pSurface->pixelFormat() == PixelFormat::ARGB_8 ? 4 : 1);
 
 			removedSurfaces[nRemovedSurfaces++] = toRemove.pSurface;
-			m_cacheSurfaces[oldestCat].erase(m_cacheSurfaces[oldestCat].begin());
+			pOldest->erase(pOldest->begin());
 		}
 
 		// Remove references to bitmaps in removed cache surfaces
 
-		for (auto pListener : m_listeners)
-			pListener->_cacheSurfacesRemoved(nRemovedSurfaces, removedSurfaces);
+		if( nRemovedSurfaces > 0 )
+		{
+			for (auto pListener : m_listeners)
+				pListener->_cacheSurfacesRemoved(nRemovedSurfaces, removedSurfaces);
+		}
 
-		// Continue recursively if we need to remove more than we could in this round.
+		// Continue if we need to remove more than we could in this round.
 
-		if (m_cacheSize > maxSize)
+		if (m_cacheSize > maxSize && nRemovedSurfaces == 32)
 			_truncateCache(maxSize);
 	}
 

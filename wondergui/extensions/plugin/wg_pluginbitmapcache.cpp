@@ -173,9 +173,9 @@ namespace wg
 
 	//____ getCacheSlot() _____________________________________________________
 
-	std::tuple<Surface_p, CoordI> PluginBitmapCache::getCacheSlot(SizeI size)
+	std::tuple<Surface_p, CoordI> PluginBitmapCache::getCacheSlot(SizeI size, PixelFormat format)
 	{
-		auto slot = PluginCalls::bitmapCache->getCacheSlot(m_cCache, { size.w,size.h });
+		auto slot = PluginCalls::bitmapCache->getCacheSlotOfFormat(m_cCache, { size.w,size.h }, (wax_pixelFormat) format);
 
 		int ofs = PluginCalls::surface->getSurfaceIdentity(slot.surface) - 1;
 

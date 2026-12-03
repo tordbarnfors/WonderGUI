@@ -203,6 +203,7 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->bitmapCache.getCacheSlot			= LOCKED(wax_getCacheSlot);
 	pBody->bitmapCache.getNbCacheSurfaces	= LOCKED(wax_getNbCacheSurfaces);
 	pBody->bitmapCache.getCacheSurfaces		= LOCKED(wax_getCacheSurfaces);
+	pBody->bitmapCache.getCacheSlotOfFormat	= LOCKED(wax_getCacheSlotOfFormat);
 
 
 	pBody->bitmapFont.structSize			= sizeof(wg_bitmapfont_calls);

@@ -90,23 +90,15 @@ across the break are not undone.
 
 `wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_layoutLines()`)
 
-### Color glyphs are not drawn
+### Color fonts: COLRv1 is not drawn, COLRv0 untested
 
-`FreeTypeFont` renders glyphs into the `Alpha_8` surfaces of its `BitmapCache` only, so glyphs
-with colors of their own, like emoji, draw nothing. They are shaped and take their space. Fonts
-with only bitmaps in one size, like Noto Color Emoji, use that size whatever size is asked for.
-Step 5 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
+`FreeTypeFont` draws color glyphs of bitmaps (CBDT, sbix) and of layers (COLRv0), as FreeType
+renders them. FreeType doesn't render COLRv1, so those glyphs are drawn from their outlines, if
+the font has any, in the color of the text. No COLRv0 font was at hand to test with; layers in
+the foreground color would be black whatever the color of the text, as the glyph is drawn as a
+color glyph.
 
-`wax/extensions/freetypefont/wax_freetypefont.cpp` (`_renderBitmap()`, `_sizeData()`)
-
-### `BitmapCache` only keeps to its limit when the limit is set
-
-The limit given to `create()` is never checked as the cache grows: `getCacheSlot()` adds
-surfaces without looking at it, and only `setLimit()` truncates. When it does,
-`_truncateCache()` doesn't keep the lowest `creationNb` it has seen, so it removes the first
-surface of the last category that has any rather than the oldest surface.
-
-`wax/source/font/wax_bitmapcache.cpp`
+`wax/extensions/freetypefont/wax_freetypefont.cpp` (`_renderBitmap()`)
 
 ### `StaticText::_setSize()` ignores a scale change if the size is the same
 

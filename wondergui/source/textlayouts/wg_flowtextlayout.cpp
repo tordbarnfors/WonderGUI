@@ -1160,6 +1160,16 @@ namespace wg
 
 		Cursor			cursor( this, pText, pData, scale, state );
 		bool			bInSelection = false;
+		bool			bColorTint = false;				// Tint is set for glyphs with colors of their own.
+
+		auto setTextTint = [&]()
+		{
+			if (bInSelection)
+				pDevice->setTintColor(baseTint * Color::blend(localTint, m_selectionCharColor, m_selectionCharBlend));
+			else
+				pDevice->setTintColor( baseTint * localTint );
+			bColorTint = false;
+		};
 
 		std::vector<VisualCluster>	clusters;
 		bool			bRecalcColor = true;
@@ -1240,11 +1250,7 @@ namespace wg
 
 					if( bRecalcColor )
 					{
-						if (bInSelection)
-							pDevice->setTintColor(baseTint * Color::blend(localTint, m_selectionCharColor, m_selectionCharBlend));
-						else
-							pDevice->setTintColor( baseTint * localTint );
-
+						setTextTint();
 						bRecalcColor = false;
 					}
 
@@ -1274,6 +1280,21 @@ namespace wg
 						GlyphBitmap bitmap;
 						if( seg.pFont->glyphBitmap(glyph.id, seg.size, bitmap) )
 						{
+							// Glyphs with colors of their own, like emoji, only take the alpha of the text.
+
+							if( bitmap.bColor != bColorTint )
+							{
+								bColorTint = bitmap.bColor;
+								if( bColorTint )
+								{
+									Color tint = Color::White;
+									tint.a = localTint.a;
+									pDevice->setTintColor( baseTint * tint );
+								}
+								else
+									setTextTint();
+							}
+
 							pDevice->setBlitSource(bitmap.pSurface);
 							pDevice->blit( CoordSPX(glyphX + glyph.offsetX + bitmap.bearingX, baseline + glyph.offsetY + bitmap.bearingY), bitmap.rect );
 						}

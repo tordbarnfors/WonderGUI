@@ -32,6 +32,7 @@
 #include FT_FREETYPE_H
 #include FT_SIZES_H
 #include FT_TRUETYPE_TABLES_H
+#include FT_ADVANCES_H
 
 #include <hb.h>
 
@@ -404,23 +405,28 @@ namespace wax
 			return nullptr;
 
 		FT_Activate_Size( ftSize );
+		spx strikeSize = 0;
+
 		if( FT_Set_Char_Size( m_ftFace, size, 0, m_xDPI, m_yDPI ) != 0 )
 		{
-			// Fonts with bitmaps only, like most emoji fonts, take one of their sizes.
-			// Picked better, and scaled, when color glyphs are done.
+			// Fonts with bitmaps only, like most emoji fonts, use the bitmap size closest
+			// above, and measures and bitmaps are scaled from it.
 
-			if( m_ftFace->num_fixed_sizes == 0 || FT_Select_Size( m_ftFace, 0 ) != 0 )
+			int strike = m_ftFace->num_fixed_sizes > 0 ? _bestStrike(size) : -1;
+			if( strike < 0 || FT_Select_Size( m_ftFace, strike ) != 0 )
 			{
 				FT_Done_Size( ftSize );
 				if( m_pActiveSize )
 					FT_Activate_Size( m_pActiveSize->ftSize );
 				return nullptr;
 			}
+			strikeSize = spx(m_ftFace->available_sizes[strike].y_ppem);
 		}
 
 		auto pSize = new SizeData();
 		pSize->size = size;
 		pSize->ftSize = ftSize;
+		pSize->strikeSize = strikeSize;
 		m_sizes.push_back(pSize);
 
 		m_pActiveSize = pSize;
@@ -448,10 +454,10 @@ namespace wax
 		const FT_Size_Metrics& sm = m_ftFace->size->metrics;
 		FontMetrics& m = pSize->metrics;
 
-		m.ascend		= int(sm.ascender);
-		m.descend		= -int(sm.descender);
-		m.lineGap		= align(int(sm.height - sm.ascender + sm.descender));
-		m.maxAdvance	= align(int(sm.max_advance));
+		m.ascend		= _fromStrike( int(sm.ascender), pSize );
+		m.descend		= _fromStrike( -int(sm.descender), pSize );
+		m.lineGap		= align( _fromStrike( int(sm.height - sm.ascender + sm.descender), pSize ) );
+		m.maxAdvance	= align( _fromStrike( int(sm.max_advance), pSize ) );
 
 		// Decorations from the font if it has them, else as FlowTextLayout placed them
 		// before fonts had them.
@@ -518,10 +524,26 @@ namespace wax
 	{
 		_activate(pSize);
 
-		if( FT_Load_Glyph( m_ftFace, glyph, m_renderFlags ) != 0 )
-			return false;
+		// Fonts with color glyphs have their advances from the metrics of the font, scaled to
+		// the size, as their glyphs can be bitmaps of fixed sizes, scaled too. Other fonts
+		// have them hinted, as the glyphs are rendered.
 
-		pGlyph->advance = align(int(m_ftFace->glyph->advance.x));
+		if( FT_HAS_COLOR(m_ftFace) && m_ftFace->units_per_EM > 0 )
+		{
+			FT_Fixed units;
+			if( FT_Get_Advance( m_ftFace, glyph, FT_LOAD_NO_SCALE, &units ) != 0 )
+				return false;
+
+			pGlyph->advance = align( spx( (int64_t(units) * pSize->size + m_ftFace->units_per_EM/2) / m_ftFace->units_per_EM ) );
+		}
+		else
+		{
+			if( FT_Load_Glyph( m_ftFace, glyph, m_renderFlags ) != 0 )
+				return false;
+
+			pGlyph->advance = align( _fromStrike( int(m_ftFace->glyph->advance.x), pSize ) );
+		}
+
 		pGlyph->bLoaded = true;
 		return true;
 	}
@@ -530,20 +552,75 @@ namespace wax
 
 	void FreeTypeFont::_renderBitmap( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph )
 	{
-		_activate(pSize);
-
 		pGlyph->bRendered = true;
 		pGlyph->pSurface = nullptr;
 
-		// Color glyphs are not loaded yet, they need surfaces with color in the cache.
+		bool bColorFont = FT_HAS_COLOR(m_ftFace);
 
-		if( FT_Load_Glyph( m_ftFace, glyph, FT_LOAD_RENDER | m_renderFlags ) != 0 )
+		// Color glyphs in bitmaps of fixed sizes (CBDT, sbix) are taken from the size closest
+		// above and scaled.
+
+		if( bColorFont && m_ftFace->num_fixed_sizes > 0 )
+		{
+			// A glyph may lack a bitmap in some sizes, so the others are tried too:
+			// larger ones first, from the closest.
+
+			int nbStrikes = m_ftFace->num_fixed_sizes;
+			int best = _bestStrike(pSize->size);
+
+			std::vector<int> order;
+			order.push_back(best);
+			for( int i = 0 ; i < nbStrikes ; i++ )
+				if( i != best )
+					order.push_back(i);
+
+			auto ppem = [this]( int strike ) { return spx(m_ftFace->available_sizes[strike].y_ppem); };
+			spx size = pSize->size;
+			std::sort( order.begin() + 1, order.end(), [&]( int a, int b )
+			{
+				bool aLarger = ppem(a) >= size, bLarger = ppem(b) >= size;
+				if( aLarger != bLarger )
+					return aLarger;
+				return aLarger ? ppem(a) < ppem(b) : ppem(a) > ppem(b);
+			});
+
+			for( int strike : order )
+			{
+				FT_Size ftStrike = _strike(strike);
+				if( !ftStrike )
+					continue;
+
+				FT_Activate_Size( ftStrike );
+				m_pActiveSize = nullptr;
+
+				if( FT_Load_Glyph( m_ftFace, glyph, FT_LOAD_COLOR | FT_LOAD_RENDER ) == 0 &&
+					m_ftFace->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_BGRA )
+				{
+					_storeColorBitmap( pGlyph, &m_ftFace->glyph->bitmap, m_ftFace->glyph->bitmap_left, m_ftFace->glyph->bitmap_top,
+									   pSize->size, ppem(strike) );
+					return;
+				}
+			}
+		}
+
+		// Outlines, and layered color glyphs (COLRv0), rendered at the size.
+
+		_activate(pSize);
+
+		int flags = FT_LOAD_RENDER | m_renderFlags | (bColorFont ? FT_LOAD_COLOR : 0);
+		if( FT_Load_Glyph( m_ftFace, glyph, flags ) != 0 )
 		{
 			Base::throwError(ErrorLevel::Error, ErrorCode::Internal, "FreeType failed to load glyph for bitmap generation", this, &FreeTypeFont::TYPEINFO, __func__, __FILE__, __LINE__);
 			return;
 		}
 
 		FT_Bitmap * pBitmap = &m_ftFace->glyph->bitmap;
+
+		if( pBitmap->pixel_mode == FT_PIXEL_MODE_BGRA )
+		{
+			_storeColorBitmap( pGlyph, pBitmap, m_ftFace->glyph->bitmap_left, m_ftFace->glyph->bitmap_top, pSize->size, pSize->size );
+			return;
+		}
 
 		int width = pBitmap->width;
 		int height = pBitmap->rows;
@@ -569,6 +646,143 @@ namespace wax
 		_copyBitmap( pBitmap, pGlyph );
 	}
 
+	//____ _storeColorBitmap() ___________________________________________________
+
+	// Stores a BGRA bitmap of FreeType, scaled from strikeSize to size, in an ARGB_8 surface
+	// of the cache.
+
+	void FreeTypeFont::_storeColorBitmap( MyGlyph * pGlyph, FT_Bitmap * pBitmap, int left, int top, spx size, spx strikeSize )
+	{
+		int srcWidth = pBitmap->width;
+		int srcHeight = pBitmap->rows;
+		if( srcWidth == 0 || srcHeight == 0 || strikeSize <= 0 )
+			return;
+
+		auto scale = [size,strikeSize]( int64_t value ) { return int( (value * size + strikeSize/2) / strikeSize ); };
+
+		int width = std::max( 1, scale(srcWidth) );
+		int height = std::max( 1, scale(srcHeight) );
+
+		Surface_p	pSurface;
+		CoordI		ofs;
+		std::tie(pSurface,ofs) = m_pCache->getCacheSlot( {width,height}, PixelFormat::ARGB_8 );
+
+		pGlyph->pSurface	= pSurface;
+		pGlyph->rect		= RectSPX( ofs.x*64, ofs.y*64, width*64, height*64 );
+		pGlyph->bearingX	= scale(left)*64;
+		pGlyph->bearingY	= -scale(top)*64;
+		pGlyph->bColor		= true;
+
+		auto pixbuf = pSurface->allocPixelBuffer( pGlyph->rect/64 );
+		assert( pixbuf.format == PixelFormat::ARGB_8 );
+
+		_scaleBGRA( pBitmap->buffer, srcWidth, srcHeight, pBitmap->pitch, pixbuf.pixels, width, height, pixbuf.pitch );
+
+		pSurface->pullPixels(pixbuf);
+		pSurface->freePixelBuffer(pixbuf);
+	}
+
+	//____ _scaleBGRA() __________________________________________________________
+
+	// Scales premultiplied BGRA pixels by averaging the pixels each destination pixel covers,
+	// and writes them with straight alpha, as surfaces have them. Bytes are in the order of
+	// ARGB_8 in memory.
+
+	void FreeTypeFont::_scaleBGRA( const uint8_t * pSrc, int srcWidth, int srcHeight, int srcPitch,
+								   uint8_t * pDest, int destWidth, int destHeight, int destPitch )
+	{
+		for( int dy = 0 ; dy < destHeight ; dy++ )
+		{
+			int sy0 = dy * srcHeight / destHeight;
+			int sy1 = std::max( sy0 + 1, (dy + 1) * srcHeight / destHeight );
+
+			uint8_t * pOut = pDest + dy * destPitch;
+
+			for( int dx = 0 ; dx < destWidth ; dx++ )
+			{
+				int sx0 = dx * srcWidth / destWidth;
+				int sx1 = std::max( sx0 + 1, (dx + 1) * srcWidth / destWidth );
+
+				uint32_t b = 0, g = 0, r = 0, a = 0;
+				for( int sy = sy0 ; sy < sy1 ; sy++ )
+				{
+					const uint8_t * p = pSrc + sy * srcPitch + sx0 * 4;
+					for( int sx = sx0 ; sx < sx1 ; sx++ )
+					{
+						b += p[0];
+						g += p[1];
+						r += p[2];
+						a += p[3];
+						p += 4;
+					}
+				}
+
+				if( a == 0 )
+				{
+					pOut[0] = pOut[1] = pOut[2] = pOut[3] = 0;
+				}
+				else
+				{
+					uint32_t n = uint32_t( (sx1 - sx0) * (sy1 - sy0) );
+					pOut[0] = uint8_t( std::min( 255u, (b * 255 + a/2) / a ) );
+					pOut[1] = uint8_t( std::min( 255u, (g * 255 + a/2) / a ) );
+					pOut[2] = uint8_t( std::min( 255u, (r * 255 + a/2) / a ) );
+					pOut[3] = uint8_t( (a + n/2) / n );
+				}
+				pOut += 4;
+			}
+		}
+	}
+
+	//____ _bestStrike() _________________________________________________________
+
+	// The bitmap size closest above size, or the largest.
+
+	int FreeTypeFont::_bestStrike( spx size ) const
+	{
+		int best = -1;
+		int largest = 0;
+
+		for( int i = 0 ; i < m_ftFace->num_fixed_sizes ; i++ )
+		{
+			spx ppem = spx(m_ftFace->available_sizes[i].y_ppem);
+
+			if( ppem >= size && (best < 0 || ppem < spx(m_ftFace->available_sizes[best].y_ppem)) )
+				best = i;
+
+			if( ppem > spx(m_ftFace->available_sizes[largest].y_ppem) )
+				largest = i;
+		}
+
+		return best >= 0 ? best : largest;
+	}
+
+	//____ _strike() _____________________________________________________________
+
+	FT_Size FreeTypeFont::_strike( int index )
+	{
+		if( int(m_strikes.size()) < m_ftFace->num_fixed_sizes )
+			m_strikes.resize( m_ftFace->num_fixed_sizes, nullptr );
+
+		if( !m_strikes[index] )
+		{
+			FT_Size ftSize;
+			if( FT_New_Size( m_ftFace, &ftSize ) != 0 )
+				return nullptr;
+
+			FT_Activate_Size( ftSize );
+			m_pActiveSize = nullptr;
+
+			if( FT_Select_Size( m_ftFace, index ) != 0 )
+			{
+				FT_Done_Size( ftSize );
+				return nullptr;
+			}
+			m_strikes[index] = ftSize;
+		}
+
+		return m_strikes[index];
+	}
 
 	//____ _copyBitmap() ____________________________________________________________
 

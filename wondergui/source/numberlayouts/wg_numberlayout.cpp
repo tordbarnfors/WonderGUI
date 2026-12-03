@@ -59,7 +59,13 @@ namespace wg
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
 
-			pDevice->setTintColor(baseTint * attr.color);
+			Color textTint = baseTint * attr.color;
+			Color colorGlyphTint = Color::White;
+			colorGlyphTint.a = attr.color.a;
+			colorGlyphTint = baseTint * colorGlyphTint;
+
+			pDevice->setTintColor(textTint);
+			bool bColorTint = false;
 
 			glyphs.clear();
 			runs.clear();
@@ -74,6 +80,12 @@ namespace wg
 					GlyphBitmap bitmap;
 					if( run.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
 					{
+						if( bitmap.bColor != bColorTint )				// Glyphs with colors of their own only take the alpha of the text.
+						{
+							bColorTint = bitmap.bColor;
+							pDevice->setTintColor( bColorTint ? colorGlyphTint : textTint );
+						}
+
 						pDevice->setBlitSource(bitmap.pSurface);
 						pDevice->blit(CoordSPX(pos.x + glyph.offsetX + bitmap.bearingX, pos.y + glyph.offsetY + bitmap.bearingY), bitmap.rect);
 					}

@@ -72,6 +72,7 @@ WAX_EXPORT wax_cacheListener	wax_addCacheListener(wax_obj bitmapCache, wax_cache
 WAX_EXPORT void				wax_removeCacheListener(wax_obj bitmapCache, wax_cacheListener listener );
 
 WAX_EXPORT wax_cacheSlot 		wax_getCacheSlot(wax_obj bitmapCache, wax_sizeI size);
+WAX_EXPORT wax_cacheSlot 		wax_getCacheSlotOfFormat(wax_obj bitmapCache, wax_sizeI size, wax_pixelFormat format);	// WAX_PIXFMT_ALPHA_8 or WAX_PIXFMT_ARGB_8.
 WAX_EXPORT int				wax_getNbCacheSurfaces(wax_obj bitmapCache);
 WAX_EXPORT int				wax_getCacheSurfaces(wax_obj bitmapCache, int maxSurfaces, wax_obj * pArray );
 

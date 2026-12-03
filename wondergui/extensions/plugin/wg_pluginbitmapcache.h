@@ -64,7 +64,7 @@ namespace wg
 		void		addListener(BitmapCacheListener* pListener);
 		void		removeListener(BitmapCacheListener* pListener);
 
-		std::tuple<Surface_p, CoordI> 	getCacheSlot(SizeI size);
+		std::tuple<Surface_p, CoordI> 	getCacheSlot(SizeI size, PixelFormat format = PixelFormat::Alpha_8);
 		std::vector<Surface_p>			getSurfaces() const;
 
 		PluginSurface *  wrapperSurface(wax_obj surfaceObject);

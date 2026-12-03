@@ -659,6 +659,10 @@ to glyphs one to one.
 `Printer` has a font size of its own, `setFontSize()`, 10 pixels unless set. It printed at the size
 last set on the font.
 
+`BitmapCache::getCacheSlot()` takes a pixel format, `Alpha_8` by default or `ARGB_8` for color
+glyphs. The cache now keeps to its limit as it grows, removing its oldest surfaces, where it only
+did so when the limit was set. The default cache of `Base` has a limit of 16 MB.
+
 ### Text layouts shape their text
 
 Text layouts shape their text with HarfBuzz (through `FreeTypeFont`) and follow the rules of Unicode
@@ -680,6 +684,8 @@ differently:
   Hebrew or Arabic text with the default placement is aligned right.
 - The caret moves left and right on screen, which in right-to-left text is backward and forward
   in the text.
+- Emoji and other color glyphs are drawn in their colors, with the alpha of the text color.
+  They were drawn as nothing, or hit an assert in debug builds.
 
 ## Widgets
 
@@ -1133,7 +1139,7 @@ The font functions follow the C++ API (see [Fonts](#fonts)):
 | `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getGlyphId()`, `wax_nbGlyphs()` |
 | `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
 
-New: `wax_shapeText()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`.
+New: `wax_shapeText()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`, `wax_getCacheSlotOfFormat()`.
 
 Functions that create objects return NULL on failure, where they crashed: creating a FreeType
 font without a blob, a surface from a missing glyph, reading a surface from bad data, and creating

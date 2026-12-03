@@ -140,9 +140,10 @@ namespace wax
 	/*
 		Shapes with this font and its backup fonts. The font is chosen for each
 		grapheme cluster: the first that has glyphs for all its characters, apart from
-		the default ignorable ones. Clusters of whitespace stay with the font before
-		them. Clusters that no font has are shown as the missing glyph of the first
-		font that has one.
+		the default ignorable ones, which stay with the font before them. Spaces are
+		taken from the first font with them too, as fonts for emoji or symbols can have
+		spaces of another width. Clusters that no font has are shown as the missing
+		glyph of the first font that has one.
 
 		Clusters next to each other with the same font are shaped together. The
 		glyphs come in visual order, so for right-to-left text the runs of the last
@@ -197,41 +198,54 @@ namespace wax
 			while( clusterEnd < len && pBoundaries[clusterEnd] == 0 )
 				clusterEnd++;
 
-			// Find the first font with glyphs for all characters of the cluster.
+			// Find the first font with glyphs for all characters of the cluster. A variation
+			// selector asks for the emoji (U+FE0F) or the text (U+FE0E) presentation, so fonts with
+			// colors, or without, are tried first.
 
-			bool	bOnlySpace = true;
-			Font *	pClusterFont = nullptr;
+			int		presentation = 0;			// 1 for emoji, -1 for text.
+			bool	bOnlyIgnorable = true;
 
-			for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+			for( int ofs = clusterBeg ; ofs < clusterEnd ; )
 			{
-				bool bHasAll = true;
+				char32_t c = Utf8::decode(text, ofs);
+				if( c == 0xFE0F )
+					presentation = 1;
+				else if( c == 0xFE0E )
+					presentation = -1;
+				else if( !Unicode::isDefaultIgnorable(c) )
+					bOnlyIgnorable = false;
+			}
 
-				int ofs = clusterBeg;
-				while( ofs < clusterEnd )
+			auto hasAll = [&]( Font * pFont )
+			{
+				for( int ofs = clusterBeg ; ofs < clusterEnd ; )
 				{
 					char32_t c = Utf8::decode(text, ofs);
+					if( !Unicode::isDefaultIgnorable(c) && pFont->glyphId(c) == 0 )
+						return false;
+				}
+				return true;
+			};
 
-					if( c == ' ' || c == '\t' || c == 0xA0 || Unicode::isDefaultIgnorable(c) )
-						continue;
+			Font *	pClusterFont = nullptr;
 
-					bOnlySpace = false;
-					if( pFont->glyphId(c) == 0 )
+			if( bOnlyIgnorable )
+				pClusterFont = pPrevFont;
+			else
+			{
+				if( presentation != 0 )
+				{
+					for( Font * pFont = this ; pFont != nullptr && !pClusterFont ; pFont = pFont->m_pBackupFont.rawPtr() )
 					{
-						bHasAll = false;
-						break;
+						if( pFont->isMonochrome() == (presentation < 0) && hasAll(pFont) )
+							pClusterFont = pFont;
 					}
 				}
 
-				if( bOnlySpace )
+				for( Font * pFont = this ; pFont != nullptr && !pClusterFont ; pFont = pFont->m_pBackupFont.rawPtr() )
 				{
-					pClusterFont = pPrevFont;
-					break;
-				}
-
-				if( bHasAll )
-				{
-					pClusterFont = pFont;
-					break;
+					if( hasAll(pFont) )
+						pClusterFont = pFont;
 				}
 			}
 

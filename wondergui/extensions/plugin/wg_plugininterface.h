@@ -132,6 +132,7 @@ typedef struct wg_bitmapcache_calls_struct
 	wax_cacheSlot        (*getCacheSlot)(wax_obj bitmapCache, wax_sizeI size);
 	int                 (*getNbCacheSurfaces)(wax_obj bitmapCache);
 	int                 (*getCacheSurfaces)(wax_obj bitmapCache, int maxSurfaces, wax_obj * pArray );
+	wax_cacheSlot		(*getCacheSlotOfFormat)(wax_obj bitmapCache, wax_sizeI size, wax_pixelFormat format);
 
 } wg_bitmapcache_calls;
 

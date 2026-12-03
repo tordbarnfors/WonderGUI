@@ -150,6 +150,7 @@ namespace wax
 		{
 			spx						size = 0;
 			FT_Size					ftSize = nullptr;
+			spx						strikeSize = 0;		// Size of the bitmaps used for fonts without outlines, 0 for scalable fonts.
 			FontMetrics				metrics;
 			std::vector<MyGlyph*>	pages;				// c_glyphsPerPage glyphs each, by GlyphId.
 		};
@@ -169,6 +170,12 @@ namespace wax
 
 		void				_renderBitmap( SizeData * pSize, GlyphId glyph, MyGlyph * pGlyph );
 		void				_copyBitmap( FT_Bitmap * pBitmap, MyGlyph * pSlot );
+		void				_storeColorBitmap( MyGlyph * pGlyph, FT_Bitmap * pBitmap, int left, int top, spx size, spx strikeSize );
+		static void			_scaleBGRA( const uint8_t * pSrc, int srcWidth, int srcHeight, int srcPitch, uint8_t * pDest, int destWidth, int destHeight, int destPitch );
+
+		int					_bestStrike( spx size ) const;
+		FT_Size				_strike( int index );
+		inline spx			_fromStrike( spx value, const SizeData * pSize ) const { return pSize->strikeSize ? spx( int64_t(value) * pSize->size / pSize->strikeSize ) : value; }
 
 		template<typename Func>
 		void				_forEachCachedGlyph( Func func );
@@ -185,6 +192,7 @@ namespace wax
 		BitmapCache_p		m_pCache;
 
 		std::vector<SizeData*>	m_sizes;
+		std::vector<FT_Size>	m_strikes;					// FT_Size for each bitmap size of the font, created when needed.
 		SizeData *			m_pActiveSize = nullptr;		// Size active in m_ftFace.
 		SizeData *			m_pShapingSize = nullptr;		// Size being shaped, for _hbAdvances().
 

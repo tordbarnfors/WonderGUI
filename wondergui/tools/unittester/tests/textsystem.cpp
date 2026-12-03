@@ -109,6 +109,8 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(unicodeWordTest);
 	ADD_TEST(unicodeLineBreakTest);
 	ADD_TEST(bidiTest);
+	ADD_TEST(colorGlyphTest);
+	ADD_TEST(bitmapCacheTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1521,5 +1523,149 @@ bool TextSystemTest::bidiTest(std::ostream& output)
 		TEST_ASSERT( last.x < 64 );											// Still right to left, but at the left.
 	}
 
+	return true;
+}
+
+//____ colorGlyphTest() _______________________________________________________
+
+bool TextSystemTest::colorGlyphTest(std::ostream& output)
+{
+	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pEmoji);
+	TEST_ASSERT( pEmoji && pFont );
+	TEST_ASSERT( !pEmoji->isMonochrome() && pFont->isMonochrome() );
+
+	// Glyphs of an sbix font are color bitmaps of fixed sizes, scaled to the size asked for.
+	// They are one em wide in this font.
+
+	GlyphId heart = pEmoji->glyphId(0x2665);
+	for( int size : { 14, 24, 40 } )
+	{
+		GlyphBitmap bitmap;
+		TEST_ASSERT( pEmoji->glyphBitmap(heart, size*64, bitmap) );
+		TEST_ASSERT( bitmap.bColor );
+		TEST_ASSERT( bitmap.pSurface->pixelFormat() == PixelFormat::ARGB_8 );
+		TEST_ASSERT( bitmap.rect.w == size*64 && bitmap.rect.h == size*64 );
+		TEST_ASSERT( pEmoji->advance(heart, size*64) == size*64 );
+	}
+
+	// A heart is text from the first font, unless followed by U+FE0F, which asks for the
+	// emoji, from the font with colors.
+
+	auto fontOf = [&]( std::string_view str )
+	{
+		std::vector<ShapedGlyph> glyphs;
+		std::vector<GlyphRun> runs;
+		ShapeSpec spec;
+		spec.text = str;
+		spec.end = int(str.size());
+		spec.size = 20*64;
+		pFont->shapeWithFallback(spec, glyphs, runs);
+		return runs.size() == 1 ? runs[0].pFont : nullptr;
+	};
+
+	TEST_ASSERT( fontOf("\xE2\x99\xA5") == pFont );
+	TEST_ASSERT( fontOf("\xE2\x99\xA5\xEF\xB8\x8F") == pEmoji );
+	TEST_ASSERT( fontOf("\xE2\x99\xA5\xEF\xB8\x8E") == pFont );
+
+	// Drawn in black text, the emoji keeps its red.
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::Black, _.font = pFont, _.size = 30);
+	auto pLayout = PlainTextLayout::create();
+
+	SizeI canvasSize(60, 50);
+
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+	auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = canvasSize, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+	TestText text( pLayout, pStyle, "\xE2\x99\xA5\xEF\xB8\x8F", canvasSize*64 );
+
+	pDevice->beginRender();
+	pDevice->beginCanvasUpdate(pCanvas);
+	pDevice->setBlendMode(BlendMode::Replace);
+	pDevice->fill(Color::White);
+	pDevice->setBlendMode(BlendMode::Blend);
+	pLayout->render(&text, pDevice, RectSPX(0, 0, canvasSize.w*64, canvasSize.h*64));
+	pDevice->endCanvasUpdate();
+	pDevice->endRender();
+
+	auto buffer = pCanvas->allocPixelBuffer();
+	pCanvas->pushPixels(buffer);
+
+	int red = 0;
+	for( int y = 0 ; y < canvasSize.h ; y++ )
+	{
+		const uint8_t * p = buffer.pixels + y * buffer.pitch;
+		for( int x = 0 ; x < canvasSize.w ; x++, p += 4 )
+			if( p[2] > 150 && p[1] < 100 && p[0] < 100 )		// ARGB_8 in memory: B, G, R, A.
+				red++;
+	}
+	pCanvas->freePixelBuffer(buffer);
+
+	TEST_ASSERT( red > 50 );
+	return true;
+}
+
+//____ bitmapCacheTest() ______________________________________________________
+
+class CacheListener : public BitmapCacheListener
+{
+public:
+	void _cacheSurfaceAdded(Surface* pSurface) override { added++; }
+	void _cacheSurfacesRemoved(int nSurfaces, Surface* pSurfaces[]) override { removed += nSurfaces; }
+	void _cacheCleared() override { cleared++; }
+
+	int added = 0, removed = 0, cleared = 0;
+};
+
+bool TextSystemTest::bitmapCacheTest(std::ostream& output)
+{
+	auto pFactory = SoftSurfaceFactory::create();
+	auto pCache = BitmapCache::create( 0, pFactory );
+
+	CacheListener listener;
+	pCache->addListener(&listener);
+
+	// Slots of the same height share a surface, color has surfaces of its own.
+
+	Surface_p pAlpha1, pAlpha2, pColor;
+	CoordI ofs1, ofs2, ofs3;
+	std::tie(pAlpha1, ofs1) = pCache->getCacheSlot( {10,10} );
+	std::tie(pAlpha2, ofs2) = pCache->getCacheSlot( {10,10} );
+	std::tie(pColor, ofs3) = pCache->getCacheSlot( {10,10}, PixelFormat::ARGB_8 );
+
+	TEST_ASSERT( pAlpha1 == pAlpha2 && ofs2.x == ofs1.x + 10 );
+	TEST_ASSERT( pAlpha1->pixelFormat() == PixelFormat::Alpha_8 );
+	TEST_ASSERT( pColor->pixelFormat() == PixelFormat::ARGB_8 );
+	TEST_ASSERT( pCache->nbSurfaces() == 2 && listener.added == 2 );
+
+	int size = pCache->size();
+	TEST_ASSERT( size == pAlpha1->pixelSize().w * pAlpha1->pixelSize().h + pColor->pixelSize().w * pColor->pixelSize().h * 4 );
+
+	// The cache keeps to its limit as it grows, by removing its oldest surfaces. A slot 40
+	// pixels high gets a new surface of 1024 x 48 pixels, so with this limit the oldest
+	// surface has to go to make room for it.
+
+	int newSurfaceSize = 1024 * 48;
+	pCache->setLimit( size + newSurfaceSize - 1 );
+	TEST_ASSERT( listener.removed == 0 );
+
+	Surface_p pNew;
+	CoordI ofs4;
+	std::tie(pNew, ofs4) = pCache->getCacheSlot( {10,40} );			// Another height, another surface.
+
+	TEST_ASSERT( pCache->size() <= size + newSurfaceSize - 1 );
+	TEST_ASSERT( listener.removed == 1 );
+	TEST_ASSERT( pCache->getSurfaces().size() == 2 );
+
+	auto surfaces = pCache->getSurfaces();
+	TEST_ASSERT( std::find(surfaces.begin(), surfaces.end(), pNew) != surfaces.end() );
+	TEST_ASSERT( std::find(surfaces.begin(), surfaces.end(), pAlpha1) == surfaces.end() );		// The oldest is gone.
+
+	pCache->removeListener(&listener);
 	return true;
 }

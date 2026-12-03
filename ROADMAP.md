@@ -126,8 +126,23 @@ Steps:
      direction can be in two or more pieces on a line.
    - Bidi made an edit about 7% slower: 0.75 ms for 1 KB, 6.3 ms for 10 KB and 57 ms for 100 KB
      with the Debug build.
-5. Color glyphs: `ARGB_8` cache surfaces, drawn without the tint of the text color, bitmap
-   strikes scaled (CBDT, sbix) and COLRv0. COLRv1 later.
+5. **Done:** color glyphs: `ARGB_8` cache surfaces, drawn without the tint of the text color,
+   bitmap strikes scaled (CBDT, sbix) and COLRv0. COLRv1 later. What was decided on the way:
+   - **`BitmapCache` has surfaces of both formats,** `getCacheSlot(size, format)`. Its limit is
+     now kept as it grows, by removing the oldest surfaces, which it wasn't before. Surfaces
+     removed during a frame live on until the session ends, as `DeviceGen2` retains what a
+     session uses.
+   - **Bitmaps of fixed sizes are scaled** from the size closest above, or the largest, by
+     averaging the pixels they cover, and stored with straight alpha. Other sizes are tried if
+     a glyph has no bitmap in it.
+   - **Fonts with color glyphs take their advances from the metrics of the font,** scaled to the
+     size, not from FreeType's hinted or bitmap advances, which don't fit glyphs that are
+     scaled.
+   - **Color glyphs only take the alpha of the text color,** in layouts, `NumberLayout` and
+     `Printer`.
+   - **Emoji presentation:** U+FE0F after a character asks for a font with colors among the
+     fallback fonts, U+FE0E for one without. Spaces are taken from the first font with them,
+     not the font before, as emoji fonts can have spaces of another width.
 6. OpenType features and language in `TextStyle`, variable fonts, IME composition.
 
 ### GPU backends
