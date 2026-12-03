@@ -30,7 +30,7 @@ set_target_properties(testplugin PROPERTIES
 
 target_include_directories(testplugin PRIVATE ${FREETYPE2_INCDIR} )
 target_link_directories(testplugin PRIVATE ${FREETYPE2_LIBDIR} )
-target_link_libraries(testplugin PRIVATE Freetype::Freetype ${FREETYPE2_LIB} )
+target_link_libraries(testplugin PRIVATE Freetype::Freetype harfbuzz::harfbuzz ${FREETYPE2_LIB} )
 
 #======================================================================
 
@@ -63,7 +63,7 @@ set_target_properties(legacytestplugin PROPERTIES
 
 target_include_directories(legacytestplugin PRIVATE ${FREETYPE2_INCDIR} )
 target_link_directories(legacytestplugin PRIVATE ${FREETYPE2_LIBDIR} )
-target_link_libraries(legacytestplugin PRIVATE Freetype::Freetype ${FREETYPE2_LIB} )
+target_link_libraries(legacytestplugin PRIVATE Freetype::Freetype harfbuzz::harfbuzz ${FREETYPE2_LIB} )
 
 #========================================================================
 

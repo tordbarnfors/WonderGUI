@@ -1,6 +1,6 @@
 set(CMAKE_CXX_STANDARD 20)
 
-set(CMAKE_C_VISIBILITY_PRESET invisible)
+set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CPP_VISIBILITY_PRESET invisible)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN YES)
 
@@ -31,7 +31,8 @@ target_link_directories(streamgendll PUBLIC
 )
 
 target_link_libraries(streamgendll
-	PRIVATE Freetype::Freetype		# Builds the FreeType font extension from source, so needs FreeType itself.
+	PRIVATE Freetype::Freetype		# Builds the FreeType font extension from source, so needs FreeType itself,
+	PRIVATE harfbuzz::harfbuzz		# and HarfBuzz.
 	PRIVATE ${FREETYPE2_LIB}
 )
 

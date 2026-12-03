@@ -32,6 +32,8 @@ set( SOURCES
 	source/wax_devicefactory.h
 	source/wax_util.cpp
 	source/wax_util.h
+	source/wax_unicode.cpp
+	source/wax_unicode.h
 	source/wax_utf8.cpp
 	source/wax_utf8.h
 	source/wax_gpushapes.cpp
@@ -230,9 +232,45 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}/c-api
 )
 
-source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
+#------------------------------------------------------------------------------
+# Unicode text: bidi by SheenBidi, grapheme clusters, words and line breaks by
+# libunibreak, both vendored in thirdparty/. Without them wax_unicode.cpp works
+# on codepoints, left to right, and breaks lines at spaces. It looks for the
+# headers with __has_include, so no define has to reach the targets that compile
+# WAX_SOURCES themselves.
+#------------------------------------------------------------------------------
 
-add_library( wax STATIC ${SOURCES} )
+option(WAX_UNICODE_TEXT "Bidi, grapheme clusters and line breaks by the Unicode rules (SheenBidi and libunibreak)" ON)
+
+set(THIRDPARTY_SOURCES)
+
+if(WAX_UNICODE_TEXT)
+	set(TP ${PROJECT_SOURCE_DIR}/thirdparty)
+
+	set(THIRDPARTY_SOURCES
+		${CMAKE_CURRENT_LIST_DIR}/source/wax_sheenbidi.c		# Builds SheenBidi as one unit.
+		${TP}/libunibreak/unibreakbase.c
+		${TP}/libunibreak/unibreakdef.c
+		${TP}/libunibreak/linebreak.c
+		${TP}/libunibreak/linebreakdata.c
+		${TP}/libunibreak/linebreakdef.c
+		${TP}/libunibreak/eastasianwidthdef.c
+		${TP}/libunibreak/emojidef.c
+		${TP}/libunibreak/graphemebreak.c
+		${TP}/libunibreak/wordbreak.c
+	)
+
+	list(APPEND INCDIRS
+		${TP}/sheenbidi/Headers
+		${TP}/sheenbidi/Source
+		${TP}/libunibreak
+	)
+endif()
+
+source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${SOURCES})
+source_group(thirdparty FILES ${THIRDPARTY_SOURCES})
+
+add_library( wax STATIC ${SOURCES} ${THIRDPARTY_SOURCES} )
 generate_export_header(wax BASE_NAME wax)
 
 target_include_directories(wax PRIVATE ${INCDIRS}
@@ -241,5 +279,5 @@ target_include_directories(wax PRIVATE ${INCDIRS}
 
 
 list(TRANSFORM SOURCES PREPEND ${CMAKE_CURRENT_LIST_DIR}/ )
-set(WAX_SOURCES ${SOURCES} PARENT_SCOPE)
+set(WAX_SOURCES ${SOURCES} ${THIRDPARTY_SOURCES} PARENT_SCOPE)
 set(WAX_INCDIRS ${INCDIRS} PARENT_SCOPE)
