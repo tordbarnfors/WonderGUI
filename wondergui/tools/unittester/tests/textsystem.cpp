@@ -105,6 +105,9 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(shapingTest);
 	ADD_TEST(fallbackTest);
 	ADD_TEST(shapedLayoutTest);
+	ADD_TEST(graphemeCaretTest);
+	ADD_TEST(unicodeWordTest);
+	ADD_TEST(unicodeLineBreakTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1273,6 +1276,140 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		TestText tabbed( pLayout, pStyle, "a\tb" );
 		TestText spaced( pLayout, pStyle, "a b" );
 		TEST_ASSERT( pLayout->charPos(&tabbed, 2).x > pLayout->charPos(&spaced, 2).x );
+	}
+
+	return true;
+}
+
+//____ graphemeCaretTest() ____________________________________________________
+
+bool TextSystemTest::graphemeCaretTest(std::ostream& output)
+{
+	auto pStyle = _createStyle();
+	TEST_ASSERT(pStyle != nullptr);
+
+	auto pLayout = PlainTextLayout::create();
+
+	// e with combining acute (0-2), x (3), thumbs up with skin tone (4-11), ZWJ family (12-29), !
+
+	TestText text( pLayout, pStyle, "e\xCC\x81" "x"
+									"\xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD"
+									"\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7" "!" );
+
+	std::vector<int> positions = { 0, 3, 4, 12, 30, 31 };
+
+	spx wanted = -1;
+	int ofs = 0;
+	for( size_t i = 1 ; i < positions.size() ; i++ )
+	{
+		ofs = pLayout->caretRight(&text, ofs, wanted);
+		TEST_ASSERT(ofs == positions[i]);
+	}
+	for( int i = int(positions.size()) - 2 ; i >= 0 ; i-- )
+	{
+		ofs = pLayout->caretLeft(&text, ofs, wanted);
+		TEST_ASSERT(ofs == positions[i]);
+	}
+
+	// Hit-testing gives the beginning of a grapheme, never a codepoint inside one.
+
+	for( int x = 0 ; x < pLayout->defaultSize(&text, 64).w ; x += 64 )
+	{
+		int hit = pLayout->caretToPos(&text, CoordSPX(x, 8*64), wanted);
+		TEST_ASSERT( std::find(positions.begin(), positions.end(), hit) != positions.end() );
+	}
+
+	TEST_ASSERT( pLayout->caretEnd(&text, 0, wanted) == 31 );
+	return true;
+}
+
+//____ unicodeWordTest() ______________________________________________________
+
+bool TextSystemTest::unicodeWordTest(std::ostream& output)
+{
+	auto pStyle = _createStyle();
+	TEST_ASSERT(pStyle != nullptr);
+
+	auto pLayout = PlainTextLayout::create();
+
+	// Punctuation is not part of words.
+
+	TestText text( pLayout, pStyle, "Hello, world! It's 3.14" );
+	//                               0    5 7    12 14  18 19
+
+	TEST_ASSERT( pLayout->caretNextWord(&text, 0) == 7 );
+	TEST_ASSERT( pLayout->caretNextWord(&text, 7) == 14 );
+	TEST_ASSERT( pLayout->caretPrevWord(&text, 14) == 7 );
+	TEST_ASSERT( pLayout->caretPrevWord(&text, 7) == 0 );
+	TEST_ASSERT( pLayout->wordBegin(&text, 2) == 0 );
+	TEST_ASSERT( pLayout->wordEnd(&text, 2) == 5 );
+
+	if( Unicode::hasUnicodeRules() )
+	{
+		// Apostrophes and decimal points within words and numbers.
+
+		TEST_ASSERT( pLayout->wordEnd(&text, 14) == 18 );
+		TEST_ASSERT( pLayout->caretNextWord(&text, 14) == 19 );
+		TEST_ASSERT( pLayout->wordEnd(&text, 19) == 23 );
+	}
+
+	// Letters of any script make words.
+
+	text.setText("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D, \xC3\xA5r");		// shalom, år
+	TEST_ASSERT( pLayout->caretNextWord(&text, 0) == 10 );
+	TEST_ASSERT( pLayout->wordEnd(&text, 0) == 8 );
+
+	return true;
+}
+
+//____ unicodeLineBreakTest() _________________________________________________
+
+bool TextSystemTest::unicodeLineBreakTest(std::ostream& output)
+{
+	auto pStyle = _createStyle();
+	TEST_ASSERT(pStyle != nullptr);
+
+	auto pPlain = PlainTextLayout::create();
+	auto pWrap = PlainTextLayout::create( WGBP(PlainTextLayout, _.wrap = true) );
+
+	auto widthOf = [&]( std::string_view str )
+	{
+		TestText measure( pPlain, pStyle, str );
+		return pPlain->defaultSize(&measure, 64).w;
+	};
+
+	// A no-break space keeps words together: the line breaks at the space before them.
+
+	{
+		TestText text( pWrap, pStyle, "aaaa bbbb\xC2\xA0" "cccc" );
+		text.setSize( { widthOf("aaaa bbbb c"), 1000*64 } );
+		TEST_ASSERT( text.nbLines() == 2 );
+		TEST_ASSERT( pWrap->lineBegin(&text, 1) == 5 );
+	}
+
+	if( Unicode::hasUnicodeRules() )
+	{
+		// Lines can break after a hyphen.
+
+		{
+			TestText text( pWrap, pStyle, "well-known" );
+			text.setSize( { widthOf("well-kn"), 1000*64 } );
+			TEST_ASSERT( text.nbLines() == 2 );
+			TEST_ASSERT( pWrap->lineBegin(&text, 1) == 5 );
+		}
+
+		// And between ideographs, but not before a closing punctuation mark: the full stop
+		// goes to the next line with the ideograph before it. The font has no ideographs,
+		// so they are missing glyphs, which doesn't matter for where lines break.
+
+		{
+			const char * pText = "\xE4\xB8\x80\xE4\xBA\x8C\xE4\xB8\x89\xE3\x80\x82";	// Three ideographs and an ideographic full stop.
+
+			TestText text( pWrap, pStyle, pText );
+			text.setSize( { widthOf("\xE4\xB8\x80\xE4\xBA\x8C\xE4\xB8\x89"), 1000*64 } );
+			TEST_ASSERT( text.nbLines() == 2 );
+			TEST_ASSERT( pWrap->lineBegin(&text, 1) == 6 );
+		}
 	}
 
 	return true;

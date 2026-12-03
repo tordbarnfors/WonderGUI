@@ -898,16 +898,53 @@ namespace wg
 
 	//____ caretEraseNextWord() ________________________________________________
 
+	// Erases to where caretNextWord() would move the caret.
+
 	bool EditableText::caretEraseNextWord()
 	{
-		return false; //TODO: Implement!
+		if( !m_editState.bCaret )
+			return false;
+
+		if( m_editState.caretOfs != m_editState.selectOfs )
+		{
+			eraseSelected();
+			return true;
+		}
+
+		int caretOfs = m_editState.caretOfs;
+		if( caretOfs >= int(m_text.size()) )
+			return false;
+
+		int next = _layout()->caretNextWord( this, caretOfs );
+		erase( caretOfs, next - caretOfs );
+		return true;
 	}
 
 	//____ caretErasePrevWord() ________________________________________________
 
+	// Erases to where caretPrevWord() would move the caret.
+
 	bool EditableText::caretErasePrevWord()
 	{
-		return false; //TODO: Implement!
+		if( !m_editState.bCaret )
+			return false;
+
+		if( m_editState.caretOfs != m_editState.selectOfs )
+		{
+			eraseSelected();
+			return true;
+		}
+
+		int caretOfs = m_editState.caretOfs;
+		if( caretOfs == 0 )
+		{
+			_layout()->caretMove(this, 0, 0);		// Force restart of the caret animation cycle.
+			return false;
+		}
+
+		int prev = _layout()->caretPrevWord( this, caretOfs );
+		erase( prev, caretOfs - prev );
+		return true;
 	}
 
 

@@ -88,7 +88,22 @@ Steps:
    - **Still to do:** shaping again only the paragraphs that changed. Every edit shapes the
      whole text: with the Debug build, 0.6 ms for 1 KB of text, 4 ms for 10 KB and 42 ms for
      100 KB (2026-12-03, Intel i5-12500T).
-3. Grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
+3. **Done:** grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
+   What was decided on the way:
+   - **Flags for each byte** (`Shaping::charFlags`): where graphemes, words and lines may
+     begin, worked out with the glyphs for the whole text, hidden markup included.
+   - **The caret moves, and Backspace and Delete erase, a grapheme at a time.** Some
+     platforms erase a codepoint with Backspace in Indic scripts and after combining marks;
+     not done.
+   - **Words are those of UAX #29.** Next and previous word stop at words of letters and
+     numbers (`Unicode::isWordChar()`, from SheenBidi's general categories), skipping
+     whitespace and punctuation, and at newlines. Ctrl+Backspace and Ctrl+Delete erase to
+     there, which they didn't do before.
+   - **Lines break where UAX #14 allows,** before the cluster or in the hidden text before it,
+     so also after hyphens and between ideographs, and not before closing punctuation.
+     Without `WAX_UNICODE_TEXT` only after spaces and tabs, as before.
+   - The flags made an edit about a quarter slower: 0.7 ms for 1 KB, 5.6 ms for 10 KB and
+     54 ms for 100 KB with the Debug build.
 4. Bidi: lines reordered for display, caret and selection in mixed text, alignment to the
    start and end of a paragraph.
 5. Color glyphs: `ARGB_8` cache surfaces, drawn without the tint of the text color, bitmap

@@ -40,17 +40,32 @@ namespace wax
 		Boundaries are given as one byte per byte of the text, set to 1 where a
 		new segment begins and 0 elsewhere, including the bytes inside a codepoint.
 		The first byte always begins a segment.
+
+		Line breaks follow Unicode Standard Annex #14 with WAX_UNICODE_TEXT, so
+		lines can also break between ideographs and after hyphens. Without it they
+		only break after spaces and tabs. Words follow Annex #29, or are runs of
+		characters of the same kind (word, whitespace or other) without it.
 	*/
 
 	namespace Unicode
 	{
 		//.____ Segmentation ______________________________________________
 
+		enum class LineBreak : uint8_t
+		{
+			None = 0,			// No line may begin here.
+			Allowed,			// A line may begin here.
+			Mandatory			// A line begins here, after a line separator.
+		};
+
 		void	graphemeBoundaries( std::string_view text, uint8_t * pBoundaries );
+		void	wordBoundaries( std::string_view text, uint8_t * pBoundaries );
+		void	lineBreaks( std::string_view text, LineBreak * pBreaks, const char * pLanguage = nullptr );	// For each byte: if a line may begin there.
 
 		//.____ Properties ________________________________________________
 
 		bool	isDefaultIgnorable( char32_t codepoint );		// Displayed as nothing unless a font has a glyph for it (joiners, variation selectors, tags...).
+		bool	isWordChar( char32_t codepoint );				// Letters, marks, numbers and connectors like '_', which make up words.
 
 		//.____ Misc ______________________________________________________
 

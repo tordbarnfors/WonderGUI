@@ -659,6 +659,21 @@ to glyphs one to one.
 `Printer` has a font size of its own, `setFontSize()`, 10 pixels unless set. It printed at the size
 last set on the font.
 
+### Text layouts shape their text
+
+Text layouts shape their text with HarfBuzz (through `FreeTypeFont`) and follow the rules of Unicode
+for graphemes, words and line breaks. Nothing needs changing in code, but text looks and moves
+differently:
+
+- Ligatures, kerning from the GPOS table and marks placed by the font, so text can be a little
+  narrower or wider than before and lines may wrap elsewhere.
+- The caret moves a grapheme at a time, and Backspace and Delete erase one: an emoji with a skin
+  tone, a flag or a letter with combining accents is one step.
+- Next and previous word skip punctuation as well as whitespace. Ctrl+Backspace and Ctrl+Delete
+  erase a word, which they didn't before.
+- Lines also break after hyphens and between ideographs, and not before closing punctuation or at
+  a no-break space.
+
 ## Widgets
 
 ### `ScrollCapsule`
@@ -1159,6 +1174,9 @@ The compiler finds none of these. Go through them after your code compiles.
 | `PlainTextLayout` draws underlines and moves by word | text looks and behaves differently | [Text](#basictextlayout-is-plaintextlayout) |
 | `Printer` prints at its own font size, 10 pixels by default | other text size | [Text](#fonts) |
 | Number layouts are shaped, with kerning of the GPOS table | numbers a pixel narrower or wider | [Text](#fonts) |
+| Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
+| The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
+| Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |
 | `Color8` from a named `Color` before `Base::init()` | transparent black | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |

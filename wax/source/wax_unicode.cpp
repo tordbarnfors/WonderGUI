@@ -27,6 +27,9 @@
 #if __has_include(<graphemebreak.h>)
 #	define WAX_HAS_UNIBREAK 1
 #	include <graphemebreak.h>
+#	include <wordbreak.h>
+#	include <linebreak.h>
+#	include <SheenBidi/SheenBidi.h>
 #else
 #	define WAX_HAS_UNIBREAK 0
 #endif
@@ -125,6 +128,90 @@ namespace wax
 					pBoundaries[beg] = 1;
 
 				bAfterJoiner = (c == 0x200D);
+			}
+#endif
+		}
+
+		//____ isWordChar() _________________________________________________
+
+		bool isWordChar( char32_t c )
+		{
+			if( c < 0x80 )
+				return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+
+#if WAX_HAS_UNIBREAK
+			SBGeneralCategory gc = SBCodepointGetGeneralCategory(c);
+			return SBGeneralCategoryIsLetter(gc) || SBGeneralCategoryIsMark(gc) || SBGeneralCategoryIsNumber(gc) || gc == SBGeneralCategoryPC;
+#else
+			return c != 0xA0 && c != 0x3000 && !(c >= 0x2000 && c <= 0x206F) && !(c >= 0x3000 && c <= 0x303F);
+#endif
+		}
+
+		//____ wordBoundaries() _______________________________________________
+
+		void wordBoundaries( std::string_view text, uint8_t * pBoundaries )
+		{
+			int len = int(text.size());
+			if( len == 0 )
+				return;
+
+#if WAX_HAS_UNIBREAK
+			auto pBreaks = reinterpret_cast<char*>(pBoundaries);
+			set_wordbreaks_utf8( reinterpret_cast<const utf8_t*>(text.data()), text.size(), nullptr, pBreaks );
+
+			for( int i = len-1 ; i > 0 ; i-- )
+				pBoundaries[i] = pBreaks[i-1] == WORDBREAK_BREAK ? 1 : 0;
+			pBoundaries[0] = 1;
+#else
+			std::memset( pBoundaries, 0, len );
+
+			// Runs of word characters and of whitespace are words, other characters are words of their own.
+
+			int prevKind = -1;
+			int ofs = 0;
+			while( ofs < len )
+			{
+				int beg = ofs;
+				char32_t c = Utf8::decode(text, ofs);
+
+				int kind = isWordChar(c) ? 0 : (c == ' ' || c == '\t' || c == 0xA0) ? 1 : 2;
+				if( kind != prevKind || kind == 2 )
+					pBoundaries[beg] = 1;
+				prevKind = kind;
+			}
+#endif
+		}
+
+		//____ lineBreaks() ___________________________________________________
+
+		void lineBreaks( std::string_view text, LineBreak * pBreaks, const char * pLanguage )
+		{
+			int len = int(text.size());
+			if( len == 0 )
+				return;
+
+#if WAX_HAS_UNIBREAK
+			static_assert( sizeof(LineBreak) == 1, "LineBreak must be one byte" );
+
+			auto pRaw = reinterpret_cast<char*>(pBreaks);
+			set_linebreaks_utf8( reinterpret_cast<const utf8_t*>(text.data()), text.size(), pLanguage, pRaw );
+
+			for( int i = len-1 ; i > 0 ; i-- )
+			{
+				char brk = pRaw[i-1];
+				pBreaks[i] = brk == LINEBREAK_ALLOWBREAK ? LineBreak::Allowed : brk == LINEBREAK_MUSTBREAK ? LineBreak::Mandatory : LineBreak::None;
+			}
+			pBreaks[0] = LineBreak::None;
+#else
+			std::memset( pBreaks, 0, len );
+
+			for( int i = 1 ; i < len ; i++ )
+			{
+				char prev = text[i-1];
+				if( prev == '\n' )
+					pBreaks[i] = LineBreak::Mandatory;
+				else if( (prev == ' ' || prev == '\t') && text[i] != ' ' && text[i] != '\t' && text[i] != '\n' )
+					pBreaks[i] = LineBreak::Allowed;
 			}
 #endif
 		}

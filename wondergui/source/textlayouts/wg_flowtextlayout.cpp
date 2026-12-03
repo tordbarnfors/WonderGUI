@@ -373,6 +373,31 @@ namespace wg
 		const std::string& text = _text(pText);
 		int len = int(text.size());
 
+		// Where graphemes, words and lines may begin, for the whole text. Hidden markup
+		// takes part, which may make a line break or word boundary more or less next to it.
+
+		shaping.charFlags.assign( len, 0 );
+		if( len > 0 )
+		{
+			std::vector<uint8_t> boundaries( len );
+
+			Unicode::graphemeBoundaries( text, boundaries.data() );
+			for( int i = 0 ; i < len ; i++ )
+				if( boundaries[i] )
+					shaping.charFlags[i] |= c_graphemeStart;
+
+			Unicode::wordBoundaries( text, boundaries.data() );
+			for( int i = 0 ; i < len ; i++ )
+				if( boundaries[i] )
+					shaping.charFlags[i] |= c_wordStart;
+
+			auto pBreaks = reinterpret_cast<Unicode::LineBreak*>(boundaries.data());
+			Unicode::lineBreaks( text, pBreaks );
+			for( int i = 0 ; i < len ; i++ )
+				if( pBreaks[i] != Unicode::LineBreak::None )
+					shaping.charFlags[i] |= c_lineBreak;
+		}
+
 		TextAttr baseAttr;
 		_baseStyle(pText)->exportAttr( state, &baseAttr, scale );
 
@@ -627,18 +652,21 @@ namespace wg
 
 	//____ wordBegin() _________________________________________________________
 
+	// Words are found by the rules of Unicode: a word of letters and numbers, a run of
+	// whitespace or punctuation.
+
 	int FlowTextLayout::wordBegin( const TextItem * pText, int charOfs ) const
 	{
-		const std::string& text = _text(pText);
+		const auto& flags = _data(pText)->shaping.charFlags;
+		int len = int(flags.size());
 
-		while( charOfs > 0 )
-		{
-			int prev = Utf8::prev(text, charOfs);
-			char32_t c = Utf8::codepointAt(text, prev);
-			if( _isWhitespace(c) || c == '\n' )
-				break;
-			charOfs = prev;
-		}
+		if( len == 0 )
+			return 0;
+
+		charOfs = std::min( std::max(charOfs, 0), len - 1 );
+		while( charOfs > 0 && !(flags[charOfs] & c_wordStart) )
+			charOfs--;
+
 		return charOfs;
 	}
 
@@ -646,16 +674,16 @@ namespace wg
 
 	int FlowTextLayout::wordEnd( const TextItem * pText, int charOfs ) const
 	{
-		const std::string& text = _text(pText);
-		int len = int(text.size());
+		const auto& flags = _data(pText)->shaping.charFlags;
+		int len = int(flags.size());
 
-		while( charOfs < len )
-		{
-			char32_t c = Utf8::codepointAt(text, charOfs);
-			if( _isWhitespace(c) || c == '\n' )
-				break;
-			charOfs = Utf8::next(text, charOfs);
-		}
+		if( charOfs >= len )
+			return len;
+
+		charOfs = std::max(charOfs, 0) + 1;
+		while( charOfs < len && !(flags[charOfs] & c_wordStart) )
+			charOfs++;
+
 		return charOfs;
 	}
 
@@ -684,7 +712,7 @@ namespace wg
 			if( charOfs < walker.end )
 			{
 				int cells[c_maxClusterCells];
-				int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( text, walker.begin, walker.end, cells, c_maxClusterCells );
+				int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( pData->shaping, walker.begin, walker.end, cells, c_maxClusterCells );
 
 				int cell = 0;
 				while( cell + 1 < nbCells && cells[cell+1] <= charOfs )
@@ -1346,8 +1374,8 @@ namespace wg
 		Breaks text into lines and calculates its size. Lines are wrapped if
 		maxLineWidth >= 0. Line info is written to pLines if not null.
 
-		Lines are broken after spaces and tabs, or between clusters if a word
-		doesn't fit. The glyphs stay as they were shaped for the whole line.
+		Lines are broken where the rules of Unicode allow, or between clusters if a
+		word doesn't fit. The glyphs stay as they were shaped for the whole line.
 	*/
 
 	SizeSPX FlowTextLayout::_layoutLines( const TextItem * pText, const TextData * pData, const Shaping& shaping,
@@ -1374,7 +1402,9 @@ namespace wg
 		spx		bpWidth = 0;
 
 		int		lineBegin = 0;
+		int		prevEnd = 0;						// End of the previous cluster.
 		int		nextNewline = 0;					// Offset of next newline, textLen if none.
+		const uint8_t * flags = shaping.charFlags.data();
 		spx		indent = 0;							// Indentation of line from its block.
 		spx		width = 0;							// Width up to end of last glyph.
 		spx		potentialWidth = 0;					// Width including trailing whitespace.
@@ -1398,6 +1428,7 @@ namespace wg
 			width = 0;
 			potentialWidth = 0;
 			breakpoint = -1;
+			prevEnd = ofs;
 
 			// Newlines in substituted runs are displayed as their substitute.
 
@@ -1452,6 +1483,25 @@ namespace wg
 			}
 
 			const Segment& seg = * walker.pSegment;
+
+			// A line may break before this cluster, or in the hidden text before it.
+
+			if( walker.begin > lineBegin )
+			{
+				for( int i = std::max(prevEnd, lineBegin + 1) ; i <= walker.begin ; i++ )
+				{
+					if( flags[i] & c_lineBreak )
+					{
+						breakpoint = walker.begin;
+						bpWidth = width;
+						bpMaxAscend = maxAscend;
+						bpMaxDescend = maxDescend;
+						bpMaxDescendGap = maxDescendGap;
+						break;
+					}
+				}
+			}
+			prevEnd = walker.end;
 
 			maxAscend = std::max( maxAscend, seg.ascend );
 			maxDescend = std::max( maxDescend, seg.descend );
@@ -1508,14 +1558,6 @@ namespace wg
 					continue;
 				}
 			}
-			else if( !seg.bSubstitute && (first == ' ' || first == '\t') )
-			{
-				breakpoint = walker.end;
-				bpWidth = width;
-				bpMaxAscend = maxAscend;
-				bpMaxDescend = maxDescend;
-				bpMaxDescendGap = maxDescendGap;
-			}
 
 			walker.next();
 		}
@@ -1529,32 +1571,64 @@ namespace wg
 	// same width, one per grapheme, so the caret can go between them. Writes the byte
 	// offsets where the cells begin and returns their number.
 
-	int FlowTextLayout::_clusterCells( const std::string& text, int begin, int end, int * pCellStarts, int maxCells )
+	int FlowTextLayout::_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells )
 	{
 		pCellStarts[0] = begin;
 
-		int len = end - begin;
-		if( len <= 1 || Utf8::sequenceLength(text[begin]) >= len )
-			return 1;
-
-		uint8_t		shortBuffer[64];
-		std::vector<uint8_t> longBuffer;
-		uint8_t *	pBoundaries = shortBuffer;
-		if( len > int(sizeof(shortBuffer)) )
-		{
-			longBuffer.resize(len);
-			pBoundaries = longBuffer.data();
-		}
-
-		Unicode::graphemeBoundaries( std::string_view(text).substr(begin, len), pBoundaries );
+		const uint8_t * pFlags = shaping.charFlags.data();
 
 		int nbCells = 1;
-		for( int i = 1 ; i < len && nbCells < maxCells ; i++ )
+		for( int i = begin + 1 ; i < end && nbCells < maxCells ; i++ )
 		{
-			if( pBoundaries[i] )
-				pCellStarts[nbCells++] = begin + i;
+			if( pFlags[i] & c_graphemeStart )
+				pCellStarts[nbCells++] = i;
 		}
 		return nbCells;
+	}
+
+	//____ _nextGrapheme() _____________________________________________________
+
+	// Offset of the grapheme cluster following the one at ofs, or the length of the text.
+
+	int FlowTextLayout::_nextGrapheme( const TextData * pData, int ofs ) const
+	{
+		const auto& flags = pData->shaping.charFlags;
+		int len = int(flags.size());
+
+		ofs++;
+		while( ofs < len && !(flags[ofs] & c_graphemeStart) )
+			ofs++;
+
+		return std::min(ofs, len);
+	}
+
+	//____ _prevGrapheme() _____________________________________________________
+
+	// Offset of the grapheme cluster before ofs, or 0. Beyond the text, as the end of the last
+	// line is, the virtual terminator at the length of the text is before it.
+
+	int FlowTextLayout::_prevGrapheme( const TextData * pData, int ofs ) const
+	{
+		const auto& flags = pData->shaping.charFlags;
+		int len = int(flags.size());
+
+		if( ofs > len )
+			return len;
+
+		ofs--;
+		while( ofs > 0 && !(flags[ofs] & c_graphemeStart) )
+			ofs--;
+
+		return std::max(ofs, 0);
+	}
+
+	//____ _isWordAt() _________________________________________________________
+
+	// True if the word beginning at ofs is made of letters or numbers, not whitespace or punctuation.
+
+	bool FlowTextLayout::_isWordAt( const std::string& text, int ofs ) const
+	{
+		return ofs < int(text.size()) && Unicode::isWordChar( Utf8::codepointAt(text, ofs) );
 	}
 
 	//____ _eolCaretWidth() ____________________________________________________
@@ -1822,7 +1896,7 @@ namespace wg
 		charOfs = _skipHiddenBackward( pData, charOfs );
 		if( charOfs > 0 )
 		{
-			charOfs = _skipHidden( pData, Utf8::prev( _text(pText), charOfs ), false );
+			charOfs = _skipHidden( pData, _prevGrapheme( pData, charOfs ), false );
 			charOfs = _skipHiddenBackward( pData, charOfs );
 		}
 
@@ -1839,7 +1913,7 @@ namespace wg
 		charOfs = _skipHiddenForward( pData, charOfs );
 		if( charOfs < _length(pText) )
 		{
-			charOfs = _skipHidden( pData, Utf8::next( _text(pText), charOfs ), true );
+			charOfs = _skipHidden( pData, _nextGrapheme( pData, charOfs ), true );
 			charOfs = _skipHiddenForward( pData, charOfs );
 		}
 
@@ -1869,7 +1943,7 @@ namespace wg
 		if( line >= 0 )
 		{
 			const LineInfo& lineInfo = _data(pText)->lines[line];
-			charOfs = _skipHidden( _data(pText), Utf8::prev( _text(pText), lineInfo.end ), false );
+			charOfs = _skipHidden( _data(pText), _prevGrapheme( _data(pText), lineInfo.end ), false );
 		}
 		wantedLineOfs = -1;
 		return charOfs;
@@ -1877,46 +1951,66 @@ namespace wg
 
 	//____ caretPrevWord() _____________________________________________________
 
+	// To the beginning of the word before, skipping whitespace and punctuation, but not
+	// past a newline.
+
 	int FlowTextLayout::caretPrevWord( TextItem * pText, int charOfs ) const
 	{
-		const std::string& text = _text(pText);
+		const TextData *	pData = _data(pText);
+		const std::string&	text = _text(pText);
+		const auto&			flags = pData->shaping.charFlags;
 
 		if( charOfs <= 0 )
 			return 0;
 
-		// Step over whitespace, then to beginning of word.
-
-		int ofs = Utf8::prev(text, charOfs);
-		if( Utf8::codepointAt(text, ofs) == '\n' )
+		int ofs = _prevGrapheme( pData, charOfs );
+		if( text[ofs] == '\n' )
 			return ofs;
 
-		while( ofs > 0 && _isWhitespace(Utf8::codepointAt(text, ofs)) )
-			ofs = Utf8::prev(text, ofs);
+		while( true )
+		{
+			while( ofs > 0 && !(flags[ofs] & c_wordStart) )
+				ofs--;
 
-		return _skipHidden( _data(pText), wordBegin(pText, ofs), false );
+			if( ofs == 0 || _isWordAt(text, ofs) || text[ofs-1] == '\n' )
+				break;
+
+			ofs--;
+			if( text[ofs] == '\n' )
+				return ofs + 1;
+		}
+
+		return _skipHidden( pData, ofs, false );
 	}
 
 	//____ caretNextWord() _____________________________________________________
 
+	// To the beginning of the next word, skipping whitespace and punctuation, but
+	// stopping at the end of a line.
+
 	int FlowTextLayout::caretNextWord( TextItem * pText, int charOfs ) const
 	{
-		const std::string& text = _text(pText);
-		int len = int(text.size());
+		const TextData *	pData = _data(pText);
+		const std::string&	text = _text(pText);
+		const auto&			flags = pData->shaping.charFlags;
+		int					len = int(text.size());
 
 		if( charOfs >= len )
 			return len;
 
-		if( Utf8::codepointAt(text, charOfs) == '\n' )
-			return Utf8::next(text, charOfs);
+		if( text[charOfs] == '\n' )
+			return charOfs + 1;
 
-		// Step to end of word, then over whitespace.
+		int ofs = charOfs;
+		do
+		{
+			ofs++;
+			while( ofs < len && !(flags[ofs] & c_wordStart) )
+				ofs++;
+		}
+		while( ofs < len && text[ofs] != '\n' && !_isWordAt(text, ofs) );
 
-		int ofs = wordEnd(pText, charOfs);
-
-		while( ofs < len && _isWhitespace(Utf8::codepointAt(text, ofs)) )
-			ofs = Utf8::next(text, ofs);
-
-		return _skipHidden( _data(pText), ofs, true );
+		return _skipHidden( pData, ofs, true );
 	}
 
 	//____ linkAt() ____________________________________________________________
@@ -2144,7 +2238,7 @@ namespace wg
 
 		const LineInfo * pLine = &pData->lines[line];
 
-		int lastCaretPos = _skipHidden( pData, Utf8::prev( text, pLine->end ), false );
+		int lastCaretPos = _skipHidden( pData, _prevGrapheme( pData, pLine->end ), false );
 
 		spx lineX = _linePosX( pLine, _size(pText).w );
 
@@ -2181,7 +2275,7 @@ namespace wg
 			spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, distance - lineX) : walker.advance;
 
 			int cells[c_maxClusterCells];
-			int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( text, walker.begin, walker.end, cells, c_maxClusterCells );
+			int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( pData->shaping, walker.begin, walker.end, cells, c_maxClusterCells );
 			spx cellWidth = advance / nbCells;
 
 			for( int cell = 0 ; cell < nbCells ; cell++ )
@@ -2206,7 +2300,7 @@ namespace wg
 						case SelectMode::ClosestEnd:
 						{
 							if( posX - cellBeg < cellEnd - posX )
-								return _skipHidden( pData, Utf8::prev(text, charOfs), false );
+								return _skipHidden( pData, _prevGrapheme(pData, charOfs), false );
 							else
 								return charOfs;
 						}

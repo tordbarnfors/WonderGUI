@@ -66,14 +66,11 @@ width of the block. `FlowTextLayout` has no block backgrounds yet.
 Tables display as plain text with their pipes, images display their alt text, and raw
 HTML is displayed as text (`MD_FLAG_NOHTML`).
 
-### Text layout: no bidi, and caret movement by codepoint
+### Text layout: no bidi
 
 `FlowTextLayout` shapes its text, but has no bidirectional text yet: right-to-left text is
 shaped and displayed left to right, so Arabic and Hebrew words show their letters in reverse
-order. The caret moves one codepoint at a time, so it stops inside emoji sequences and between
-a letter and its combining marks, and lines break only after spaces and tabs. All positions are
-byte offsets and the layout decides where the caret may go, so this can be added without
-changing the API. Steps 3 and 4 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
+order. Step 4 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
 
 ### Text layout: glyphs are not shaped again where a line wraps
 

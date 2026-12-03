@@ -234,14 +234,21 @@ namespace wg
 
 		//____ Shaping ________________________________________________________
 
+		// Flags for each byte of the text.
+
+		const static uint8_t	c_graphemeStart = 1;		// A grapheme cluster begins here, the caret may go here.
+		const static uint8_t	c_lineBreak = 2;			// A line may begin here.
+		const static uint8_t	c_wordStart = 4;			// A word, or a run of whitespace or punctuation, begins here.
+
 		struct Shaping
 		{
 			std::vector<ShapedGlyph>	glyphs;
 			std::vector<Segment>		segments;
+			std::vector<uint8_t>		charFlags;			// c_graphemeStart etc. for each byte of the text.
 			int							scale = 0;			// Scale shaped for.
 			State						state;				// State shaped for. Only sizes depend on it.
 
-			void			clear() { glyphs.clear(); segments.clear(); }
+			void			clear() { glyphs.clear(); segments.clear(); charFlags.clear(); }
 		};
 
 		struct TextData
@@ -280,7 +287,10 @@ namespace wg
 		spx				_textPosY( const TextData * pData, spx canvasHeight ) const;
 		spx				_charPosX( const TextItem * pText, int charOfs ) const;
 		spx				_charDistance( const TextItem * pText, int lineBegin, int charOfs, spx * pCellWidth = nullptr ) const;
-		static int		_clusterCells( const std::string& text, int begin, int end, int * pCellStarts, int maxCells );
+		static int		_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells );
+		int				_nextGrapheme( const TextData * pData, int ofs ) const;
+		int				_prevGrapheme( const TextData * pData, int ofs ) const;
+		bool			_isWordAt( const std::string& text, int ofs ) const;
 
 		void 			_renderBack( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas );
 		void 			_renderBackSection( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas,
