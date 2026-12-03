@@ -103,6 +103,8 @@ namespace wg
 		cSpec.bRightToLeft	= spec.bRightToLeft;
 		cSpec.end			= spec.end;
 		cSpec.language		= spec.language;
+		cSpec.nbFeatures	= spec.nbFeatures;
+		cSpec.pFeatures		= reinterpret_cast<const wax_fontFeature*>(spec.pFeatures);
 		cSpec.script		= spec.script;
 		cSpec.size			= spec.size;
 		cSpec.text			= spec.text.data();

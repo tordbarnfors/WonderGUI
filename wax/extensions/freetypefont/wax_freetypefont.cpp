@@ -263,8 +263,18 @@ namespace wax
 		hb_font_set_scale( m_pHbFont, pSize->size, pSize->size );
 		hb_font_set_ppem( m_pHbFont, pSize->size / 64, pSize->size / 64 );
 
+		hb_feature_t	features[16];
+		int				nbFeatures = std::min( spec.nbFeatures, 16 );
+		for( int i = 0 ; i < nbFeatures ; i++ )
+		{
+			features[i].tag = spec.pFeatures[i].tag;
+			features[i].value = uint32_t(spec.pFeatures[i].value);
+			features[i].start = HB_FEATURE_GLOBAL_START;
+			features[i].end = HB_FEATURE_GLOBAL_END;
+		}
+
 		m_pShapingSize = pSize;
-		hb_shape( m_pHbFont, m_pHbBuffer, nullptr, 0 );
+		hb_shape( m_pHbFont, m_pHbBuffer, features, nbFeatures );
 		m_pShapingSize = nullptr;
 
 		unsigned int nbGlyphs;

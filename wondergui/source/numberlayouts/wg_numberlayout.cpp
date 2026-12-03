@@ -137,11 +137,29 @@ namespace wg
 
 	void NumberLayout::_shape( const std::string& text, const TextAttr& attr, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs ) const
 	{
+		// Numbers are shaped with tabular figures, of the same width, so that a changing value
+		// doesn't move around, unless the style says otherwise.
+
+		FontFeature features[TextAttr::c_maxFeatures + 1];
+		int nbFeatures = 0;
+		bool bHasTnum = false;
+		for( int i = 0 ; i < attr.nbFeatures ; i++ )
+		{
+			features[nbFeatures++] = attr.features[i];
+			if( attr.features[i].tag == fontTag("tnum") )
+				bHasTnum = true;
+		}
+		if( !bHasTnum )
+			features[nbFeatures++] = { fontTag("tnum"), 1 };
+
 		ShapeSpec spec;
 		spec.text = text;
 		spec.begin = 0;
 		spec.end = int(text.size());
 		spec.size = attr.size;
+		spec.nbFeatures = nbFeatures;
+		spec.pFeatures = features;
+		spec.language = attr.language.empty() ? nullptr : attr.language.c_str();
 
 		attr.pFont->shapeWithFallback( spec, glyphs, runs );
 	}

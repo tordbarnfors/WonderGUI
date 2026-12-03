@@ -111,6 +111,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(bidiTest);
 	ADD_TEST(colorGlyphTest);
 	ADD_TEST(bitmapCacheTest);
+	ADD_TEST(fontFeatureTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1667,5 +1668,67 @@ bool TextSystemTest::bitmapCacheTest(std::ostream& output)
 	TEST_ASSERT( std::find(surfaces.begin(), surfaces.end(), pAlpha1) == surfaces.end() );		// The oldest is gone.
 
 	pCache->removeListener(&listener);
+	return true;
+}
+
+//____ fontFeatureTest() ______________________________________________________
+
+bool TextSystemTest::fontFeatureTest(std::ostream& output)
+{
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf");
+	TEST_ASSERT( pFont );
+
+	TEST_ASSERT( fontTag("liga") == 0x6C696761 );
+
+	// Ligatures can be turned off.
+
+	auto glyphCount = [&]( std::string_view str, std::initializer_list<FontFeature> features )
+	{
+		std::vector<FontFeature> f(features);
+		std::vector<ShapedGlyph> glyphs;
+		ShapeSpec spec;
+		spec.text = str;
+		spec.end = int(str.size());
+		spec.size = 20*64;
+		spec.nbFeatures = int(f.size());
+		spec.pFeatures = f.data();
+		pFont->shape(spec, glyphs);
+		return int(glyphs.size());
+	};
+
+	TEST_ASSERT( glyphCount("office", {}) < 6 );
+	TEST_ASSERT( glyphCount("office", { { fontTag("liga"), 0 } }) == 6 );
+
+	// Features of inner styles override the same features of outer ones and add to others.
+
+	auto pOuter = WGCREATE(TextStyle, _.features = { { fontTag("liga"), 0 }, { fontTag("tnum"), 1 } }, _.font = pFont, _.language = "sv" );
+	auto pInner = WGCREATE(TextStyle, _.features = { { fontTag("liga"), 1 }, { fontTag("zero"), 1 } } );
+
+	TextAttr attr;
+	pOuter->exportAttr( State::Default, &attr, 64 );
+	TEST_ASSERT( attr.nbFeatures == 2 && attr.language == "sv" );
+
+	pInner->addToAttr( State::Default, &attr, 64 );
+	TEST_ASSERT( attr.nbFeatures == 3 );
+	TEST_ASSERT( attr.features[0].tag == fontTag("liga") && attr.features[0].value == 1 );
+	TEST_ASSERT( attr.features[2].tag == fontTag("zero") );
+	TEST_ASSERT( attr.language == "sv" );
+
+	// A layout shapes with the features of its styles: without ligatures, the f and the i of
+	// office are cells of their own widths.
+
+	auto pLayout = PlainTextLayout::create();
+	{
+		auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.features = { { fontTag("liga"), 0 } }, _.font = pFont, _.size = 20 );
+		TestText text( pLayout, pStyle, "office" );
+		TEST_ASSERT( pLayout->charRect(&text, 2).w != pLayout->charRect(&text, 3).w );
+	}
+	{
+		auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20 );
+		TestText text( pLayout, pStyle, "office" );
+		TEST_ASSERT( pLayout->charRect(&text, 1).w == pLayout->charRect(&text, 2).w );		// Cells of the ffi ligature.
+		TEST_ASSERT( pLayout->charRect(&text, 2).x + pLayout->charRect(&text, 2).w == pLayout->charRect(&text, 3).x );
+	}
+
 	return true;
 }

@@ -355,13 +355,31 @@ namespace wg
 		// Plain text, nothing to do.
 	}
 
+	//____ _sameShaping() _____________________________________________________
+
+	// True if text in the two styles can be shaped together: same font, size, features
+	// and language.
+
+	static bool _sameShaping( const TextAttr& a, const TextAttr& b )
+	{
+		if( a.pFont != b.pFont || a.size != b.size || a.nbFeatures != b.nbFeatures || a.language != b.language )
+			return false;
+
+		for( int i = 0 ; i < a.nbFeatures ; i++ )
+			if( a.features[i].tag != b.features[i].tag || a.features[i].value != b.features[i].value )
+				return false;
+
+		return true;
+	}
+
 	//____ _shape() ___________________________________________________________
 	/*
-		Shapes the text into segments of glyphs. The text is split where the font or
-		its size changes, at hidden and substituted runs and at control characters.
+		Shapes the text into segments of glyphs. The text is split where the font, its
+		size, its features or the language change, at hidden and substituted runs and at
+		control characters.
 		Each part is shaped with fallback, giving a segment for each font used.
 
-		Styles that change neither font nor size, like colors, don't split the text,
+		Styles that change none of those, like colors, don't split the text,
 		so letters of a word in different colors are still shaped together.
 	*/
 
@@ -392,8 +410,10 @@ namespace wg
 				if( boundaries[i] )
 					shaping.charFlags[i] |= c_wordStart;
 
+			const std::string& language = _baseStyle(pText)->language();
+
 			auto pBreaks = reinterpret_cast<Unicode::LineBreak*>(boundaries.data());
-			Unicode::lineBreaks( text, pBreaks );
+			Unicode::lineBreaks( text, pBreaks, language.empty() ? nullptr : language.c_str() );
 			for( int i = 0 ; i < len ; i++ )
 				if( pBreaks[i] != Unicode::LineBreak::None )
 					shaping.charFlags[i] |= c_lineBreak;
@@ -484,6 +504,9 @@ namespace wg
 			spec.size = attr.size;
 			spec.bRightToLeft = (level & 1) != 0;
 			spec.script = script;
+			spec.nbFeatures = attr.nbFeatures;
+			spec.pFeatures = attr.features;
+			spec.language = attr.language.empty() ? nullptr : attr.language.c_str();
 
 			glyphRuns.clear();
 			int first = int(shaping.glyphs.size());
@@ -645,7 +668,7 @@ namespace wg
 				continue;
 			}
 
-			if( partEnd > partBegin && (partEnd != pos || attr.pFont != partAttr.pFont || attr.size != partAttr.size) )
+			if( partEnd > partBegin && (partEnd != pos || !_sameShaping(attr, partAttr)) )
 			{
 				shapePart( partBegin, partEnd, partAttr );
 				partBegin = pos;

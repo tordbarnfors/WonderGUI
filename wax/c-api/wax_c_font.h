@@ -61,6 +61,14 @@ extern "C" {
 		wax_rectSPX	rect;
 	} wax_glyphBitmap;
 
+	//____ wax_fontFeature ______________________________________________________
+
+	typedef struct wax_fontFeature_struct			// Binary equivalent of wax::FontFeature.
+	{
+		uint32_t	tag;							// Four letters, the first in the most significant byte.
+		int			value;
+	} wax_fontFeature;
+
 	//____ wax_shapeSpec ________________________________________________________
 
 	typedef struct wax_shapeSpec_struct				// NOT BINARY EQUIVALENT!!!
@@ -69,6 +77,8 @@ extern "C" {
 		int			bRightToLeft;
 		int			end;
 		const char*	language;						// BCP 47 tag or null.
+		int			nbFeatures;
+		const wax_fontFeature * pFeatures;
 		uint32_t	script;							// ISO 15924 tag or 0.
 		wax_spx		size;
 		const char*	text;							// UTF-8, not null terminated.

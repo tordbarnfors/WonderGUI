@@ -20,6 +20,8 @@
 
 =========================================================================*/
 #include <wg_textstyle.h>
+
+#include <algorithm>
 #include <wg_textstylemanager.h>
 #include <wg_base.h>
 
@@ -75,6 +77,11 @@ namespace wg
 
 		m_pFont = bp.font;
 		m_pLink = bp.link;
+		m_features = bp.features;
+		m_language = bp.language;
+
+		if( int(m_features.size()) > TextAttr::c_maxFeatures )
+			m_features.resize( TextAttr::c_maxFeatures );
 		m_blendMode = bp.blendMode;
 		m_backBlendMode = bp.backBlendMode;
 		m_sizeScale = bp.sizeScale;
@@ -267,6 +274,13 @@ namespace wg
 		pDest->backColor	= _getBackColor(state);
 		pDest->decoration	= _getDecoration(state);
 
+		pDest->nbFeatures = 0;
+		const auto& features = m_features.empty() ? s_pDefaultStyle->m_features : m_features;
+		for( auto& feature : features )
+			pDest->features[pDest->nbFeatures++] = feature;
+
+		pDest->language = m_language.empty() ? s_pDefaultStyle->m_language : m_language;
+
 
 		if (!pDest->pFont)
 			pDest->pFont = s_pDefaultStyle->m_pFont;
@@ -322,6 +336,23 @@ namespace wg
 		else if( m_sizeScale != 1.f )
 			pDest->size = Util::align( spx(pDest->size * m_sizeScale) );
 
+		// Features override the same features of outer styles and add to the others.
+
+		for( auto& feature : m_features )
+		{
+			int i = 0;
+			while( i < pDest->nbFeatures && pDest->features[i].tag != feature.tag )
+				i++;
+
+			if( i < pDest->nbFeatures )
+				pDest->features[i].value = feature.value;
+			else if( i < TextAttr::c_maxFeatures )
+				pDest->features[pDest->nbFeatures++] = feature;
+		}
+
+		if( !m_language.empty() )
+			pDest->language = m_language;
+
 		// Decorations add up, but None removes inherited ones.
 
 		TextDecoration decoration = _getDecoration(state);
@@ -355,7 +386,10 @@ namespace wg
 	{
 		if (m_pFont != pOther->m_pFont || m_pLink != pOther->m_pLink ||
 			m_blendMode != pOther->m_blendMode || m_backBlendMode != pOther->m_backBlendMode ||
-			m_sizeScale != pOther->m_sizeScale)
+			m_sizeScale != pOther->m_sizeScale || m_language != pOther->m_language ||
+			m_features.size() != pOther->m_features.size() ||
+			!std::equal( m_features.begin(), m_features.end(), pOther->m_features.begin(),
+						 [](const FontFeature& a, const FontFeature& b) { return a.tag == b.tag && a.value == b.value; } ))
 			return false;
 
 		for (int i = 0; i < State::NbStates; i++)
@@ -378,7 +412,10 @@ namespace wg
 	{
 		if (m_pFont != pOther->m_pFont || m_pLink != pOther->m_pLink ||
 			m_blendMode != pOther->m_blendMode || m_backBlendMode != pOther->m_backBlendMode ||
-			m_sizeScale != pOther->m_sizeScale)
+			m_sizeScale != pOther->m_sizeScale || m_language != pOther->m_language ||
+			m_features.size() != pOther->m_features.size() ||
+			!std::equal( m_features.begin(), m_features.end(), pOther->m_features.begin(),
+						 [](const FontFeature& a, const FontFeature& b) { return a.tag == b.tag && a.value == b.value; } ))
 			return false;
 
 		State i = state;
@@ -403,6 +440,8 @@ namespace wg
 		bp.link = m_pLink;
 		bp.font = m_pFont;
 		bp.sizeScale = m_sizeScale;
+		bp.features = m_features;
+		bp.language = m_language;
 		
 		int idx = State::Default;
 

@@ -67,7 +67,7 @@ The following table lists the classes that are considered resources with a short
 | EdgemapRing          | Content only | An EdgemapShape for a ring, pie or donut chart, gauge or disc, described by a RingSpec just like for GfxDevice::drawRing(). |
 | EdgemapShape         | Content only | Base class for shapes made into an edgemap, so that drawing them is just drawing an edgemap. Created through an EdgemapFactory, so a StreamEdgemapFactory creates them on the receiving end of a stream. |
 | EdgemapWave          | Content only | A "waveform" made into an edgemap: a set of samples that represents the curve of a graph, oscilloscope or similar, filled between a top and a bottom line. |
-| Font                 | No           | Stores a font used for rendering text. Subclasses exist for simple bitmap fonts and vector fonts using FreeType for rendering. |
+| Font                 | No           | Stores a font used for rendering text. Subclasses exist for simple bitmap fonts and for fonts rendered by FreeType and shaped by HarfBuzz, including color fonts for emoji. A font can have backup fonts for characters it lacks. |
 | NumberLayout         | No           | NumberLayout manages the layout and rendering of the textual representation of a value. Like TextLayout but for numerical values instead of strings of text. |
 | Printer              | Yes          | A low-level class for printing text to the screen as part of the Wax library. Meant for situations where WonderGUI's more sophisticated text layout system would be overkill. Not used by any WonderGUI widgets, but is available nevertheless. |
 | RoundedRectWarp      | Yes          | Generator of a Warpmap that bends the source around the outline of a rounded rectangle, such as a focus ring or a progress border from a straight bar. See [Warpmaps](warpmaps). |
@@ -77,8 +77,8 @@ The following table lists the classes that are considered resources with a short
 | SurfaceFileInspector | No           | Class for reading header information from a .wbm-file, containing graphics in WonderGUI specific format. |
 | SurfaceReader        | No           | Class for reading surfaces from WonderGUI's custom graphics file format. |
 | SurfaceWriter        | No           | Class for writing surfaces to WonderGUI's custom graphics file format. |
-| TextLayout           | No           | TextLayouts manages the layout and rendering of text, such as the texts placement and alignment within a rectangle. They also manage text-wrapping and can theoretically handle animated text, rotated text and bi-directional text, although just a basic TextLayout subclass has been implemented so far. |
-| TextStyle            | No           | TextStyle objects specify the font, size, color and decorations to use for some text or parts thereof. |
+| TextLayout           | No           | TextLayouts manage the layout and rendering of text, such as its placement and alignment within a rectangle, wrapping and caret movement. PlainTextLayout and MarkdownTextLayout shape the text and follow the rules of Unicode for right-to-left and mixed text, graphemes, words and line breaks. |
+| TextStyle            | No           | TextStyle objects specify the font, size, color, decorations, OpenType features (like tabular numbers) and language to use for some text or parts thereof. |
 | Transition           | No           | Specifies a transition from one color, position size or such to another. Subclassed into classes for dealing specifically with colors and arrays of values. |
 | WarpGenerator        | Yes          | Base class for generators that make and keep a Warpmap from a few settings, such as CircularWarp. See [Warpmaps](warpmaps). |
 | Warpmap              | Content only | Bends a surface or an edgemap into another shape when drawn, by a grid of positions in the source. Subclassed depending on rendering output, like Edgemap. See [Warpmaps](warpmaps). |

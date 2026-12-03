@@ -24,6 +24,7 @@
 #pragma once
 
 #include <vector>
+#include <string>
 
 #include <wax_pointers.h>
 #include <wax_color.h>
@@ -55,6 +56,11 @@ namespace wg
 			BlendMode		backBlendMode = BlendMode::Blend;
 			TextDecoration	decoration = TextDecoration::None;
 			TextLink_p		pLink;
+			const static int c_maxFeatures = 8;
+
+			int				nbFeatures = 0;
+			FontFeature		features[c_maxFeatures];		// OpenType features, on top of those the font uses by default.
+			std::string		language;						// BCP 47 tag, like "sr" or "ja", empty if not set.
 
 
 			// TODO: Add flags for showing linespace, tab, CR, NBSP and both BREAK PERMITTED CHARACTERS.
@@ -111,8 +117,10 @@ namespace wg
 			BlendMode		blendMode = BlendMode::Undefined;
 			Color			color = Color::Undefined;
 			TextDecoration	decoration = TextDecoration::Undefined;
+			std::vector<FontFeature> features;		///< OpenType features, like { fontTag("tnum"), 1 }. Set on inner styles of a text they override the same features of outer ones.
 			Finalizer_p		finalizer = nullptr;
 			Font_p			font = nullptr;
+			std::string		language;				///< BCP 47 tag of the language of the text, like "sr" or "ja", for letter forms and line breaks. Inherited if empty.
 			TextLink_p		link = nullptr;
 			pts				size = -1;
 			float			sizeScale = 1.f;			///< Scales inherited size when size isn't set, e.g. 1.5 for a heading 50% larger than surrounding text.
@@ -142,6 +150,8 @@ namespace wg
 		inline pts				size( State state ) const;
 		inline float			sizeScale() const { return m_sizeScale; }
 		inline TextDecoration 	decoration( State state ) const;
+		inline const std::vector<FontFeature>& features() const { return m_features; }
+		inline const std::string& language() const { return m_language; }
 
 		inline bool             isColorStatic() const { return m_bStaticColor; }
 		inline bool             isBackColorStatic() const { return m_bStaticBgColor; }
@@ -210,6 +220,8 @@ namespace wg
 
 		Font_p				m_pFont;
 		TextLink_p			m_pLink;
+		std::vector<FontFeature>	m_features;
+		std::string			m_language;
 		BlendMode			m_blendMode = BlendMode::Blend;
 		BlendMode			m_backBlendMode = BlendMode::Blend;
 		float				m_sizeScale = 1.f;

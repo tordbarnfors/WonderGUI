@@ -33,6 +33,7 @@ inline Font* getPtr(wax_obj obj) {
 }
 
 static_assert( sizeof(wax_shapedGlyph) == sizeof(ShapedGlyph), "wax_shapedGlyph must match ShapedGlyph" );
+static_assert( sizeof(wax_fontFeature) == sizeof(FontFeature), "wax_fontFeature must match FontFeature" );
 
 void wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
 {
@@ -89,6 +90,8 @@ int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * p
 	spec.bRightToLeft	= pSpec->bRightToLeft != 0;
 	spec.end			= pSpec->end;
 	spec.language		= pSpec->language;
+	spec.nbFeatures		= pSpec->nbFeatures;
+	spec.pFeatures		= reinterpret_cast<const FontFeature*>(pSpec->pFeatures);
 	spec.script			= pSpec->script;
 	spec.size			= pSpec->size;
 	spec.text			= std::string_view( pSpec->text, pSpec->textLength );

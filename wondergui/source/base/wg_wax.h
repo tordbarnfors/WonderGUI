@@ -267,6 +267,8 @@ namespace wg
 	//____ wax_font.h ______________________________________________________________
 
 	using wax::GlyphId;
+	using wax::FontFeature;
+	using wax::fontTag;
 	using wax::FontMetrics;
 	using wax::GlyphBitmap;
 	using wax::ShapeSpec;

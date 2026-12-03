@@ -146,6 +146,15 @@ Steps:
 6. OpenType features and language in `TextStyle`, variable fonts, IME composition.
    - **Features are given by their OpenType tags** with a value (Tord, 2026-12-03), like
      `tnum` = 1 or `liga` = 0, rather than named flags, so every feature of a font can be used.
+     `FontFeature` and `fontTag()` in Wax, a list in `ShapeSpec`.
+   - **Features and language are in `TextStyle`** (Tord). A feature of an inner style overrides
+     the same feature of outer ones, others add up, at most 8 (`TextAttr::c_maxFeatures`). The
+     language is inherited if empty. Text is shaped apart where they change. Line breaks take
+     the language of the base style of the text.
+   - **`NumberLayout` shapes with `tnum`** unless its style sets it (Tord: it will be reworked).
+   - **Variable fonts: one font object per setting of the axes** (Tord), in the Blueprint of
+     `FreeTypeFont`, rather than settings per call.
+   - **IME composition for SDL3 first** (Tord), the other frameworks later.
 
 ### GPU backends
 

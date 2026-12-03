@@ -659,6 +659,9 @@ to glyphs one to one.
 `Printer` has a font size of its own, `setFontSize()`, 10 pixels unless set. It printed at the size
 last set on the font.
 
+`TextStyle` has `features`, OpenType features like `{ fontTag("tnum"), 1 }`, and `language`, a
+BCP 47 tag like "ja", which picks letter forms and how lines break. `ShapeSpec` takes the same.
+
 `BitmapCache::getCacheSlot()` takes a pixel format, `Alpha_8` by default or `ARGB_8` for color
 glyphs. The cache now keeps to its limit as it grows, removing its oldest surfaces, where it only
 did so when the limit was set. The default cache of `Base` has a limit of 16 MB.
@@ -1186,7 +1189,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | `TextDecoration` is a bitmask | stored values change meaning, `==` fails for combinations, stacked styles combine | [Text](#textdecoration-is-a-bitmask) |
 | `PlainTextLayout` draws underlines and moves by word | text looks and behaves differently | [Text](#basictextlayout-is-plaintextlayout) |
 | `Printer` prints at its own font size, 10 pixels by default | other text size | [Text](#fonts) |
-| Number layouts are shaped, with kerning of the GPOS table | numbers a pixel narrower or wider | [Text](#fonts) |
+| Number layouts are shaped, with kerning of the GPOS table and tabular figures (`tnum`) | numbers a pixel narrower or wider | [Text](#fonts) |
 | Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
 | The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
 | Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |

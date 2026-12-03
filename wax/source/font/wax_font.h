@@ -82,6 +82,27 @@ namespace wax
 		RectSPX		rect;					///< Area of the surface with the glyph.
 	};
 
+	//____ FontFeature ________________________________________________________
+
+	/**
+		An OpenType feature of a font, like tabular numbers or ligatures, and its value:
+		0 turns it off, 1 on, and higher values pick one of the alternatives of features
+		with more than one. The tag is the four letters of the feature, made with fontTag().
+	*/
+
+	struct FontFeature
+	{
+		uint32_t	tag = 0;
+		int			value = 1;
+	};
+
+	/// @brief Tag of an OpenType feature, script or axis from its four letters, like fontTag("tnum").
+
+	constexpr uint32_t fontTag( const char (&tag)[5] )
+	{
+		return uint32_t(uint8_t(tag[0])) << 24 | uint32_t(uint8_t(tag[1])) << 16 | uint32_t(uint8_t(tag[2])) << 8 | uint32_t(uint8_t(tag[3]));
+	}
+
 	//____ ShapeSpec __________________________________________________________
 
 	/**
@@ -98,6 +119,8 @@ namespace wax
 		bool				bRightToLeft = false;
 		int					end = 0;			///< Byte offset following the last character to shape.
 		const char *		language = nullptr;	///< BCP 47 tag, like "sr" or "ar-EG", or null if not known.
+		int					nbFeatures = 0;
+		const FontFeature *	pFeatures = nullptr;	///< Features to turn on or off, on top of those the font uses by default.
 		uint32_t			script = 0;			///< ISO 15924 tag in big endian, like ('A'<<24 | 'r'<<16 | 'a'<<8 | 'b'), or 0 to have it guessed.
 		spx					size = 0;			///< Size of the font.
 		std::string_view	text;				///< UTF-8 text of the whole paragraph.
