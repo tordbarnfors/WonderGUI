@@ -16,7 +16,49 @@ in someone's memory or an old chat. Add to it when you decide something, move it
   lines, horizontal rules, tables and images. See KNOWN_ISSUES.md.
 - **WYSIWYG Markdown editing,** with markers hidden while editing. For now editing is done
   with `showMarkup` set, where all markers are visible.
-- **Shaping, graphemes and bidi** (likely HarfBuzz), and grapheme-aware caret movement.
+- **Shaping, graphemes and bidi,** see "Text system: shaping, bidi and color glyphs" below.
+
+### Text system: shaping, bidi and color glyphs
+
+Work on branch `v4-textsystem`. The goal is what is expected of a text system of today:
+Arabic and other scripts that need shaping, right-to-left and mixed text, color emoji
+with their sequences, and caret, selection and line breaks that follow Unicode. Decided
+with Tord 2026-12-03:
+
+- **Libraries:** HarfBuzz (MIT) for shaping, SheenBidi (Apache-2.0) for bidi and script
+  runs, libunibreak (zlib) for line, word and grapheme breaks. All permissive, as WonderGUI
+  is also sold under a commercial licence, which rules out FriBidi (LGPL). ICU is too large.
+  Apache-2.0 goes with GPL version 3, which "version 2 or later" allows.
+- **Shaping is something a font does,** a virtual of `Font`. `FreeTypeFont` does it with
+  HarfBuzz, in the `freetypefont` extension rather than one of its own. Fonts without
+  shaping (`BitmapFont`, `SysFont`, `DummyFont`) map codepoints to glyphs one to one and
+  add kerning.
+- **Bidi, breaks and graphemes don't depend on the font** and go with the text, not the
+  font extension, behind a build option so that a build for the smallest targets can be
+  without them and works on codepoints as today.
+- **Shaped glyphs are kept per text** as part of its layout, for now, rather than shaped
+  again for each query and draw. About 16-20 bytes a glyph.
+- **The `Font` API may break,** and is to be cleaned up while at it: lookups by glyph id
+  instead of codepoint, which ligatures, Arabic forms and emoji sequences need. The C API,
+  the C# wrapper and the plugin interface follow.
+- **Fallback fonts must keep working,** existing products depend on them. With shaping the
+  font is picked for each grapheme cluster before shaping, so that an emoji sequence or a
+  letter with its marks is shaped with one font.
+- **System fonts,** to be kept in mind: finding the fonts of the system and its fallback
+  lists (fontconfig, DirectWrite, CoreText) and loading them as `FreeTypeFont`, or fonts
+  drawn by the system that shape through the same virtual. Possibly the reason for an
+  extension of its own later.
+
+Steps:
+
+1. `Font` by glyph id, shaping as a virtual, fallback by cluster.
+2. `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by grapheme.
+3. Grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
+4. Bidi: lines reordered for display, caret and selection in mixed text, alignment to the
+   start and end of a paragraph.
+5. Color glyphs: `ARGB_8` cache surfaces, drawn without the tint of the text color, bitmap
+   strikes scaled (CBDT, sbix) and COLRv0. COLRv1 later.
+6. OpenType features and language in `TextStyle`, variable fonts, IME composition.
 
 ### GPU backends
 
