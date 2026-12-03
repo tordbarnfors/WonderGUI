@@ -104,6 +104,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(graphemeTest);
 	ADD_TEST(shapingTest);
 	ADD_TEST(fallbackTest);
+	ADD_TEST(shapedLayoutTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1180,6 +1181,99 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 	GlyphId id;
 	TEST_ASSERT( pLatin->fontFor(0x05E9, id) == pHebrew && id != 0 );
 	TEST_ASSERT( pLatin->fontFor(0x0E01, id) == nullptr && id == 0 );
+
+	return true;
+}
+
+//____ shapedLayoutTest() _____________________________________________________
+
+bool TextSystemTest::shapedLayoutTest(std::ostream& output)
+{
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pHebrew);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+	auto pLayout = PlainTextLayout::create();
+
+	spx size = 20*64;
+
+	auto shapedWidth = [&]( std::string_view str )
+	{
+		std::vector<ShapedGlyph> glyphs;
+		std::vector<GlyphRun> runs;
+		ShapeSpec spec;
+		spec.text = str;
+		spec.begin = 0;
+		spec.end = int(str.size());
+		spec.size = size;
+		pFont->shapeWithFallback(spec, glyphs, runs);
+
+		spx w = 0;
+		for( auto& g : glyphs )
+			w += g.advance;
+		return w;
+	};
+
+	// The width of a line is that of its shaped glyphs: Arabic letters in their joined
+	// forms, from the backup font, are not as wide as the letters alone.
+
+	const char * pArabicWord = "\xD8\xA8\xD9\x8A\xD8\xAA\xD9\x83";		// baytak
+	{
+		TestText text( pLayout, pStyle, pArabicWord );
+		TEST_ASSERT( text.nbLines() == 1 );
+
+		spx lineWidth = pLayout->charPos(&text, int(strlen(pArabicWord))).x;
+		TEST_ASSERT( lineWidth == shapedWidth(pArabicWord) );
+
+		spx isolatedWidth = 0;
+		for( char32_t c : { 0x0628, 0x064A, 0x062A, 0x0643 } )
+			isolatedWidth += pArabic->advance( pArabic->glyphId(c), size );
+		TEST_ASSERT( lineWidth != isolatedWidth );
+	}
+
+	// The caret can go between the letters of a ligature: ffi in office is one glyph,
+	// split in cells of the same width.
+
+	{
+		TestText text( pLayout, pStyle, "office" );
+
+		std::vector<ShapedGlyph> glyphs;
+		std::vector<GlyphRun> runs;
+		ShapeSpec spec;
+		spec.text = "office";
+		spec.end = 6;
+		spec.size = size;
+		pFont->shapeWithFallback(spec, glyphs, runs);
+		TEST_ASSERT( glyphs.size() < 6 );			// The font has a ligature.
+
+		spx prevX = -1;
+		for( int ofs = 0 ; ofs <= 6 ; ofs++ )
+		{
+			spx x = pLayout->charPos(&text, ofs).x;
+			TEST_ASSERT( x > prevX );
+			prevX = x;
+		}
+
+		RectSPX f1 = pLayout->charRect(&text, 1);
+		RectSPX f2 = pLayout->charRect(&text, 2);
+		RectSPX i = pLayout->charRect(&text, 3);
+		TEST_ASSERT( f1.w > 0 && f1.w == f2.w && i.x == f2.x + f2.w );
+
+		// Hit-testing finds the cells too.
+
+		CoordSPX inF2( f2.x + f2.w/2, f2.y + f2.h/2 );
+		TEST_ASSERT( pLayout->charAtPos(&text, inF2) == 2 );
+	}
+
+	// Tabs are segments of their own, with the width to the next tab stop.
+
+	{
+		TestText tabbed( pLayout, pStyle, "a\tb" );
+		TestText spaced( pLayout, pStyle, "a b" );
+		TEST_ASSERT( pLayout->charPos(&tabbed, 2).x > pLayout->charPos(&spaced, 2).x );
+	}
 
 	return true;
 }

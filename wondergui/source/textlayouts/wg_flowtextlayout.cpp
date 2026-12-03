@@ -40,49 +40,23 @@ namespace wg
 	static const char32_t c_legacyEllipsisCode	= 0xE018;		// Ellipsis in private use area of WonderGUI's own fonts.
 	static const char32_t c_missingGlyphCode	= 0x25A1;		// Unicode WHITE SQUARE.
 
-	//____ _findGlyph() _______________________________________________________
-
-	// Font and glyph for a character, from the font or its backup fonts, or the
-	// missing glyph if none has it. Whitespace, control characters and default
-	// ignorable characters without glyphs have no font.
-
-	static Font * _findGlyph( Font * pFont, char32_t code, GlyphId& glyph )
-	{
-		glyph = 0;
-
-		if( code <= 32 || code == 0xA0 )
-			return nullptr;
-
-		Font * pGlyphFont = pFont->fontFor(code, glyph);
-		if( pGlyphFont || Unicode::isDefaultIgnorable(code) )
-			return pGlyphFont;
-
-		pGlyphFont = pFont->fontFor(c_missingGlyphCode, glyph);
-		if( !pGlyphFont )
-			pGlyphFont = pFont->fontFor('?', glyph);
-
-		return pGlyphFont;
-	}
-
-
 	//____ Cursor _____________________________________________________________
 	/*
-		Walks through the text codepoint by codepoint, keeping track of the style
-		and font in effect and the glyphs. This is the only place where styles of
-		runs are resolved, so layout, rendering and hit-testing always agree.
+		Keeps track of the style and font in effect at a position of the text. This
+		is the only place where styles of runs are resolved, so shaping, layout and
+		rendering always agree.
 
-		Usage: moveTo() a position, then call sync() before each advance().
-		sync() applies the style for the current position and skips hidden runs.
+		Usage: moveTo() a position, or seek() forward to one, then sync(). sync()
+		applies the style for the current position and skips hidden runs.
 	*/
 
 	class FlowTextLayout::Cursor
 	{
 	public:
 		Cursor( const FlowTextLayout * pLayout, const TextItem * pText, const TextData * pData, int scale, State state )
-			: m_text(pLayout->_text(pText)), m_runs(pData->markup.runs), m_scale(scale), m_state(state)
+			: m_runs(pData->markup.runs), m_scale(scale), m_state(state)
 		{
 			pLayout->_baseStyle(pText)->exportAttr( state, &m_baseAttr, scale );
-			m_length = int(m_text.size());
 		}
 
 		void moveTo( int ofs )
@@ -92,8 +66,18 @@ namespace wg
 
 			auto it = std::upper_bound( m_runs.begin(), m_runs.end(), ofs, [](int ofs, const Run& run) { return ofs < run.end; } );
 			m_runIdx = int(it - m_runs.begin());
+		}
 
-			m_glyph = CursorGlyph();
+		// Moves forward to ofs, or to it with moveTo() if it is behind us.
+
+		bool seek( int ofs )
+		{
+			if( ofs < m_pos )
+				moveTo(ofs);
+			else
+				m_pos = ofs;
+
+			return sync();
 		}
 
 		// Returns true if style changed.
@@ -133,10 +117,7 @@ namespace wg
 					}
 
 					if( attr.pFont != m_attr.pFont || attr.size != m_attr.size || !m_bInitialized )
-					{
 						m_metrics = attr.pFont->metrics(attr.size);
-						m_glyph = CursorGlyph();					// No kerning across different fonts or sizes.
-					}
 
 					m_attr = attr;
 					m_pRun = pRun;
@@ -147,78 +128,12 @@ namespace wg
 			return bChanged;
 		}
 
-		char32_t peek() const
-		{
-			if( m_pos >= m_length )
-				return 0;
-
-			if( m_pRun && m_pRun->substitute && m_pos == m_pRun->begin )
-				return m_pRun->substitute;
-
-			int ofs = m_pos;
-			return Utf8::decode(m_text, ofs);
-		}
-
-		// Process codepoint at current position, updating x with its advance.
-
-		void advance( spx& x, int tabWidth )
-		{
-			int ofs = m_pos;
-			char32_t code;
-
-			if( m_pRun && m_pRun->substitute && m_pos == m_pRun->begin )
-			{
-				code = m_pRun->substitute;
-				ofs = m_pRun->end;						// Whole run is displayed as one character.
-			}
-			else
-				code = Utf8::decode(m_text, ofs);
-
-			CursorGlyph prev = m_glyph;
-
-			m_glyph.pFont = _findGlyph( m_attr.pFont.rawPtr(), code, m_glyph.id );
-			m_glyph.advance = m_glyph.pFont ? m_glyph.pFont->advance(m_glyph.id, m_attr.size) : 0;
-
-			if( m_glyph.advance > 0 )
-			{
-				m_glyphX = x;
-				if( prev.pFont == m_glyph.pFont && prev.advance > 0 )
-					m_glyphX += m_glyph.pFont->kerning(prev.id, m_glyph.id, m_attr.size);
-				x = m_glyphX + m_glyph.advance;
-			}
-			else
-			{
-				m_glyphX = x;
-				if( code == ' ' || code == 0xA0 )
-					x += m_metrics.whitespaceAdvance;
-				else if( code == '\t' )
-				{
-					spx width = m_metrics.whitespaceAdvance * tabWidth;
-					if( width > 0 )
-						x += width - (x % width);
-				}
-			}
-
-			m_pos = ofs;
-		}
-
-		struct CursorGlyph
-		{
-			Font *		pFont = nullptr;		// Font with the glyph, null if there is none.
-			GlyphId		id = 0;
-			spx			advance = 0;
-		};
-
 		int					pos() const { return m_pos; }
 		const TextAttr&		attr() const { return m_attr; }
 		const FontMetrics&	metrics() const { return m_metrics; }		// Metrics of the font in effect.
-		const CursorGlyph&	glyph() const { return m_glyph; }			// Glyph of last advance().
-		spx					glyphX() const { return m_glyphX; }			// Position of last glyph, kerning applied.
 
 	private:
-		const std::string&		m_text;
 		const std::vector<Run>&	m_runs;
-		int						m_length;
 		int						m_scale;
 		State					m_state;
 
@@ -231,9 +146,111 @@ namespace wg
 		int						m_pos = 0;
 		int						m_runIdx = 0;
 		int						m_styleEnd = -1;
+	};
 
-		CursorGlyph				m_glyph;
-		spx						m_glyphX = 0;
+	//____ ClusterWalker ______________________________________________________
+	/*
+		Steps through the shaped text cluster by cluster: the glyphs of characters
+		that are shaped together, or a tab. Clusters are visited in the order of the
+		text and only cover characters that are displayed.
+	*/
+
+	class FlowTextLayout::ClusterWalker
+	{
+	public:
+		ClusterWalker( const Shaping& shaping ) : m_shaping(shaping) {}
+
+		// Moves to the first cluster at or after ofs.
+
+		void seek( int ofs )
+		{
+			auto& segments = m_shaping.segments;
+			auto it = std::upper_bound( segments.begin(), segments.end(), ofs, [](int ofs, const Segment& seg) { return ofs < seg.end; } );
+			m_segIdx = int(it - segments.begin());
+
+			if( m_segIdx < int(segments.size()) )
+			{
+				const Segment& seg = segments[m_segIdx];
+				m_glyphIdx = seg.firstGlyph;
+				if( !seg.bTab && !seg.bSubstitute )
+				{
+					while( m_glyphIdx < seg.endGlyph && m_shaping.glyphs[m_glyphIdx].cluster < ofs )
+						m_glyphIdx++;
+				}
+			}
+			_load();
+		}
+
+		void next()
+		{
+			m_glyphIdx = m_nextGlyph;
+			_load();
+		}
+
+		bool		valid() const { return pSegment != nullptr; }
+
+		int					begin = 0;			// Byte offset of first character of cluster.
+		int					end = 0;			// Byte offset following the cluster.
+		int					firstGlyph = 0;
+		int					endGlyph = 0;
+		spx					advance = 0;		// Sum of the advances of the glyphs. 0 for tabs.
+		const Segment *		pSegment = nullptr;
+
+	private:
+
+		void _load()
+		{
+			auto& segments = m_shaping.segments;
+			int nbSegments = int(segments.size());
+
+			while( m_segIdx < nbSegments )
+			{
+				const Segment& seg = segments[m_segIdx];
+
+				if( seg.bTab )
+				{
+					if( m_glyphIdx == seg.firstGlyph )
+					{
+						begin = seg.begin;
+						end = seg.end;
+						firstGlyph = endGlyph = seg.firstGlyph;			// No glyphs.
+						advance = 0;
+						pSegment = &seg;
+						m_nextGlyph = -1;								// Tab visited, next() moves on.
+						return;
+					}
+				}
+				else if( m_glyphIdx < seg.endGlyph )
+				{
+					const ShapedGlyph * pGlyphs = m_shaping.glyphs.data();
+
+					firstGlyph = m_glyphIdx;
+					endGlyph = m_glyphIdx;
+					advance = 0;
+
+					int cluster = pGlyphs[firstGlyph].cluster;
+					while( endGlyph < seg.endGlyph && (seg.bSubstitute || pGlyphs[endGlyph].cluster == cluster) )
+						advance += pGlyphs[endGlyph++].advance;
+
+					begin = seg.bSubstitute ? seg.begin : cluster;
+					end = endGlyph < seg.endGlyph ? pGlyphs[endGlyph].cluster : seg.end;
+					pSegment = &seg;
+					m_nextGlyph = endGlyph;
+					return;
+				}
+
+				m_segIdx++;
+				if( m_segIdx < nbSegments )
+					m_glyphIdx = segments[m_segIdx].firstGlyph;
+			}
+
+			pSegment = nullptr;
+		}
+
+		const Shaping&	m_shaping;
+		int				m_segIdx = 0;
+		int				m_glyphIdx = 0;
+		int				m_nextGlyph = 0;
 	};
 
 
@@ -287,14 +304,16 @@ namespace wg
 		int scale = _scale(pText);
 		State state = _state(pText);
 
+		_shape( pText, pData, scale, state, pData->shaping );
+
 		if( m_bLineWrap )
 		{
-			pData->defaultSize = _layoutLines( pText, pData, scale, state, -1, nullptr );
-			pData->textSize = _layoutLines( pText, pData, scale, state, _size(pText).w, &pData->lines );
+			pData->defaultSize = _layoutLines( pText, pData, pData->shaping, -1, nullptr );
+			pData->textSize = _layoutLines( pText, pData, pData->shaping, _size(pText).w, &pData->lines );
 		}
 		else
 		{
-			pData->defaultSize = _layoutLines( pText, pData, scale, state, -1, &pData->lines );
+			pData->defaultSize = _layoutLines( pText, pData, pData->shaping, -1, &pData->lines );
 			pData->textSize = pData->defaultSize;
 		}
 		pData->scaleUsed = scale;
@@ -335,6 +354,191 @@ namespace wg
 		// Plain text, nothing to do.
 	}
 
+	//____ _shape() ___________________________________________________________
+	/*
+		Shapes the text into segments of glyphs. The text is split where the font or
+		its size changes, at hidden and substituted runs and at control characters.
+		Each part is shaped with fallback, giving a segment for each font used.
+
+		Styles that change neither font nor size, like colors, don't split the text,
+		so letters of a word in different colors are still shaped together.
+	*/
+
+	void FlowTextLayout::_shape( const TextItem * pText, const TextData * pData, int scale, State state, Shaping& shaping ) const
+	{
+		shaping.clear();
+		shaping.scale = scale;
+		shaping.state = state;
+
+		const std::string& text = _text(pText);
+		int len = int(text.size());
+
+		TextAttr baseAttr;
+		_baseStyle(pText)->exportAttr( state, &baseAttr, scale );
+
+		std::vector<GlyphRun>	glyphRuns;
+
+		auto addSegment = [&]( int begin, int end, int firstGlyph, int endGlyph, Font * pFont, const TextAttr& attr, const FontMetrics& metrics )
+		{
+			Segment seg;
+			seg.begin = begin;
+			seg.end = end;
+			seg.firstGlyph = firstGlyph;
+			seg.endGlyph = endGlyph;
+			seg.pFont = pFont;
+			seg.size = attr.size;
+			seg.ascend = metrics.ascend;
+			seg.descend = metrics.descend;
+			seg.lineGap = metrics.lineGap;
+			seg.whitespaceAdvance = metrics.whitespaceAdvance;
+			shaping.segments.push_back(seg);
+			return &shaping.segments.back();
+		};
+
+		// Shapes text from begin to end, which has no control characters, as one segment per font.
+
+		auto shapeRange = [&]( std::string_view shapeText, int begin, int end, int clusterBase, const TextAttr& attr, const FontMetrics& metrics )
+		{
+			if( end <= begin )
+				return;
+
+			ShapeSpec spec;
+			spec.text = shapeText;
+			spec.begin = begin;
+			spec.end = end;
+			spec.size = attr.size;
+
+			glyphRuns.clear();
+			int first = int(shaping.glyphs.size());
+			attr.pFont->shapeWithFallback( spec, shaping.glyphs, glyphRuns );
+
+			int nbRuns = int(glyphRuns.size());
+			for( int i = 0 ; i < nbRuns ; i++ )
+			{
+				const GlyphRun& run = glyphRuns[i];
+				if( run.end <= run.begin )
+					continue;
+
+				int segBegin = i == 0 ? begin : shaping.glyphs[run.begin].cluster;
+				int segEnd = i + 1 < nbRuns ? shaping.glyphs[glyphRuns[i+1].begin].cluster : end;
+				addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics );
+			}
+
+			if( clusterBase != 0 )
+			{
+				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
+					shaping.glyphs[i].cluster += clusterBase;
+			}
+		};
+
+		// Shapes a part of the text with the same font and size, splitting it at control characters.
+
+		auto shapePart = [&]( int begin, int end, const TextAttr& attr )
+		{
+			if( end <= begin )
+				return;
+
+			FontMetrics metrics = attr.pFont->metrics(attr.size);
+
+			int partBegin = begin;
+			for( int i = begin ; i < end ; i++ )
+			{
+				if( uint8_t(text[i]) < 0x20 )
+				{
+					shapeRange( text, partBegin, i, 0, attr, metrics );
+
+					if( text[i] == '\t' )
+					{
+						int glyph = int(shaping.glyphs.size());
+						addSegment( i, i+1, glyph, glyph, nullptr, attr, metrics )->bTab = true;
+					}
+					partBegin = i + 1;
+				}
+			}
+			shapeRange( text, partBegin, end, 0, attr, metrics );
+		};
+
+		// Go through the runs of the markup and the gaps between them, joining neighbours
+		// with the same font and size.
+
+		const auto& runs = pData->markup.runs;
+		int nbRuns = int(runs.size());
+
+		int			partBegin = 0;
+		int			partEnd = 0;
+		TextAttr	partAttr;
+
+		int pos = 0;
+		int runIdx = 0;
+
+		while( pos < len )
+		{
+			const Run * pRun = (runIdx < nbRuns && runs[runIdx].begin <= pos) ? &runs[runIdx] : nullptr;
+			int spanEnd = pRun ? std::min(pRun->end, len) : (runIdx < nbRuns ? runs[runIdx].begin : len);
+
+			if( pRun )
+				runIdx++;
+
+			if( spanEnd <= pos )
+				continue;
+
+			if( pRun && pRun->bHidden )
+			{
+				shapePart( partBegin, partEnd, partAttr );
+				partBegin = partEnd = spanEnd;
+				pos = spanEnd;
+				continue;
+			}
+
+			TextAttr attr = baseAttr;
+			if( pRun )
+			{
+				for( int i = 0 ; i < pRun->nbStyles ; i++ )
+					pRun->styles[i]->addToAttr( state, &attr, scale );
+			}
+
+			if( pRun && pRun->substitute )
+			{
+				shapePart( partBegin, partEnd, partAttr );
+				partBegin = partEnd = spanEnd;
+
+				// The run is displayed as its substitute, shaped on its own.
+
+				std::string substitute = Utf8::fromCodepoint(pRun->substitute);
+
+				int first = int(shaping.glyphs.size());
+				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size) );
+
+				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
+					shaping.glyphs[i].cluster = pRun->begin;
+
+				for( int i = int(shaping.segments.size()) - 1 ; i >= 0 && shaping.segments[i].firstGlyph >= first ; i-- )
+				{
+					shaping.segments[i].begin = pRun->begin;
+					shaping.segments[i].end = spanEnd;
+					shaping.segments[i].bSubstitute = true;
+				}
+
+				pos = spanEnd;
+				continue;
+			}
+
+			if( partEnd > partBegin && (partEnd != pos || attr.pFont != partAttr.pFont || attr.size != partAttr.size) )
+			{
+				shapePart( partBegin, partEnd, partAttr );
+				partBegin = pos;
+			}
+			else if( partEnd == partBegin )
+				partBegin = pos;
+
+			partEnd = spanEnd;
+			partAttr = attr;
+			pos = spanEnd;
+		}
+
+		shapePart( partBegin, partEnd, partAttr );
+	}
+
 	//____ charAtPos() _________________________________________________________
 
 	int FlowTextLayout::charAtPos( const TextItem * pText, CoordSPX pos ) const
@@ -373,27 +577,10 @@ namespace wg
 		const TextData * pData = _data(pText);
 		const LineInfo * pLine = &pData->lines[line];
 
-		spx lineX = _charDistance(pText, pLine->begin, charOfs);
+		spx width;
+		spx lineX = _charDistance(pText, pLine->begin, charOfs, &width);
 		spx xOfs = _linePosX( pLine, _size(pText).w ) + lineX;
 		spx yOfs = _linePosY( pData, line, _size(pText).h );
-
-		// Get cell width
-
-		spx width = 0;
-
-		if( charOfs < _length(pText) )
-		{
-			Cursor cursor( this, pText, pData, _scale(pText), _state(pText) );
-			cursor.moveTo(charOfs);
-			cursor.sync();
-
-			if( cursor.pos() == charOfs && cursor.peek() != '\n' )
-			{
-				spx x = lineX;
-				cursor.advance(x, m_tabWidth);
-				width = x - lineX;
-			}
-		}
 
 		return RectSPX(xOfs,yOfs,width,pLine->height);
 	}
@@ -474,23 +661,45 @@ namespace wg
 
 	//____ _charDistance() _____________________________________________________
 
-	// Returns distance between beginning of line and beginning of character at charOfs.
+	// Returns distance between beginning of line and beginning of character at charOfs,
+	// and optionally the width of the cell of the character.
 
-	spx FlowTextLayout::_charDistance( const TextItem * pText, int lineBegin, int charOfs ) const
+	spx FlowTextLayout::_charDistance( const TextItem * pText, int lineBegin, int charOfs, spx * pCellWidth ) const
 	{
-		Cursor cursor( this, pText, _data(pText), _scale(pText), _state(pText) );
-		cursor.moveTo(lineBegin);
+		const TextData *	pData = _data(pText);
+		const std::string&	text = _text(pText);
 
-		int len = _length(pText);
+		ClusterWalker walker( pData->shaping );
+		walker.seek(lineBegin);
+
 		spx distance = 0;
+		if( pCellWidth )
+			* pCellWidth = 0;
 
-		while( true )
+		while( walker.valid() && walker.begin <= charOfs )
 		{
-			cursor.sync();
-			if( cursor.pos() >= charOfs || cursor.pos() >= len || cursor.peek() == '\n' )
-				break;
+			const Segment& seg = * walker.pSegment;
+			spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, distance) : walker.advance;
 
-			cursor.advance(distance, m_tabWidth);
+			if( charOfs < walker.end )
+			{
+				int cells[c_maxClusterCells];
+				int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( text, walker.begin, walker.end, cells, c_maxClusterCells );
+
+				int cell = 0;
+				while( cell + 1 < nbCells && cells[cell+1] <= charOfs )
+					cell++;
+
+				spx cellWidth = advance / nbCells;
+				distance += cellWidth * cell;
+
+				if( pCellWidth )
+					* pCellWidth = cell == nbCells - 1 ? advance - cellWidth * (nbCells - 1) : cellWidth;
+				return distance;
+			}
+
+			distance += advance;
+			walker.next();
 		}
 
 		return distance;
@@ -598,9 +807,13 @@ namespace wg
 
 		const RectSPX& clip = pDevice->clipBounds();
 
-		Cursor	cursor( this, pText, pData, scale, state );
-		bool	bInSelection = false;
-		bool	bRecalcColor = true;
+		Cursor			cursor( this, pText, pData, scale, state );
+		ClusterWalker	walker( pData->shaping );
+		bool			bInSelection = false;
+		bool			bRecalcColor = true;
+
+		const std::string&	text = _text(pText);
+		const ShapedGlyph *	glyphs = pData->shaping.glyphs.data();
 
 		struct DecorationLine				// Underline or strikethrough.
 		{
@@ -655,18 +868,17 @@ namespace wg
 				int lastDecorationLine[2] = { -1, -1 };		// Last underline and strikethrough segment, for merging.
 
 				cursor.moveTo(pLine->begin);
+				walker.seek(pLine->begin);
 
-				while( true )
+				for( ; walker.valid() && walker.begin < pLine->end && walker.begin < textLen ; walker.next() )
 				{
-					if( cursor.sync() )
+					int charOfs = walker.begin;
+
+					if( cursor.seek(charOfs) )
 					{
 						localTint = cursor.attr().color;
 						bRecalcColor = true;
 					}
-
-					int charOfs = cursor.pos();
-					if( charOfs >= pLine->end || charOfs >= textLen || cursor.peek() == '\n' )
-						break;
 
 					bool bSelected = charOfs >= selBeg && charOfs < selEnd;
 					if( bSelected != bInSelection )
@@ -685,23 +897,33 @@ namespace wg
 						bRecalcColor = false;
 					}
 
-					spx x = lineX;
-					cursor.advance(x, m_tabWidth);
+					const Segment& seg = * walker.pSegment;
 
-					const auto& glyph = cursor.glyph();
-					if( glyph.advance > 0 )
+					spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, lineX) : walker.advance;
+					spx x = lineX + advance;
+
+					bool bWhitespace = seg.bTab || (!seg.bSubstitute && _isWhitespace(Utf8::codepointAt(text, charOfs)));
+
+					if( !bWhitespace && advance > 0 )
 					{
-						if( bLineHasEllipsis && lineX + glyph.advance + ellipsisLength > canvas.w - (lineStart.x - canvas.x) )
+						if( bLineHasEllipsis && lineX + advance + ellipsisLength > canvas.w - (lineStart.x - canvas.x) )
 							break;
 
+						ellipsisX = x;
+					}
+
+					spx glyphX = lineStart.x + lineX;
+					for( int g = walker.firstGlyph ; g < walker.endGlyph ; g++ )
+					{
+						const ShapedGlyph& glyph = glyphs[g];
+
 						GlyphBitmap bitmap;
-						if( glyph.pFont->glyphBitmap(glyph.id, cursor.attr().size, bitmap) )
+						if( seg.pFont->glyphBitmap(glyph.id, seg.size, bitmap) )
 						{
 							pDevice->setBlitSource(bitmap.pSurface);
-							pDevice->blit( CoordSPX(lineStart.x + cursor.glyphX() + bitmap.bearingX, baseline + bitmap.bearingY), bitmap.rect );
+							pDevice->blit( CoordSPX(glyphX + glyph.offsetX + bitmap.bearingX, baseline + glyph.offsetY + bitmap.bearingY), bitmap.rect );
 						}
-
-						ellipsisX = x;
+						glyphX += glyph.advance;
 					}
 
 					TextDecoration decoration = cursor.attr().decoration;
@@ -979,7 +1201,7 @@ namespace wg
 
 	void FlowTextLayout::onTextModified( TextItem * pText, int ofs, int charsRemoved, int charsAdded )
 	{
-		_refresh(pText, true, true);
+		_refresh(pText, true, true, true);
 	}
 
 	//____ onResized() ___________________________________________________________
@@ -987,7 +1209,7 @@ namespace wg
 	void FlowTextLayout::onResized( TextItem * pText, SizeSPX newSize, SizeSPX oldSize, int newScale, int oldScale )
 	{
 		if (m_bLineWrap || newScale != oldScale)
-			_refresh(pText, false, false);
+			_refresh(pText, false, newScale != oldScale, false);
 	}
 
 	//____ onStateChanged() ______________________________________________________
@@ -1043,21 +1265,25 @@ namespace wg
 				checkStyle( run.styles[i] );
 
 		if( bSizeChanged )
-			_refresh(pText, false, true);
-		else if( !bIdentical )
-			_setTextDirty(pText);
+			_refresh(pText, false, true, true);
+		else
+		{
+			pData->shaping.state = newState;			// Sizes are the same, so the glyphs are too.
+			if( !bIdentical )
+				_setTextDirty(pText);
+		}
 	}
 
 	//____ onStyleChanged() ______________________________________________________
 
 	void FlowTextLayout::onStyleChanged( TextItem * pText, TextStyle * pNewStyle, TextStyle * pOldStyle )
 	{
-		_refresh(pText, false, true);
+		_refresh(pText, false, true, true);
 	}
 
 	//____ _refresh() ___________________________________________________________
 
-	void FlowTextLayout::_refresh( TextItem * pText, bool bReparse, bool bAllowRequestResize )
+	void FlowTextLayout::_refresh( TextItem * pText, bool bReparse, bool bReshape, bool bAllowRequestResize )
 	{
 		TextData * pData = _data(pText);
 
@@ -1070,17 +1296,20 @@ namespace wg
 		int scale = _scale(pText);
 		State state = _state(pText);
 
+		if( bReparse || bReshape || scale != pData->shaping.scale )
+			_shape( pText, pData, scale, state, pData->shaping );
+
 		SizeSPX defaultSize;
 		SizeSPX textSize;
 
 		if( m_bLineWrap )
 		{
-			defaultSize = _layoutLines( pText, pData, scale, state, -1, nullptr );
-			textSize = _layoutLines( pText, pData, scale, state, _size(pText).w, &pData->lines );
+			defaultSize = _layoutLines( pText, pData, pData->shaping, -1, nullptr );
+			textSize = _layoutLines( pText, pData, pData->shaping, _size(pText).w, &pData->lines );
 		}
 		else
 		{
-			defaultSize = _layoutLines( pText, pData, scale, state, -1, &pData->lines );
+			defaultSize = _layoutLines( pText, pData, pData->shaping, -1, &pData->lines );
 			textSize = defaultSize;
 		}
 
@@ -1099,22 +1328,41 @@ namespace wg
 	}
 
 	//____ _layoutLines() ______________________________________________________
+
+	// For a scale or state other than the one shaped for, as when asked for the size at another scale.
+
+	SizeSPX FlowTextLayout::_layoutLines( const TextItem * pText, const TextData * pData, int scale, State state,
+										  spx maxLineWidth, std::vector<LineInfo> * pLines ) const
+	{
+		if( scale == pData->shaping.scale && state == pData->shaping.state )
+			return _layoutLines( pText, pData, pData->shaping, maxLineWidth, pLines );
+
+		Shaping shaping;
+		_shape( pText, pData, scale, state, shaping );
+		return _layoutLines( pText, pData, shaping, maxLineWidth, pLines );
+	}
+
 	/*
 		Breaks text into lines and calculates its size. Lines are wrapped if
 		maxLineWidth >= 0. Line info is written to pLines if not null.
+
+		Lines are broken after spaces and tabs, or between clusters if a word
+		doesn't fit. The glyphs stay as they were shaped for the whole line.
 	*/
 
-	SizeSPX FlowTextLayout::_layoutLines( const TextItem * pText, const TextData * pData, int scale, State state,
+	SizeSPX FlowTextLayout::_layoutLines( const TextItem * pText, const TextData * pData, const Shaping& shaping,
 										  spx maxLineWidth, std::vector<LineInfo> * pLines ) const
 	{
 		bool bWrap = maxLineWidth >= 0;
 		const std::string& text = _text(pText);
 		int textLen = int(text.size());
+		int scale = shaping.scale;
 
 		if( pLines )
 			pLines->clear();
 
-		Cursor cursor( this, pText, pData, scale, state );
+		Cursor			cursor( this, pText, pData, scale, shaping.state );
+		ClusterWalker	walker( shaping );
 
 		SizeSPX	size;
 
@@ -1126,6 +1374,7 @@ namespace wg
 		spx		bpWidth = 0;
 
 		int		lineBegin = 0;
+		int		nextNewline = 0;					// Offset of next newline, textLen if none.
 		spx		indent = 0;							// Indentation of line from its block.
 		spx		width = 0;							// Width up to end of last glyph.
 		spx		potentialWidth = 0;					// Width including trailing whitespace.
@@ -1149,6 +1398,20 @@ namespace wg
 			width = 0;
 			potentialWidth = 0;
 			breakpoint = -1;
+
+			// Newlines in substituted runs are displayed as their substitute.
+
+			auto nl = text.find('\n', ofs);
+			while( nl != std::string::npos )
+			{
+				const Run * pRun = _runAt(pData, int(nl));
+				if( !pRun || !pRun->substitute )
+					break;
+				nl = text.find('\n', pRun->end);
+			}
+			nextNewline = nl == std::string::npos ? textLen : int(nl);
+
+			walker.seek(ofs);
 		};
 
 		auto finishLine = [&](int end, spx lineWidth, bool bHardBreak, bool bLastLine)
@@ -1169,43 +1432,42 @@ namespace wg
 
 		while( true )
 		{
-			if( cursor.sync() )
+			int clusterBeg = walker.valid() ? walker.begin : textLen;
+
+			// Handle hard line break
+
+			if( nextNewline < textLen && nextNewline < clusterBeg )
 			{
-				const FontMetrics& metrics = cursor.metrics();
-
-				maxAscend = std::max( maxAscend, metrics.ascend );
-				maxDescend = std::max( maxDescend, metrics.descend );
-				maxDescendGap = std::max( maxDescendGap, metrics.descend + metrics.lineGap );
-				eolCaretWidth = _eolCaretWidth(metrics, scale);
+				finishLine( nextNewline + 1, width + eolCaretWidth, true, false );
+				startLine( nextNewline + 1, false );
+				continue;
 			}
-
-			int charOfs = cursor.pos();
 
 			// Handle end of text
 
-			if( charOfs >= textLen )
+			if( !walker.valid() )
 			{
 				finishLine( textLen + 1, width + eolCaretWidth, true, true );
 				break;
 			}
 
-			// Handle hard line break
+			const Segment& seg = * walker.pSegment;
 
-			char32_t code = cursor.peek();
+			maxAscend = std::max( maxAscend, seg.ascend );
+			maxDescend = std::max( maxDescend, seg.descend );
+			maxDescendGap = std::max( maxDescendGap, seg.descend + seg.lineGap );
+			eolCaretWidth = _eolCaretWidth( FontMetrics{ seg.ascend, seg.descend }, scale );
 
-			if( code == '\n' )
-			{
-				finishLine( charOfs + 1, width + eolCaretWidth, true, false );
-				startLine( charOfs + 1, false );
-				continue;
-			}
+			// Add cluster
 
-			// Add character
+			char32_t	first = seg.bTab ? '\t' : Utf8::codepointAt(text, walker.begin);
+			bool		bWhitespace = !seg.bSubstitute && _isWhitespace(first);
+			spx			advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, potentialWidth) : walker.advance;
 
 			spx preGlyphWidth = width;
 
-			cursor.advance(potentialWidth, m_tabWidth);
-			if( cursor.glyph().advance > 0 )
+			potentialWidth += advance;
+			if( !bWhitespace && advance > 0 )
 				width = potentialWidth;
 
 			// Handle soft line break
@@ -1224,15 +1486,15 @@ namespace wg
 				}
 				else if( preGlyphWidth > 0 )
 				{
-					lineEnd = charOfs;
+					lineEnd = walker.begin;
 					width = preGlyphWidth;
 				}
 				else
 				{
-					// Glyph wider than line, we have to keep it anyway. Trailing whitespace
+					// Cluster wider than line, we have to keep it anyway. Trailing whitespace
 					// takes no space so we keep that too instead of starting next line with it.
 
-					lineEnd = cursor.pos();
+					lineEnd = walker.end;
 					while( lineEnd < textLen && (text[lineEnd] == ' ' || text[lineEnd] == '\t') )
 						lineEnd++;
 				}
@@ -1243,19 +1505,56 @@ namespace wg
 				{
 					finishLine( lineEnd, width + eolCaretWidth, false, false );
 					startLine( lineEnd, true );
+					continue;
 				}
 			}
-			else if( code == ' ' || code == '\t' )
+			else if( !seg.bSubstitute && (first == ' ' || first == '\t') )
 			{
-				breakpoint = cursor.pos();
+				breakpoint = walker.end;
 				bpWidth = width;
 				bpMaxAscend = maxAscend;
 				bpMaxDescend = maxDescend;
 				bpMaxDescendGap = maxDescendGap;
 			}
+
+			walker.next();
 		}
 
 		return alignUp(size);
+	}
+
+	//____ _clusterCells() _____________________________________________________
+
+	// A cluster of more than one grapheme, like a ligature, is split into cells of the
+	// same width, one per grapheme, so the caret can go between them. Writes the byte
+	// offsets where the cells begin and returns their number.
+
+	int FlowTextLayout::_clusterCells( const std::string& text, int begin, int end, int * pCellStarts, int maxCells )
+	{
+		pCellStarts[0] = begin;
+
+		int len = end - begin;
+		if( len <= 1 || Utf8::sequenceLength(text[begin]) >= len )
+			return 1;
+
+		uint8_t		shortBuffer[64];
+		std::vector<uint8_t> longBuffer;
+		uint8_t *	pBoundaries = shortBuffer;
+		if( len > int(sizeof(shortBuffer)) )
+		{
+			longBuffer.resize(len);
+			pBoundaries = longBuffer.data();
+		}
+
+		Unicode::graphemeBoundaries( std::string_view(text).substr(begin, len), pBoundaries );
+
+		int nbCells = 1;
+		for( int i = 1 ; i < len && nbCells < maxCells ; i++ )
+		{
+			if( pBoundaries[i] )
+				pCellStarts[nbCells++] = begin + i;
+		}
+		return nbCells;
 	}
 
 	//____ _eolCaretWidth() ____________________________________________________
@@ -1869,51 +2168,61 @@ namespace wg
 				return lastCaretPos;
 		}
 
-		// We are somewhere inside the line, lets loop through characters
+		// We are somewhere inside the line, lets loop through the cells of its clusters.
 
-		Cursor cursor( this, pText, pData, _scale(pText), _state(pText) );
-		cursor.moveTo(pLine->begin);
+		ClusterWalker walker( pData->shaping );
+		walker.seek(pLine->begin);
 
 		spx distance = lineX;
 
-		while( true )
+		while( walker.valid() && walker.begin < pLine->end && walker.begin < textLen )
 		{
-			cursor.sync();
+			const Segment& seg = * walker.pSegment;
+			spx advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, distance - lineX) : walker.advance;
 
-			int charOfs = cursor.pos();
-			if( charOfs >= pLine->end || charOfs >= textLen || cursor.peek() == '\n' )
-				return lastCaretPos;			// We have passed the end of the line, probably in lines cursor-margin.
+			int cells[c_maxClusterCells];
+			int nbCells = seg.bSubstitute ? (cells[0] = walker.begin, 1) : _clusterCells( text, walker.begin, walker.end, cells, c_maxClusterCells );
+			spx cellWidth = advance / nbCells;
 
-			spx charBeg = distance;
-			cursor.advance(distance, m_tabWidth);
-
-			// Check if we have passed our mark.
-
-			if( distance >= posX )
+			for( int cell = 0 ; cell < nbCells ; cell++ )
 			{
-				switch( mode )
+				spx cellBeg = distance + cellWidth * cell;
+				spx cellEnd = cell == nbCells - 1 ? distance + advance : cellBeg + cellWidth;
+				int charOfs = cells[cell];
+
+				// Check if we have passed our mark.
+
+				if( cellEnd >= posX )
 				{
-					case SelectMode::ClosestBegin:
+					switch( mode )
 					{
-						if( posX - charBeg <= distance - posX )
+						case SelectMode::ClosestBegin:
+						{
+							if( posX - cellBeg <= cellEnd - posX )
+								return charOfs;
+							else
+								return std::min( cell + 1 < nbCells ? cells[cell+1] : walker.end, lastCaretPos );
+						}
+						case SelectMode::ClosestEnd:
+						{
+							if( posX - cellBeg < cellEnd - posX )
+								return _skipHidden( pData, Utf8::prev(text, charOfs), false );
+							else
+								return charOfs;
+						}
+						case SelectMode::Closest:
+						case SelectMode::Marked:
+						default:
 							return charOfs;
-						else
-							return std::min( cursor.pos(), lastCaretPos );
 					}
-					case SelectMode::ClosestEnd:
-					{
-						if( posX - charBeg < distance - posX )
-							return _skipHidden( pData, Utf8::prev(text, charOfs), false );
-						else
-							return charOfs;
-					}
-					case SelectMode::Closest:
-					case SelectMode::Marked:
-					default:
-						return charOfs;
 				}
 			}
+
+			distance += advance;
+			walker.next();
 		}
+
+		return lastCaretPos;			// We have passed the end of the line, probably in lines cursor-margin.
 	}
 
 } // namespace wg

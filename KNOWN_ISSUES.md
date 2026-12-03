@@ -66,14 +66,22 @@ width of the block. `FlowTextLayout` has no block backgrounds yet.
 Tables display as plain text with their pipes, images display their alt text, and raw
 HTML is displayed as text (`MD_FLAG_NOHTML`).
 
-### Text layout works on codepoints, not graphemes
+### Text layout: no bidi, and caret movement by codepoint
 
-Fonts shape text (`Font::shape()`, `shapeWithFallback()`), but `FlowTextLayout` doesn't use it
-yet: it lays out one codepoint at a time. So there is no shaping, grapheme clustering or
-bidirectional text in text components. Combining marks and emoji sequences (ZWJ, skin tones,
-flags) are laid out and stepped over one codepoint at a time, and right-to-left text is displayed
-left-to-right. All positions are byte offsets and the layout decides where the caret may go, so
-this can be added without changing the API. `NumberLayout` is shaped.
+`FlowTextLayout` shapes its text, but has no bidirectional text yet: right-to-left text is
+shaped and displayed left to right, so Arabic and Hebrew words show their letters in reverse
+order. The caret moves one codepoint at a time, so it stops inside emoji sequences and between
+a letter and its combining marks, and lines break only after spaces and tabs. All positions are
+byte offsets and the layout decides where the caret may go, so this can be added without
+changing the API. Steps 3 and 4 of "Text system: shaping, bidi and color glyphs" in ROADMAP.md.
+
+### Text layout: glyphs are not shaped again where a line wraps
+
+Text is shaped a paragraph at a time and lines are broken between its glyphs. A word broken
+because it is wider than the line keeps the glyphs it had, so a ligature or joined letters
+across the break are not undone.
+
+`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_layoutLines()`)
 
 ### Color glyphs are not drawn
 

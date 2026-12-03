@@ -34,6 +34,7 @@ private:
 	bool graphemeTest(std::ostream& output);
 	bool shapingTest(std::ostream& output);
 	bool fallbackTest(std::ostream& output);
+	bool shapedLayoutTest(std::ostream& output);
 
 	wg::TextStyle_p		_createStyle( int size = 16 );
 	wg::Font_p			_loadFont( const char * pPath, wg::Font * pBackupFont = nullptr );		// Font and style are created per test, so nothing outlives Base::exit().

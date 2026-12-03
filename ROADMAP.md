@@ -72,7 +72,22 @@ Steps:
      A `PluginFreeTypeFont` wraps the backup fonts of its font too.
    - **Unicode segmentation is in Wax** (`Unicode::`, `wax_unicode.h`), with libunibreak, or
      codepoints and the common combining marks without `WAX_UNICODE_TEXT`.
-2. `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by grapheme.
+2. **Done:** `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by
+   grapheme. What was decided on the way:
+   - **The text is shaped into segments**, each of one font at one size, or a tab. A text
+     is split where font or size changes, at hidden and substituted runs and at control
+     characters. Styles that only change color or decoration don't split it, so a word in
+     two colors is still shaped as one. Each part is shaped with fallback.
+   - **Glyphs are kept per text** (`TextData::shaping`) and shaped again when the text, its
+     styles, its scale or a size that depends on its state changes. Asked for its size at
+     another scale, a text is shaped for it on the side.
+   - **Everything walks clusters:** line breaking, rendering, hit-testing and caret
+     positions go through `ClusterWalker`. A cluster of several graphemes, like a ligature,
+     is split into cells of the same width that the caret can go between.
+   - **Line metrics come from the fonts of the styles,** not the backup fonts, as before.
+   - **Still to do:** shaping again only the paragraphs that changed. Every edit shapes the
+     whole text: with the Debug build, 0.6 ms for 1 KB of text, 4 ms for 10 KB and 42 ms for
+     100 KB (2026-12-03, Intel i5-12500T).
 3. Grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
 4. Bidi: lines reordered for display, caret and selection in mixed text, alignment to the
    start and end of a paragraph.

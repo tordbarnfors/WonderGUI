@@ -109,6 +109,7 @@ namespace wg
 		//____ Run ____________________________________________________________
 
 		const static int c_maxRunStyles = 6;
+		const static int c_maxClusterCells = 16;		// Graphemes of a cluster that the caret can go between.
 
 		/**
 			A section of the text with its own styling, produced by _parse().
@@ -205,9 +206,48 @@ namespace wg
 			spx		indent;			// Indentation from block.
 		};
 
+		//____ Segment ________________________________________________________
+
+		/**
+			A part of the text shaped with one font at one size, or a tab.
+
+			Segments are sorted, never overlap and never span a line break or a tab.
+			Hidden runs and control characters are in no segment. The glyphs of a
+			segment are in visual order, which for now is the order of the text.
+		*/
+
+		struct Segment
+		{
+			int			begin = 0;					// Byte offset of first character.
+			int			end = 0;					// Byte offset following last character.
+			int			firstGlyph = 0;				// Index of first glyph in Shaping::glyphs.
+			int			endGlyph = 0;				// Index following last glyph.
+			Font_p		pFont;						// Font of the glyphs, the font of the style or one of its backup fonts.
+			spx			size = 0;					// Size of the font.
+			spx			ascend = 0;					// Metrics of the font of the style, for the line.
+			spx			descend = 0;
+			spx			lineGap = 0;
+			spx			whitespaceAdvance = 0;
+			bool		bTab = false;				// A tab, with no glyphs. Its width depends on where it is.
+			bool		bSubstitute = false;		// A substituted run, shown as one cluster.
+		};
+
+		//____ Shaping ________________________________________________________
+
+		struct Shaping
+		{
+			std::vector<ShapedGlyph>	glyphs;
+			std::vector<Segment>		segments;
+			int							scale = 0;			// Scale shaped for.
+			State						state;				// State shaped for. Only sizes depend on it.
+
+			void			clear() { glyphs.clear(); segments.clear(); }
+		};
+
 		struct TextData
 		{
 			Markup					markup;
+			Shaping					shaping;
 			std::vector<LineInfo>	lines;
 			int			scaleUsed = 0;			// Scale used for calculating defaultSize and textSize.
 			SizeSPX		defaultSize = {-1,-1};
@@ -216,12 +256,15 @@ namespace wg
 		};
 
 		class Cursor;
+		class ClusterWalker;
 
 		inline TextData *		_data( TextItem * pText ) const { return static_cast<TextData*>(_dataBlock(pText)); }
 		inline const TextData *	_data( const TextItem * pText ) const { return static_cast<const TextData*>(_dataBlock(pText)); }
 
-		void			_refresh( TextItem * pText, bool bReparse, bool bAllowRequestResize );
+		void			_refresh( TextItem * pText, bool bReparse, bool bReshape, bool bAllowRequestResize );
+		void			_shape( const TextItem * pText, const TextData * pData, int scale, State state, Shaping& shaping ) const;
 		SizeSPX			_layoutLines( const TextItem * pText, const TextData * pData, int scale, State state, spx maxLineWidth, std::vector<LineInfo> * pLines ) const;
+		SizeSPX			_layoutLines( const TextItem * pText, const TextData * pData, const Shaping& shaping, spx maxLineWidth, std::vector<LineInfo> * pLines ) const;
 
 		Caret *			_caret() const;
 		spx				_eolCaretWidth( const FontMetrics& metrics, int scale ) const;
@@ -236,7 +279,8 @@ namespace wg
 		spx				_linePosY( const TextData * pData, int line, spx canvasHeight ) const;
 		spx				_textPosY( const TextData * pData, spx canvasHeight ) const;
 		spx				_charPosX( const TextItem * pText, int charOfs ) const;
-		spx				_charDistance( const TextItem * pText, int lineBegin, int charOfs ) const;
+		spx				_charDistance( const TextItem * pText, int lineBegin, int charOfs, spx * pCellWidth = nullptr ) const;
+		static int		_clusterCells( const std::string& text, int begin, int end, int * pCellStarts, int maxCells );
 
 		void 			_renderBack( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas );
 		void 			_renderBackSection( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas,
