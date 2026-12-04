@@ -2,7 +2,6 @@
 #include "editera.h"
 
 #include <wondergui.h>
-#include <wax_freetypefont.h>
 #include <string>
 #include <fstream>
 

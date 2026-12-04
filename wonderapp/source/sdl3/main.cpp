@@ -30,6 +30,7 @@
 #include <SDL3/SDL_main.h>
 
 #ifdef WIN32
+#	define NOMINMAX
 #	include <Windows.h>
 #	include <libloaderapi.h>
 #elif __APPLE__
@@ -808,22 +809,25 @@ Surface_p MyAppAPI::loadSurface(const std::string& path, SurfaceFactory* pFactor
 
 bool MyAppAPI::initDefaultWidgetKit()
 {
-
 	if( !wkit::isInitialized() )
 	{
 		auto path = resourceDirectory();
 
-		auto pFont1Blob = loadBlob( path + "NotoSans-Regular.ttf");
-		auto pFont2Blob = loadBlob( path + "NotoSans-Bold.ttf");
-		auto pFont3Blob = loadBlob( path + "NotoSans-Italic.ttf");
-		auto pFont4Blob = loadBlob( path + "DroidSansMono.ttf");
+		auto load = [&](std::string path, Font* pBackup = nullptr, int faceIndex = 0)
+			{
+				return FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFont = pBackup, _.blob = loadBlob(path), _.faceIndex = faceIndex));
+			};
 
-		auto pFont1 = FreeTypeFont::create(pFont1Blob);
-		auto pFont2 = FreeTypeFont::create(pFont2Blob);
-		auto pFont3 = FreeTypeFont::create(pFont3Blob);
-		auto pFont4 = FreeTypeFont::create(pFont4Blob);
+		auto pEmoji = load( path + "AppleColorEmoji_subset.otf");
+		auto pHebrew = load( path + "NotoSansHebrew-Regular.ttf", pEmoji);
+		auto pArabic = load( path + "NotoNaskhArabic-Regular.ttf", pHebrew);
 
-		if (!wkit::init(pFont1, pFont2, pFont3, pFont4))
+		auto pFontNormal = load(path + "NotoSans-Regular.ttf", pArabic);
+		auto pFontBold = load( path + "NotoSans-Bold.ttf", pArabic);
+		auto pFontItalic = load( path + "NotoSans-Italic.ttf", pArabic);
+		auto pFontMono = load(path + "DroidSansMono.ttf", pArabic);
+
+		if (!wkit::init(pFontNormal, pFontBold, pFontItalic, pFontMono))
 		{
 			wg::Base::throwError(ErrorLevel::Error, ErrorCode::FailedPrerequisite, "Failed to init default widget kit", nullptr, nullptr, __func__, __FILE__, __LINE__);
 			return false;

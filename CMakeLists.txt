@@ -43,7 +43,7 @@ if(NOT WAPPLIB)
 
 	#set(WAPPLIB wappsdl2sw)		# WonderApp framework based on SDL2, using software rendering.
 									# Works on Windows, Mac and Linux.
-	set(WAPPLIB wappsdl2gl)			# WonderApp framework based on SDL2, using OpenGL rendering.
+	#set(WAPPLIB wappsdl2gl)			# WonderApp framework based on SDL2, using OpenGL rendering.
 									# Works on Windows, Mac and Linux, although deprecated on both Windows and Mac.
 	#set(WAPPLIB wappsdl2metal)		# WonderApp framework based on SDL2, using Metal rendering.
 									# Works on Mac.
@@ -54,7 +54,7 @@ if(NOT WAPPLIB)
 									# Works on Windows, Mac and Linux.
 	#set(WAPPLIB wappsdl3vk)		# WonderApp framework based on SDL3, using Vulkan rendering.
 									# Works on Windows and Linux.
-	#set(WAPPLIB wappsdl3dx12)		# WonderApp framework based on SDL3, using DirectX 12 rendering.
+	set(WAPPLIB wappsdl3dx12)		# WonderApp framework based on SDL3, using DirectX 12 rendering.
 									# Works on Windows.
 	#set(WAPPLIB wappsdl3metal)		# WonderApp framework based on SDL3, using Metal rendering.
 									# Works on Mac.
