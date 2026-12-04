@@ -35,6 +35,9 @@ wax_obj wax_createSurfaceReader(const wax_surfaceReaderBP* blueprint)
 	bp.factory = blueprint->factory == nullptr ? nullptr : static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(blueprint->factory));
 	
 	auto pReader = SurfaceReader::create(bp);
+	if( !pReader )
+		return nullptr;
+
 	pReader->retain();
 	return static_cast<Object*>(pReader);
 }

@@ -31,6 +31,9 @@ inline StreamSplitter* getPtr(wax_obj obj) {
 wax_obj wax_createStreamSplitter()
 {
 	auto p = StreamSplitter::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }
@@ -41,6 +44,9 @@ wax_obj wax_createStreamSplitterWithOutputs(wax_component output1, wax_component
 	StreamSink_p pSink2(reinterpret_cast<Object*>(output2.object), *reinterpret_cast<StreamSink*>(output2.pInterface));
 
 	auto p = StreamSplitter::create( { pSink1, pSink2 });
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

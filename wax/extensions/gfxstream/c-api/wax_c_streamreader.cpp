@@ -31,6 +31,9 @@ inline StreamReader* getPtr(wax_obj obj) {
 wax_obj wax_createStreamReader(wax_readStream_func callback)
 {
 	auto p = StreamReader::create(callback);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

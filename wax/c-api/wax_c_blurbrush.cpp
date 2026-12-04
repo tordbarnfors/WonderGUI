@@ -35,6 +35,9 @@ inline Blurbrush* getPtr(wax_obj obj) {
 wax_obj wax_createBlurbrush( wax_blurbrushBP _bp )
 {	
 	auto pBlurbrush = Blurbrush::create( WAXBP(Blurbrush, _.size = _bp.size, _.blue = _bp.blue, _.green = _bp.green, _.red = _bp.red) );
+	if( !pBlurbrush )
+		return nullptr;
+
 	pBlurbrush->retain();
 	return static_cast<Object*>(pBlurbrush);
 }

@@ -33,6 +33,9 @@ wax_obj wax_createSysFont(wax_obj surfaceFactory, wax_obj backupFont)
 	Font * pBackupFont = backupFont == nullptr ? nullptr : static_cast<Font*>(reinterpret_cast<Object*>(backupFont) );
 
 	auto pSysFont = SysFont::create( pFactory, pBackupFont );
+	if( !pSysFont )
+		return nullptr;
+
 	pSysFont->retain();
 	return static_cast<Object*>(pSysFont);
 }

@@ -34,6 +34,9 @@ using namespace wax;
 wax_obj wax_createSoftBackend(void)
 {
 	auto p = SoftBackend::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -52,6 +55,9 @@ wax_obj wax_createSoftSurface(const wax_surfaceBP* blueprint)
 	convertSurfaceBlueprint(&bp, blueprint);
 
 	auto p = SoftSurface::create(bp);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -62,6 +68,9 @@ wax_obj wax_createSoftSurfaceFromBlob(const wax_surfaceBP* blueprint, wax_obj bl
 	Surface::Blueprint	bp;
 	convertSurfaceBlueprint(&bp, blueprint);
 	auto p = SoftSurface::create(bp, static_cast<Blob*>(reinterpret_cast<Object*>(blob)), pitch );
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -72,6 +81,9 @@ wax_obj	wax_createSoftSurfaceFromBitmap(const wax_surfaceBP* blueprint, const ui
 	Surface::Blueprint	bp;
 	convertSurfaceBlueprint(&bp, blueprint);
 	auto p = SoftSurface::create(bp, pPixels, (PixelFormat) pixelFormat, pitch, (const Color8*) pPalette, paletteSize);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -83,6 +95,9 @@ wax_obj	wax_createSoftSurfaceFromRawData(const wax_surfaceBP* blueprint, const u
 	convertSurfaceBlueprint(&bp, blueprint);
 	
 	auto p = SoftSurface::create(bp, pPixels, *(PixelDescription*) pPixelDescription, pitch, (const Color8*) pPalette, paletteSize);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -91,6 +106,9 @@ wax_obj	wax_createSoftSurfaceFromRawData(const wax_surfaceBP* blueprint, const u
 wax_obj wax_createSoftSurfaceFactory()
 {
 	auto p = SoftSurfaceFactory::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -112,6 +130,9 @@ wax_obj wax_createSoftEdgemap( const wax_edgemapBP* blueprint )
 wax_obj wax_createSoftEdgemapFactory(void)
 {
 	auto p = SoftEdgemapFactory::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -119,6 +140,9 @@ wax_obj wax_createSoftEdgemapFactory(void)
 wax_obj wax_createSoftWarpmapFactory(void)
 {
 	auto p = SoftWarpmapFactory::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

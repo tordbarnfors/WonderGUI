@@ -31,6 +31,9 @@ inline StreamWrapper* getPtr(wax_obj obj) {
 wax_obj wax_createStreamWrapper( const void * pBegin, const void * pEnd )
 {
 	auto p = StreamWrapper::create(pBegin, pEnd);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

@@ -39,6 +39,9 @@ wax_obj wax_createLinearBackend(void*(*beginCanvasRenderFunc)(wax_canvasRef ref,
 								return endCanvasRenderFunc((wax_canvasRef)ref, nSegments, (wax_linearGfxSegment*) pSegments);
 							} );
 
+	if( !pBackend )
+		return nullptr;
+
 	pBackend->retain();
 	return (wax_obj) static_cast<Object*>(pBackend.rawPtr());
 }

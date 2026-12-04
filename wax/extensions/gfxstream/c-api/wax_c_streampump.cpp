@@ -32,6 +32,9 @@ inline StreamPump* getPtr(wax_obj obj) {
 wax_obj wax_createStreamPump()
 {
 	auto p = StreamPump::create();
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }
@@ -42,6 +45,9 @@ wax_obj wax_createStreamPumpWithInputOutput(wax_component input, wax_component o
 	StreamSink_p pOutput(reinterpret_cast<Object*>(output.object), *reinterpret_cast<StreamSink*>(output.pInterface));
 
 	auto p = StreamPump::create(pInput,pOutput);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

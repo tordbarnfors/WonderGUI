@@ -42,6 +42,9 @@ inline StreamBackend* getPtr(wax_obj obj) {
 wax_obj wax_createStreamBackend(wax_obj streamEncoder)
 {
 	auto pObj = StreamBackend::create( static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)));
+	if( !pObj )
+		return nullptr;
+
 	pObj->retain();
 	return static_cast<Object*>(pObj.rawPtr());
 }
@@ -77,6 +80,9 @@ wax_obj wax_createRemoteSurface(wax_obj streamEncoder, const wax_surfaceBP* blue
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 
 	auto p = RemoteSurface::create(pEncoder, bp);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -89,6 +95,9 @@ wax_obj wax_createRemoteSurfaceFromBlob(wax_obj streamEncoder, const wax_surface
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 
 	auto p = RemoteSurface::create(pEncoder, bp, static_cast<Blob*>(reinterpret_cast<Object*>(blob)), pitch );
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -101,6 +110,9 @@ wax_obj	wax_createRemoteSurfaceFromBitmap(wax_obj streamEncoder, wax_obj factory
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 
 	auto p = RemoteSurface::create(pEncoder, bp, pPixels, (PixelFormat) pixelFormat, pitch, (const Color8*) pPalette);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -113,6 +125,9 @@ wax_obj	wax_createRemoteSurfaceFromRawData(wax_obj streamEncoder, wax_obj factor
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 
 	auto p = RemoteSurface::create(pEncoder, bp, pPixels, *(PixelDescription*) pPixelDescription, pitch, (const Color8*) pPalette);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -121,6 +136,9 @@ wax_obj	wax_createRemoteSurfaceFromRawData(wax_obj streamEncoder, wax_obj factor
 wax_obj wax_createRemoteSurfaceFactory(wax_obj streamEncoder)
 {
 	auto p = RemoteSurfaceFactory::create(static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder)));
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -145,6 +163,9 @@ wax_obj wax_createMirrorSurfaceFactory(wax_obj streamEncoder, wax_obj backingSur
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto pBackingFactory = static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(backingSurfaceFactory));
 	auto p = MirrorSurfaceFactory::create(pEncoder, pBackingFactory);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -187,6 +208,9 @@ wax_obj wax_createStreamWarpmapFactory(wax_obj streamEncoder)
 {
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto p = StreamWarpmapFactory::create(pEncoder);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }
@@ -195,6 +219,9 @@ wax_obj wax_createStreamEdgemapFactory(wax_obj streamEncoder)
 {
 	auto pEncoder = static_cast<StreamEncoder*>(reinterpret_cast<Object*>(streamEncoder));
 	auto p = StreamEdgemapFactory::create(pEncoder);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return (wax_obj) static_cast<Object*>(p.rawPtr());
 }

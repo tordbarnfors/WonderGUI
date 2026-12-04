@@ -31,6 +31,9 @@ inline StreamBuffer* getPtr(wax_obj obj) {
 wax_obj wax_createStreamBuffer(int initialCapacity)
 {
 	auto pObj = StreamBuffer::create(initialCapacity);
+	if( !pObj )
+		return nullptr;
+
 	pObj->retain();
 	return static_cast<Object*>(pObj.rawPtr());
 }

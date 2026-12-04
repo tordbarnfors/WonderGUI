@@ -40,6 +40,9 @@ wax_obj wax_createStreamEncoder( const wax_streamEncoderBP* blueprint)
 	bp.sink = 	StreamSink_p(reinterpret_cast<Object*>(blueprint->sink.object), *reinterpret_cast<StreamSink*>(blueprint->sink.pInterface));
 
 	auto pObj = StreamEncoder::create(bp);
+	if( !pObj )
+		return nullptr;
+
 	pObj->retain();
 	return static_cast<Object*>(pObj.rawPtr());
 }

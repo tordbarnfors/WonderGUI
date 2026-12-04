@@ -33,6 +33,9 @@ wax_obj	wax_createStreamLoopWrapper(const void * pBufferBegin, const void * pBuf
 										   wax_setReadPtr_func setReadPtrFunc)
 {
 	auto p = StreamLoopWrapper::create(pBufferBegin, pBufferEnd, getWritePtrFunc, setReadPtrFunc);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 

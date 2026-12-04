@@ -35,6 +35,9 @@ wax_obj wax_createBitmapFont( wax_obj surface, char * pGlyphSpec, wax_obj backup
 	auto pBackupFont = static_cast<Font*>(reinterpret_cast<Object*>(surface));
 	
 	auto p = BitmapFont::create(pSurface, pGlyphSpec, pBackupFont );
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return static_cast<Object*>(p.rawPtr());
 }
