@@ -44,6 +44,24 @@ namespace wg
 
 	class TextStyle;
 
+	//____ CaretSide __________________________________________________________
+	/**
+		Which character the caret belongs with where the direction of the text changes.
+
+		There an offset can be shown in two places: at the end of the text before it or at
+		the beginning of the text after it. Before puts the caret right after the
+		character before it, as after typing it, After right before the character after it.
+		Auto leaves it to the layout, which takes the character more deeply embedded.
+		Where the direction doesn't change, both places are the same.
+	*/
+
+	enum class CaretSide : uint8_t
+	{
+		Auto,
+		Before,
+		After
+	};
+
 	//____ TextItem ___________________________________________________________
 	/**
 		Interface between a text component and its TextLayout.
@@ -67,6 +85,7 @@ namespace wg
 
 		virtual bool		_caretVisible() const = 0;
 		virtual int			_caretOffset() const = 0;
+		virtual CaretSide	_caretSide() const { return CaretSide::Auto; }
 		virtual std::tuple<int,int>	_selectedText() const = 0;		// Begin/end of selection
 		virtual std::tuple<int,int>	_composition() const { return std::make_tuple(0,0); }	// Begin/end of text being composed in an input method.
 
@@ -170,6 +189,21 @@ namespace wg
 		virtual int			caretPrevWord( TextItem * pText, int charOfs ) const = 0;
 		virtual int			caretNextWord( TextItem * pText, int charOfs ) const = 0;
 
+		// The same with the side the caret belongs with, see CaretSide. side is that of the
+		// caret at charOfs, and is set to that of the caret returned.
+
+		virtual int			caretToPos( TextItem * pText, CoordSPX pos, spx& wantedLineOfs, CaretSide& side ) const { side = CaretSide::Auto; return caretToPos(pText, pos, wantedLineOfs); }
+		virtual int			caretUp( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const { side = CaretSide::Auto; return caretUp(pText, charOfs, wantedLineOfs); }
+		virtual int			caretDown( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const { side = CaretSide::Auto; return caretDown(pText, charOfs, wantedLineOfs); }
+		virtual int			caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const { side = CaretSide::Auto; return caretLeft(pText, charOfs, wantedLineOfs); }
+		virtual int			caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const { side = CaretSide::Auto; return caretRight(pText, charOfs, wantedLineOfs); }
+
+		// Where to insert text typed at the caret, so that it shows where the caret is. Where
+		// the direction changes, the place of the caret can be two offsets, and text goes
+		// with the one next to text of its own direction.
+
+		virtual int			insertionOffset( TextItem * pText, int caretOfs, CaretSide side, std::string_view text ) const { return caretOfs; }
+
 		// The character before or after in the text, for erasing. caretLeft() and caretRight()
 		// move on screen, which in right-to-left text is the other way in the text.
 
@@ -187,6 +221,7 @@ namespace wg
 
 		bool				_caretVisible( const TextItem * pText ) const;
 		int					_caretOfs( const TextItem * pText ) const;
+		CaretSide			_caretSide( const TextItem * pText ) const { return pText->_caretSide(); }
 		std::tuple<int,int>	_selection( const TextItem * pText ) const;		// Begin/end of selection
 		std::tuple<int,int>	_composition( const TextItem * pText ) const { return pText->_composition(); }
 

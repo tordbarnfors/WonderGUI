@@ -183,6 +183,24 @@ namespace wax
 #endif
 		}
 
+		//____ firstStrongDirection() _______________________________________
+
+		int firstStrongDirection( std::string_view text )
+		{
+#if WAX_HAS_UNIBREAK
+			int ofs = 0;
+			while( ofs < int(text.size()) )
+			{
+				SBBidiType type = SBCodepointGetBidiType( Utf8::decode(text, ofs) );
+				if( type == SBBidiTypeL )
+					return 0;
+				if( type == SBBidiTypeR || type == SBBidiTypeAL )
+					return 1;
+			}
+#endif
+			return -1;
+		}
+
 		//____ scriptRuns() ___________________________________________________
 
 		void scriptRuns( std::string_view text, std::vector<ScriptRun>& runs )

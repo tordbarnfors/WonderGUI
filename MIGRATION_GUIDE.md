@@ -698,6 +698,13 @@ differently:
   in the text. Backspace and Delete erase backward and forward in the text, through the new
   `TextLayout::caretPrevChar()` and `caretNextChar()`, which a TextLayout of your own gets from
   `caretLeft()` and `caretRight()` unless it has right-to-left text.
+- The caret has a side where the direction changes (`CaretSide`), which `EditableText` keeps,
+  and text typed there goes where the caret is shown. A `TextItem` of your own can give its
+  side with `_caretSide()`, by default `CaretSide::Auto`. `TextLayout` has overloads of
+  `caretToPos()`, `caretUp()`, `caretDown()`, `caretLeft()` and `caretRight()` with the side,
+  and `insertionOffset()`. A TextLayout of your own gets them from the calls without the side.
+- With `autoEllipsis`, a right-to-left line that doesn't fit keeps its beginning, at the right,
+  and gets the ellipsis at the left.
 - Emoji and other color glyphs are drawn in their colors, with the alpha of the text color.
   They were drawn as nothing, or hit an assert in debug builds.
 

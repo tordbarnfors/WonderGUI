@@ -66,14 +66,6 @@ width of the block. `FlowTextLayout` has no block backgrounds yet.
 Tables display as plain text with their pipes, images display their alt text, and raw
 HTML is displayed as text (`MD_FLAG_NOHTML`).
 
-### Text layout: ellipsis cuts right-to-left lines at the wrong end
-
-With `autoEllipsis`, a line that doesn't fit is cut at its right end, where the ellipsis is
-drawn. In a right-to-left paragraph that is where the line begins, so its beginning is cut
-instead of its end.
-
-`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`render()`)
-
 ### Text layout: overwrite caret in right-to-left text
 
 The caret of a character goes from where the caret is, its right edge in right-to-left text,
@@ -81,19 +73,6 @@ and is as wide as the character. The insert caret is right, but an overwrite car
 character before instead of the one it would overwrite.
 
 `wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_caretRect()`)
-
-### Text layout: no caret affinity at a change of direction
-
-Where the direction changes, an offset can be shown at either of two places, at the end of what
-comes before it in the text or at the beginning of what comes after it. The layout puts the caret
-with the character of the higher bidi level, so it is right after Latin letters typed into Arabic
-text. But the editor doesn't remember which side the caret came from, so a caret put at the far
-end of an Arabic word in English text, by clicking or with the arrow keys, has what is typed next
-show up on the other side of the word. Editors with bidi usually keep an affinity (which side) with
-the caret and place it by that.
-
-`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_locateIn()`, `_caretStep()`),
-`wondergui/source/components/wg_editabletext.cpp`
 
 ### Text layout: glyphs are not shaped again where a line wraps
 

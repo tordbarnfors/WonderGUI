@@ -330,6 +330,7 @@ namespace wg
 
 	void EditableText::_clear()
 	{
+		m_editState.caretSide = CaretSide::Auto;
 		m_editState.caretOfs = 0;
 		m_editState.selectOfs = 0;
 		m_editState.wantedOfs = -1;
@@ -772,8 +773,19 @@ namespace wg
 		}
 		else													// Just insert the put content
 		{
+			// Where the direction changes, the text goes where the caret shows for text of its direction.
+
+			int ofs = _layout()->insertionOffset( this, m_editState.caretOfs, m_editState.caretSide, text );
+			if( ofs != m_editState.caretOfs )
+				_moveCaret( ofs, MoveMethod::ApiCall, m_editState.caretSide );
+
 			retVal = insert( m_editState.caretOfs, text );
 		}
+
+		// The caret goes with what was typed.
+
+		if( retVal > 0 && m_editState.caretSide != CaretSide::Before )
+			_moveCaret( m_editState.caretOfs, MoveMethod::ApiCall, CaretSide::Before );
 //		_updateDisplayArea();		// Already done in both replace() and insert().
 
 		return retVal;
@@ -791,8 +803,9 @@ namespace wg
 		if( !m_editState.bCaret )
 			return false;
 
-		int caretOfs = _layout()->caretUp(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		CaretSide side = m_editState.caretSide;
+		int caretOfs = _layout()->caretUp(this, m_editState.caretOfs, m_editState.wantedOfs, side );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, side );
 	}
 
 	//____ caretDown() _________________________________________________________
@@ -802,8 +815,9 @@ namespace wg
 		if( !m_editState.bCaret )
 			return false;
 
-		int caretOfs = _layout()->caretDown(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		CaretSide side = m_editState.caretSide;
+		int caretOfs = _layout()->caretDown(this, m_editState.caretOfs, m_editState.wantedOfs, side );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, side );
 	}
 
 	//____ caretLeft() _________________________________________________________
@@ -813,8 +827,9 @@ namespace wg
 		if( !m_editState.bCaret )
 			return false;
 
-		int caretOfs = _layout()->caretLeft(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		CaretSide side = m_editState.caretSide;
+		int caretOfs = _layout()->caretLeft(this, m_editState.caretOfs, m_editState.wantedOfs, side );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, side );
 	}
 
 	//____ caretRight() ________________________________________________________
@@ -824,8 +839,9 @@ namespace wg
 		if( !m_editState.bCaret )
 			return false;
 
-		int caretOfs = _layout()->caretRight(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		CaretSide side = m_editState.caretSide;
+		int caretOfs = _layout()->caretRight(this, m_editState.caretOfs, m_editState.wantedOfs, side );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, side );
 	}
 
 	//____ caretPageUp() _________________________________________________________
@@ -855,7 +871,7 @@ namespace wg
 			return false;
 
 		int caretOfs = _layout()->caretNextWord(this, m_editState.caretOfs);
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::After );
 	}
 
 	//____ caretPrevWord() _____________________________________________________
@@ -866,7 +882,7 @@ namespace wg
 			return false;
 
 		int caretOfs = _layout()->caretPrevWord(this, m_editState.caretOfs);
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::After );
 	}
 
 	//____ caretEraseNextChar() ________________________________________________
@@ -980,7 +996,7 @@ namespace wg
 			return false;
 
 		int caretOfs = _layout()->caretHome(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::After );
 	}
 
 	//____ caretLineEnd() ______________________________________________________
@@ -991,7 +1007,7 @@ namespace wg
 			return false;
 
 		int caretOfs = _layout()->caretEnd(this, m_editState.caretOfs, m_editState.wantedOfs );
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::Before );
 	}
 
 	//____ caretTextBegin() ____________________________________________________
@@ -1004,7 +1020,7 @@ namespace wg
 		int caretOfs = 0;
 		m_editState.wantedOfs = -1;
 
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::After );
 	}
 
 	//____ caretTextEnd() ______________________________________________________
@@ -1017,7 +1033,7 @@ namespace wg
 		int caretOfs = int(m_text.size());		// Caret placed on terminator char following the string.
 		m_editState.wantedOfs = -1;
 
-		return _moveCaret( caretOfs, MoveMethod::Keyboard );
+		return _moveCaret( caretOfs, MoveMethod::Keyboard, CaretSide::Before );
 	}
 
 	//____ _caretToEnd() __________________________________________________________
@@ -1027,6 +1043,7 @@ namespace wg
 		m_editState.caretOfs = int(m_text.size());		// Caret placed on terminator char following the string.
 		m_editState.selectOfs = m_editState.caretOfs;
 		m_editState.wantedOfs = -1;
+		m_editState.caretSide = CaretSide::Auto;
 		_updateDisplayArea();
 	}
 
@@ -1035,8 +1052,9 @@ namespace wg
 
 	bool EditableText::caretToPos( CoordSPX pos)
 	{
-		int ofs = _layout()->caretToPos(this, pos, m_editState.wantedOfs );
-		return _moveCaret( ofs, MoveMethod::Mouse );
+		CaretSide side;
+		int ofs = _layout()->caretToPos(this, pos, m_editState.wantedOfs, side );
+		return _moveCaret( ofs, MoveMethod::Mouse, side );
 	}
 
 	//____ caretIntoView() ______________________________________________________
@@ -1067,9 +1085,16 @@ namespace wg
 
 	//____ _moveCaret() ______________________________________________
 
-	bool EditableText::_moveCaret( int caretOfs, MoveMethod method )
+	bool EditableText::_moveCaret( int caretOfs, MoveMethod method, CaretSide side )
 	{
 		int selectOfs = m_editState.selectOfs;
+
+		// The layout tells where the caret goes as if it had no side, so with one we
+		// ask for rendering where it is and where it goes ourselves.
+
+		bool bSides = m_editState.bCaret && (side != CaretSide::Auto || m_editState.caretSide != CaretSide::Auto);
+		if( bSides )
+			_requestRender( _layout()->rectForCaret(this) );
 
 		if( method == MoveMethod::ApiCall || (method == MoveMethod::Keyboard && !m_editState.bShiftDown) ||
 			(method == MoveMethod::Mouse && !(m_editState.bShiftDown || m_editState.bButtonDown)) )
@@ -1090,6 +1115,11 @@ namespace wg
 
 		m_editState.caretOfs = caretOfs;
 		m_editState.selectOfs = selectOfs;
+		m_editState.caretSide = side;
+
+		if( bSides )
+			_requestRender( _layout()->rectForCaret(this) );
+
 		_updateDisplayArea();
 
 		return ret;

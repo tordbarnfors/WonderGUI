@@ -67,6 +67,10 @@ public:
 
 	TextLayout *	m_pLayout;
 
+	bool		bCaret = false;
+	int			caretOfs = 0;
+	CaretSide	caretSide = CaretSide::Auto;
+
 private:
 	SizeSPX		_textSize() const override { return m_size; }
 	State		_textState() const override { return State::Default; }
@@ -74,8 +78,9 @@ private:
 
 	const std::string& _text() const override { return m_text; }
 
-	bool		_caretVisible() const override { return false; }
-	int			_caretOffset() const override { return 0; }
+	bool		_caretVisible() const override { return bCaret; }
+	int			_caretOffset() const override { return caretOfs; }
+	CaretSide	_caretSide() const override { return caretSide; }
 	std::tuple<int, int>	_selectedText() const override { return std::make_tuple(0,0); }
 
 	void		_mapperRequestRender() override {}
@@ -1537,6 +1542,61 @@ bool TextSystemTest::bidiTest(std::ostream& output)
 		TEST_ASSERT( last.x < 64 );											// Still right to left, but at the left.
 	}
 
+	// A right-to-left line too long for its canvas keeps its beginning, at the right, and
+	// gets the ellipsis at the left, where it is cut.
+
+	{
+		wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+		SizeI canvasSize(120, 40);
+
+		auto pBackend = SoftBackend::create();
+		addDefaultSoftKernels(pBackend);
+		auto pDevice = GfxDeviceGen2::create(pBackend);
+		auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = canvasSize, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+		auto render = [&]( std::string_view str, std::vector<uint8_t>& pixels )
+		{
+			TestText text( pLayout, pStyle, str, canvasSize*64 );
+
+			pDevice->beginRender();
+			pDevice->beginCanvasUpdate(pCanvas);
+			pDevice->setBlendMode(BlendMode::Replace);
+			pDevice->fill(Color::Black);
+			pDevice->setBlendMode(BlendMode::Blend);
+			pLayout->render(&text, pDevice, RectSPX(0, 0, canvasSize.w*64, canvasSize.h*64));
+			pDevice->endCanvasUpdate();
+			pDevice->endRender();
+
+			auto buffer = pCanvas->allocPixelBuffer();
+			pCanvas->pushPixels(buffer);
+			pixels.resize( canvasSize.w * canvasSize.h );
+			for( int y = 0 ; y < canvasSize.h ; y++ )
+				for( int x = 0 ; x < canvasSize.w ; x++ )
+					pixels[y*canvasSize.w + x] = buffer.pixels[y * buffer.pitch + x*4 + 1];
+			pCanvas->freePixelBuffer(buffer);
+
+			RectSPX last = pLayout->charRect(&text, 6);						// The last letter of the first word.
+			return last.x / 64;
+		};
+
+		std::string shalom = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D";
+		std::vector<uint8_t> word, line;
+		int wordLeft = render( shalom, word );
+		render( shalom + " " + shalom + " " + shalom + " " + shalom + " " + shalom, line );
+
+		int litLeft = 0;
+		for( int y = 0 ; y < canvasSize.h ; y++ )
+		{
+			for( int x = wordLeft ; x < canvasSize.w ; x++ )
+				TEST_ASSERT( word[y*canvasSize.w + x] == line[y*canvasSize.w + x] );		// The first word, as on its own.
+			for( int x = 0 ; x < canvasSize.w / 4 ; x++ )
+				if( line[y*canvasSize.w + x] > 128 )
+					litLeft++;
+		}
+		TEST_ASSERT( litLeft > 0 );												// The ellipsis.
+	}
+
 	return true;
 }
 
@@ -2021,6 +2081,72 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 		TEST_ASSERT( pLayout->charPos(&text, 8).x == a.x );						// Before the a, at its left.
 	}
 
+	// Keeping the side of the caret, stepping right still goes through every place on the
+	// line once. Left of the Arabic word, the end of the space before it and the end of the
+	// word are at the same place: coming from the left the caret goes with the space, coming
+	// from the right with the word. Typed text goes where the caret is shown whatever its
+	// direction: Latin letters after the space, Arabic letters at the end of the word.
+
+	{
+		std::string str = "hello \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 world";		// hello salam world
+		TestText text( pLayout, pStyle, str, canvas );
+		text.bCaret = true;
+
+		auto caretX = [&]() { return pLayout->rectForCaret(&text).x; };
+
+		int autoSteps = 0;
+		spx wanted = -1;
+		for( int ofs = 0 ; ofs < int(str.size()) && autoSteps < 40 ; autoSteps++ )
+			ofs = pLayout->caretRight(&text, ofs, wanted);
+
+		spx spaceRight = pLayout->charRect(&text, 5).x + pLayout->charRect(&text, 5).w;
+		bool bPassedSpace = false;
+
+		CaretSide side = CaretSide::After;
+		text.caretOfs = 0;
+		text.caretSide = side;
+		spx prevX = caretX();
+		int steps = 0;
+		while( steps < 40 )
+		{
+			int ofs = pLayout->caretRight(&text, text.caretOfs, wanted, side);
+			if( ofs == text.caretOfs && side == text.caretSide )
+				break;
+
+			text.caretOfs = ofs;
+			text.caretSide = side;
+			spx x = caretX();
+			TEST_ASSERT( x > prevX );
+			prevX = x;
+			steps++;
+
+			if( !bPassedSpace && std::abs(x - spaceRight) < 64 )
+			{
+				bPassedSpace = true;
+				TEST_ASSERT( ofs == 6 && side == CaretSide::Before );
+				TEST_ASSERT( pLayout->insertionOffset(&text, ofs, side, "x") == 6 );
+				TEST_ASSERT( pLayout->insertionOffset(&text, ofs, side, "\xD8\xA8") == 14 );
+				TEST_ASSERT( pLayout->insertionOffset(&text, ofs, side, " ") == 6 );
+			}
+		}
+		TEST_ASSERT( bPassedSpace );
+		TEST_ASSERT( text.caretOfs == int(str.size()) );
+		TEST_ASSERT( steps == autoSteps );
+
+		// Back to the left of the word from the right of it.
+
+		while( steps-- > 0 )
+		{
+			text.caretOfs = pLayout->caretLeft(&text, text.caretOfs, wanted, side);
+			text.caretSide = side;
+			if( std::abs(caretX() - spaceRight) < 64 )
+				break;
+		}
+		TEST_ASSERT( text.caretOfs == 14 && side == CaretSide::Before );
+		TEST_ASSERT( pLayout->insertionOffset(&text, text.caretOfs, side, "x") == 6 );
+		TEST_ASSERT( pLayout->insertionOffset(&text, text.caretOfs, side, "\xD8\xA8") == 14 );
+	}
+
 	// Backspace erases the character before in the text, whatever the direction.
 
 	auto pBackend = SoftBackend::create();
@@ -2039,9 +2165,11 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 	auto& editor = pEditor->editor;
 	auto pInput = wg::Base::inputHandler();
 
-	const int nativeBackspace = 1001, nativeDelete = 1002;		// Any codes, mapped for the test.
+	const int nativeBackspace = 1001, nativeDelete = 1002, nativeLeft = 1003, nativeRight = 1004;		// Any codes, mapped for the test.
 	pInput->mapKey( nativeBackspace, Key::Backspace );
 	pInput->mapKey( nativeDelete, Key::Delete );
+	pInput->mapKey( nativeLeft, Key::Left );
+	pInput->mapKey( nativeRight, Key::Right );
 
 	auto press = [&]( int nativeKey )
 	{
@@ -2063,8 +2191,35 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 	press( nativeDelete );
 	TEST_ASSERT( editor.text() == "\xD8\xB3\xD9\x85" );								// And the alef after it.
 
+	// Typing at the left end of an Arabic word in English text, reached from the left and
+	// from the right.
+
+	const char * salam = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+	const char * beh = "\xD8\xA8";
+
+	editor.setText( std::string("hello ") + salam + " world" );
+	editor.setCaretOfs(0);
+	for( int i = 0 ; i < 6 ; i++ )
+		press( nativeRight );
+	TEST_ASSERT( editor.caretOfs() == 6 );
+	editor.caretPut("x");
+	editor.caretPut(beh);
+	TEST_ASSERT( editor.text() == std::string("hello x") + salam + beh + " world" );
+	TEST_ASSERT( editor.caretOfs() == 17 );
+
+	editor.setText( std::string("hello ") + salam + " world" );
+	editor.setCaretOfs(6);											// Right of the word, at its beginning.
+	for( int i = 0 ; i < 10 && editor.caretOfs() != 14 && editor.caretOfs() != 5 ; i++ )
+		press( nativeLeft );
+	TEST_ASSERT( editor.caretOfs() == 14 );							// At its end, left of it.
+	editor.caretPut("x");
+	TEST_ASSERT( editor.text() == std::string("hello x") + salam + " world" );
+	TEST_ASSERT( editor.caretOfs() == 7 );
+
 	pInput->unmapKey( nativeBackspace );
 	pInput->unmapKey( nativeDelete );
+	pInput->unmapKey( nativeLeft );
+	pInput->unmapKey( nativeRight );
 
 	wg::Base::inputHandler()->setFocusedWindow(nullptr);
 	return true;

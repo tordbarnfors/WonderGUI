@@ -85,6 +85,12 @@ namespace wax
 
 		void	scriptRuns( std::string_view text, std::vector<ScriptRun>& runs );
 
+		// Direction of the first character of text with a direction of its own: 0 for left to
+		// right, 1 for right to left, -1 if none has, as digits and punctuation, or without
+		// WAX_UNICODE_TEXT.
+
+		int		firstStrongDirection( std::string_view text );
+
 		//.____ Properties ________________________________________________
 
 		bool	isDefaultIgnorable( char32_t codepoint );		// Displayed as nothing unless a font has a glyph for it (joiners, variation selectors, tags...).

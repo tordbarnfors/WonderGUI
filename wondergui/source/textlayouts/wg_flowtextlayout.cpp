@@ -737,7 +737,7 @@ namespace wg
 
 		spx caretX, cellX, cellWidth;
 		bool bRightToLeft;
-		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		_locate( pText, line, charOfs, CaretSide::Auto, caretX, cellX, cellWidth, bRightToLeft );
 
 		spx ofsY = _linePosY(pData, line, _size(pText).h ) + pData->lines[line].base;
 		return CoordSPX(caretX,ofsY);
@@ -755,7 +755,7 @@ namespace wg
 
 		spx caretX, cellX, cellWidth;
 		bool bRightToLeft;
-		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		_locate( pText, line, charOfs, CaretSide::Auto, caretX, cellX, cellWidth, bRightToLeft );
 
 		return RectSPX( cellX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
 	}
@@ -861,6 +861,9 @@ namespace wg
 	//____ _locate() _____________________________________________________________
 	/*
 		Finds where the caret goes for charOfs on a line, and the cell of its character.
+		With a side of Before or After (see CaretSide) the caret goes with the character
+		before or after, if there is one on the line. bRightToLeft is the direction of the
+		character the caret goes with. With Auto it goes like this:
 
 		Between characters of the same direction the caret is between their cells. Where
 		the direction changes the two cells can be far apart on screen, and the caret goes
@@ -875,7 +878,7 @@ namespace wg
 		line, with a cell width of 0.
 	*/
 
-	bool FlowTextLayout::_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
+	bool FlowTextLayout::_locate( const TextItem * pText, int line, int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
 	{
 		const LineInfo * pLine = &_data(pText)->lines[line];
 
@@ -883,11 +886,11 @@ namespace wg
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
-		return _locateIn( pText, pLine, clusters, lineX, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		return _locateIn( pText, pLine, clusters, lineX, charOfs, side, caretX, cellX, cellWidth, bRightToLeft );
 	}
 
 	bool FlowTextLayout::_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
-									int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
+									int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
 	{
 		const TextData * pData = _data(pText);
 
@@ -942,7 +945,9 @@ namespace wg
 			cellX = cur.left;
 			cellWidth = cur.right - cur.left;
 
-			if( prev.pCluster && prev.pCluster->level > cur.pCluster->level )
+			bool bWithPrev = side == CaretSide::Before || (side == CaretSide::Auto && prev.pCluster && prev.pCluster->level > cur.pCluster->level);
+
+			if( prev.pCluster && bWithPrev )
 			{
 				bRightToLeft = prev.pCluster->bRightToLeft;
 				caretX = bRightToLeft ? prev.left : prev.right;
@@ -989,9 +994,11 @@ namespace wg
 
 		const TextData * pData = _data(pText);
 
+		CaretSide side = charOfs == _caretOfs(pText) ? _caretSide(pText) : CaretSide::Auto;
+
 		spx caretX, cellX, cellWidth;
 		bool bRightToLeft;
-		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		_locate( pText, line, charOfs, side, caretX, cellX, cellWidth, bRightToLeft );
 
 		return RectSPX( caretX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
 	}
@@ -1008,9 +1015,20 @@ namespace wg
 		Moves the caret one step left or right on screen, which in right-to-left text is
 		forward or backward in the text the other way around. Past the end of a line it
 		goes to the next line in the order of the text, or the one before.
+
+		The caret goes through the places on the line where it can be, each once, left to
+		right or right to left. Where the direction changes, one place can be at the end of
+		one character and the start of another, even of characters far apart in the text.
+		There the caret goes with the character on the side it comes from: moving right,
+		the one to its left. side is that of the caret at charOfs and is set to that of the
+		caret returned.
+
+		Without bSides the caret has no side but goes where _locate() puts it with Auto,
+		which places it at each place on the line once as well, for callers that don't
+		keep the side.
 	*/
 
-	int FlowTextLayout::_caretStep( const TextItem * pText, int charOfs, bool bRight ) const
+	int FlowTextLayout::_caretStep( const TextItem * pText, int charOfs, CaretSide& side, bool bRight, bool bSides ) const
 	{
 		const TextData * pData = _data(pText);
 
@@ -1025,91 +1043,102 @@ namespace wg
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
-		// Positions the caret can stop at on the line, at the places _locate() puts them,
-		// left to right. Moving right is moving to the next place to the right, so the caret
-		// passes through right-to-left text a letter at a time and never stops twice at the
-		// same place. Of offsets at the same place, as around marks of no width, the one
-		// first in the text is taken.
-
-		std::vector<std::pair<spx,int>> stops;
-
-		auto addStop = [&]( int ofs )
+		if( !clusters.empty() )
 		{
-			spx x, cellX, cellWidth;
-			bool bRtl;
-			_locateIn( pText, pLine, clusters, lineX, ofs, x, cellX, cellWidth, bRtl );
-			stops.push_back( { x, ofs } );
-		};
+			int firstOfs = clusters.front().begin;
+			for( auto& c : clusters )
+				firstOfs = std::min( firstOfs, c.begin );
 
-		for( auto& c : clusters )
-		{
-			int cells[c_maxClusterCells];
-			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+			// All places of the caret on the line: each offset going with the character before
+			// it and with the one after, and whether that character is left of the place.
 
-			for( int cell = 0 ; cell < nbCells ; cell++ )
-				if( cells[cell] <= lastCaretPos )
-					addStop( cells[cell] );
-		}
-
-		bool bHasLast = false;
-		for( auto& stop : stops )
-			if( stop.second == lastCaretPos )
-				bHasLast = true;
-		if( !bHasLast )
-			addStop( lastCaretPos );
-
-		std::sort( stops.begin(), stops.end() );
-
-		// Find where we are: our offset, or the stop nearest the caret if ours was hidden.
-
-		spx caretX, cellX, cellWidth;
-		bool bRightToLeft;
-		_locateIn( pText, pLine, clusters, lineX, charOfs, caretX, cellX, cellWidth, bRightToLeft );
-
-		int idx = -1;
-		for( int i = 0 ; i < int(stops.size()) ; i++ )
-		{
-			if( stops[i].second == charOfs )
+			struct Stop
 			{
-				idx = i;
-				break;
-			}
-			if( idx < 0 || std::abs(stops[i].first - caretX) < std::abs(stops[idx].first - caretX) )
-				idx = i;
-		}
+				spx			x;
+				int			ofs;
+				CaretSide	side;
+				bool		bCharLeft;
+			};
 
-		// Step to the next place, to the offset first in the text there.
-		// Hidden text is passed in the direction we move in the text, as positions on both
-		// sides of it are at the same place.
+			std::vector<Stop> stops;
 
-		if( idx >= 0 )
-		{
-			spx x = stops[idx].first;
-			int next = -1;
-
-			if( bRight )
+			auto addStops = [&]( int ofs )
 			{
-				for( int i = idx + 1 ; i < int(stops.size()) && next < 0 ; i++ )
-					if( stops[i].first > x )
-						next = i;
-			}
-			else
-			{
-				for( int i = idx - 1 ; i >= 0 ; i-- )
+				if( !bSides )
 				{
-					if( stops[i].first < x )
-					{
-						next = i;
-						while( next > 0 && stops[next-1].first == stops[i].first )
-							next--;
-						break;
-					}
+					spx x, cellX, cellWidth;
+					bool bRtl;
+					_locateIn( pText, pLine, clusters, lineX, ofs, CaretSide::Auto, x, cellX, cellWidth, bRtl );
+					stops.push_back( { x, ofs, CaretSide::Auto, false } );
+					return;
+				}
+
+				for( CaretSide s : { CaretSide::Before, CaretSide::After } )
+				{
+					spx x, cellX, cellWidth;
+					bool bRtl;
+					bool bCur = _locateIn( pText, pLine, clusters, lineX, ofs, s, x, cellX, cellWidth, bRtl );
+
+					// The caret is at the start of the character after it, or at the end of the one before.
+
+					bool bWithCur = bCur && (s == CaretSide::After || ofs <= firstOfs);
+					stops.push_back( { x, ofs, s, bWithCur ? bRtl : !bRtl } );
+				}
+			};
+
+			bool bHasLast = false;
+			for( auto& c : clusters )
+			{
+				int cells[c_maxClusterCells];
+				int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+
+				for( int cell = 0 ; cell < nbCells ; cell++ )
+				{
+					if( cells[cell] <= lastCaretPos )
+						addStops( cells[cell] );
+					if( cells[cell] == lastCaretPos )
+						bHasLast = true;
 				}
 			}
 
-			if( next >= 0 )
+			if( !bHasLast )
+				addStops( lastCaretPos );
+
+			// Where we are.
+
+			spx caretX, cellX, cellWidth;
+			bool bRightToLeft;
+			_locateIn( pText, pLine, clusters, lineX, charOfs, bSides ? side : CaretSide::Auto, caretX, cellX, cellWidth, bRightToLeft );
+
+			// The closest place in our direction, going with the character on the side we come from
+			// if there are more there.
+
+			const Stop * pNext = nullptr;
+			for( auto& stop : stops )
 			{
-				int ofs = stops[next].second;
+				if( bRight ? stop.x <= caretX : stop.x >= caretX )
+					continue;
+
+				if( pNext )
+				{
+					if( stop.x != pNext->x )
+					{
+						if( bRight ? stop.x > pNext->x : stop.x < pNext->x )
+							continue;
+					}
+					else if( !bSides || pNext->bCharLeft == bRight || stop.bCharLeft != bRight )
+						continue;
+				}
+				pNext = &stop;
+			}
+
+			if( pNext )
+			{
+				if( bSides )
+					side = pNext->side;
+				int ofs = pNext->ofs;
+				if( ofs == charOfs )
+					return ofs;
 				return ofs > charOfs ? _skipHiddenForward( pData, ofs ) : _skipHiddenBackward( pData, ofs );
 			}
 		}
@@ -1120,9 +1149,21 @@ namespace wg
 		int nbLines = int(pData->lines.size());
 
 		if( bForward )
-			return line + 1 < nbLines ? _skipHiddenForward( pData, pData->lines[line+1].begin ) : charOfs;
+		{
+			if( line + 1 >= nbLines )
+				return charOfs;
+			if( bSides )
+				side = CaretSide::After;
+			return _skipHiddenForward( pData, pData->lines[line+1].begin );
+		}
 		else
-			return line > 0 ? _lastCaretPos( pData, &pData->lines[line-1] ) : charOfs;
+		{
+			if( line == 0 )
+				return charOfs;
+			if( bSides )
+				side = CaretSide::Before;
+			return _lastCaretPos( pData, &pData->lines[line-1] );
+		}
 	}
 
 	//____ _rangeRects() _________________________________________________________
@@ -1341,8 +1382,12 @@ namespace wg
 							bLineHasEllipsis = true;
 
 							// With lineWrap we readjust text for line that gets ellipsis since that might make it all fit.
+							// The ellipsis goes where the line ends, left of right-to-left lines.
 
-							lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
+							if( pLine->level & 1 )
+								lineStart.x = std::min( canvas.x + canvas.w - visualWidth, canvas.x + ellipsisLength + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
+							else
+								lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
 						}
 						else if( lineStart.y + pLine->spacing + pLine->height > clip.y + clip.h )
 						{
@@ -1357,11 +1402,39 @@ namespace wg
 				spx		baseline = lineStart.y + pLine->base;
 				spx		ellipsisX = 0;
 
+				// A right-to-left line keeps what fits from its right, where it begins, and gets
+				// the ellipsis left of that. Clusters are drawn left to right, from firstKept.
+
+				int		firstKept = 0;
+
+				if( bLineHasEllipsis && (pLine->level & 1) )
+				{
+					firstKept = int(clusters.size());
+					ellipsisX = std::min( visualWidth, canvas.x + canvas.w - lineStart.x ) - ellipsisLength;
+
+					for( int k = int(clusters.size()) - 1 ; k >= 0 ; k-- )
+					{
+						const VisualCluster& c = clusters[k];
+						const Segment& seg = * c.pSegment;
+
+						bool bWhitespace = seg.bTab || (!seg.bSubstitute && _isWhitespace(Utf8::codepointAt(text, c.begin)));
+						if( bWhitespace || c.width <= 0 )
+							continue;
+
+						if( lineStart.x + c.x - ellipsisLength < canvas.x )
+							break;
+
+						firstKept = k;
+						ellipsisX = c.x - ellipsisLength;
+					}
+				}
+
 				decorationLines.clear();
 				int lastDecorationLine[2] = { -1, -1 };		// Last underline and strikethrough segment, for merging.
 
-				for( auto& c : clusters )
+				for( int k = firstKept ; k < int(clusters.size()) ; k++ )
 				{
+					const VisualCluster& c = clusters[k];
 					int charOfs = c.begin;
 
 					if( cursor.seek(charOfs) )
@@ -1391,7 +1464,7 @@ namespace wg
 
 					bool bWhitespace = seg.bTab || (!seg.bSubstitute && _isWhitespace(Utf8::codepointAt(text, charOfs)));
 
-					if( !bWhitespace && advance > 0 )
+					if( !bWhitespace && advance > 0 && !(pLine->level & 1) )
 					{
 						if( bLineHasEllipsis && lineX + advance + ellipsisLength > canvas.w - (lineStart.x - canvas.x) )
 							break;
@@ -2591,24 +2664,36 @@ namespace wg
 
 	int FlowTextLayout::caretToPos( TextItem * pText, CoordSPX pos, spx& wantedLineOfs ) const
 	{
+		CaretSide side = CaretSide::Auto;
+		return caretToPos( pText, pos, wantedLineOfs, side );
+	}
+
+	int FlowTextLayout::caretToPos( TextItem * pText, CoordSPX pos, spx& wantedLineOfs, CaretSide& side ) const
+	{
 		wantedLineOfs = -1;
 
 		int line = _lineAtPosY(pText, pos.y, SelectMode::Closest );
-		return  _charAtPosX(pText, line, pos.x, SelectMode::ClosestBegin );
+		return  _charAtPosX(pText, line, pos.x, SelectMode::ClosestBegin, &side );
 	}
 
 	//____ caretUp() ___________________________________________________________
 
 	int FlowTextLayout::caretUp( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
+		CaretSide side = CaretSide::Auto;
+		return caretUp( pText, charOfs, wantedLineOfs, side );
+	}
+
+	int FlowTextLayout::caretUp( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const
+	{
 		int line = charLine(pText, charOfs );
 
 		if( line > 0 )
 		{
 			if( wantedLineOfs == -1 )
-				wantedLineOfs = _charPosX( pText, charOfs );
+				wantedLineOfs = _charPosX( pText, charOfs, side );
 
-			charOfs = _charAtPosX(pText, line-1, wantedLineOfs, SelectMode::ClosestBegin );
+			charOfs = _charAtPosX(pText, line-1, wantedLineOfs, SelectMode::ClosestBegin, &side );
 		}
 		return charOfs;
 	}
@@ -2617,27 +2702,37 @@ namespace wg
 
 	int FlowTextLayout::caretDown( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
+		CaretSide side = CaretSide::Auto;
+		return caretDown( pText, charOfs, wantedLineOfs, side );
+	}
+
+	int FlowTextLayout::caretDown( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const
+	{
 		int line = charLine(pText, charOfs );
 
 		if( line >= 0 && line < int(_data(pText)->lines.size())-1 )
 		{
 			if( wantedLineOfs == -1 )
-				wantedLineOfs = _charPosX( pText, charOfs );
+				wantedLineOfs = _charPosX( pText, charOfs, side );
 
-			charOfs = _charAtPosX(pText, line+1, wantedLineOfs, SelectMode::ClosestBegin );
+			charOfs = _charAtPosX(pText, line+1, wantedLineOfs, SelectMode::ClosestBegin, &side );
 		}
 		return charOfs;
 	}
 
 	//____ caretLeft() _________________________________________________________
 
-	// Hidden runs take no space, so positions on both sides of them look the same.
-	// We step over them so the caret always moves one visible character.
-
 	int FlowTextLayout::caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
 		wantedLineOfs = -1;
-		return _caretStep( pText, charOfs, false );
+		CaretSide side = CaretSide::Auto;
+		return _caretStep( pText, charOfs, side, false, false );
+	}
+
+	int FlowTextLayout::caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const
+	{
+		wantedLineOfs = -1;
+		return _caretStep( pText, charOfs, side, false, true );
 	}
 
 	//____ caretRight() ________________________________________________________
@@ -2645,7 +2740,86 @@ namespace wg
 	int FlowTextLayout::caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs ) const
 	{
 		wantedLineOfs = -1;
-		return _caretStep( pText, charOfs, true );
+		CaretSide side = CaretSide::Auto;
+		return _caretStep( pText, charOfs, side, true, false );
+	}
+
+	int FlowTextLayout::caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const
+	{
+		wantedLineOfs = -1;
+		return _caretStep( pText, charOfs, side, true, true );
+	}
+
+	//____ insertionOffset() ___________________________________________________
+	/*
+		Text typed where the direction changes goes with the character of its own direction
+		at the place of the caret, so that it shows there. With the caret at the left end of
+		an Arabic word in English text, Latin letters go before the word and Arabic letters
+		after it, at its end on the left.
+	*/
+
+	int FlowTextLayout::insertionOffset( TextItem * pText, int caretOfs, CaretSide side, std::string_view text ) const
+	{
+		int direction = Unicode::firstStrongDirection(text);
+		if( direction < 0 )
+			return caretOfs;
+
+		int line = charLine( pText, caretOfs );
+		if( line < 0 )
+			return caretOfs;
+
+		const TextData * pData = _data(pText);
+		const LineInfo * pLine = &pData->lines[line];
+
+		std::vector<VisualCluster> clusters;
+		spx visualWidth = _visualClusters( pText, pLine, clusters );
+		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
+
+		if( clusters.empty() )
+			return caretOfs;
+
+		int firstOfs = clusters.front().begin;
+		for( auto& c : clusters )
+			firstOfs = std::min( firstOfs, c.begin );
+
+		// Direction of the character the caret goes with, -1 if none.
+
+		auto characterDirection = [&]( int ofs, CaretSide s, spx& x )
+		{
+			spx cellX, cellWidth;
+			bool bRtl;
+			bool bCur = _locateIn( pText, pLine, clusters, lineX, ofs, s, x, cellX, cellWidth, bRtl );
+			return (bCur || ofs > firstOfs) ? int(bRtl) : -1;
+		};
+
+		spx caretX;
+		if( characterDirection( caretOfs, side, caretX ) == direction )
+			return caretOfs;
+
+		// Another offset at the same place, with a character of the direction of the text.
+
+		int lastCaretPos = _lastCaretPos( pData, pLine );
+		for( auto& c : clusters )
+		{
+			int cells[c_maxClusterCells];
+			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+
+			for( int cell = 0 ; cell <= nbCells ; cell++ )
+			{
+				int ofs = cell < nbCells ? cells[cell] : c.end;
+				if( ofs > lastCaretPos || ofs == caretOfs )
+					continue;
+
+				for( CaretSide s : { CaretSide::Before, CaretSide::After } )
+				{
+					spx x;
+					if( characterDirection( ofs, s, x ) == direction && x == caretX )
+						return ofs;
+				}
+			}
+		}
+
+		return caretOfs;
 	}
 
 	//____ caretPrevChar() ____________________________________________________
@@ -2902,7 +3076,7 @@ namespace wg
 
 	//____ _charPosX() _________________________________________________________
 
-	spx FlowTextLayout::_charPosX( const TextItem * pText, int charOfs ) const
+	spx FlowTextLayout::_charPosX( const TextItem * pText, int charOfs, CaretSide side ) const
 	{
 		int line = charLine(pText, charOfs);
 		if( line < 0 )
@@ -2910,7 +3084,7 @@ namespace wg
 
 		spx caretX, cellX, cellWidth;
 		bool bRightToLeft;
-		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		_locate( pText, line, charOfs, side, caretX, cellX, cellWidth, bRightToLeft );
 		return caretX;
 	}
 
@@ -2998,8 +3172,14 @@ namespace wg
 
 	//____ _charAtPosX() _______________________________________________________
 
-	int FlowTextLayout::_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode ) const
+	int FlowTextLayout::_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode, CaretSide * pSide ) const
 	{
+		// The caret goes with the character the position is in, at the edge closest.
+
+		CaretSide dummy;
+		CaretSide& side = pSide ? *pSide : dummy;
+		side = CaretSide::Auto;
+
 		const TextData * pData = _data(pText);
 		const LineInfo * pLine = &pData->lines[line];
 
@@ -3034,10 +3214,20 @@ namespace wg
 				int leftOfs = std::min( c.bRightToLeft ? next : cells[cell], lastCaretPos );
 				int rightOfs = std::min( c.bRightToLeft ? cells[cell] : next, lastCaretPos );
 
+				// The side the caret takes at each edge of the cell to go with its character:
+				// before the offset following the cell, after the offset of the cell. Past the
+				// last place of the line it goes with the character before.
+
+				CaretSide leftSide = (c.bRightToLeft || leftOfs < cells[cell]) ? CaretSide::Before : CaretSide::After;
+				CaretSide rightSide = (c.bRightToLeft && rightOfs == cells[cell]) ? CaretSide::After : CaretSide::Before;
+
 				// Left of the line.
 
 				if( bFirst && posX < left )
+				{
+					side = leftSide;
 					return mode == SelectMode::Marked ? -1 : leftOfs;
+				}
 				bFirst = false;
 
 				if( right >= posX )
@@ -3046,7 +3236,13 @@ namespace wg
 					{
 						case SelectMode::ClosestBegin:
 						case SelectMode::ClosestEnd:
-							return posX - left <= right - posX ? leftOfs : rightOfs;
+							if( posX - left <= right - posX )
+							{
+								side = leftSide;
+								return leftOfs;
+							}
+							side = rightSide;
+							return rightOfs;
 						case SelectMode::Closest:
 						case SelectMode::Marked:
 						default:
@@ -3055,7 +3251,10 @@ namespace wg
 				}
 
 				if( &c == &clusters.back() && k == nbCells - 1 )
+				{
+					side = rightSide;
 					return mode == SelectMode::Marked ? -1 : rightOfs;		// Right of the line.
+				}
 			}
 		}
 

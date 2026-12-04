@@ -155,6 +155,7 @@ namespace wg
 
 		virtual bool	_caretVisible() const override { return m_editState.bCaret; }
 		virtual int		_caretOffset() const override { return m_editState.caretOfs; }
+		virtual CaretSide _caretSide() const override { return m_editState.caretSide; }
 		std::tuple<int,int>	_composition() const override { return std::make_tuple(m_compositionBegin, m_compositionBegin + m_compositionLength); }
 
 		void			_setComposition( const std::string& text, int cursor );
@@ -179,7 +180,7 @@ namespace wg
 		};
 
 
-		bool			_moveCaret( int caretOfs, MoveMethod method );
+		bool			_moveCaret( int caretOfs, MoveMethod method, CaretSide side = CaretSide::Auto );
 		void			_updateDisplayArea();
 
 

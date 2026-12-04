@@ -135,6 +135,22 @@ Steps:
      right-to-left text letter by letter, and to the next or previous line in the order of the
      text at the ends of a line. They never stop twice at one place: of offsets at the same
      place, as around a mark of no width, the first in the text is taken.
+   - **The caret has a side** (`CaretSide`, 2026-12-04): which character it goes with where
+     the direction changes, the one before (`Before`) or after (`After`) its offset. `Auto`
+     is the rule of the higher level above. `EditableText` keeps it with the caret: moving
+     right the caret goes with the character on its left, moving left with the one on its
+     right, a click with the character clicked, Home with the first character of the line,
+     End with the last, and typed text with what was typed. `TextItem::_caretSide()` tells
+     the layout, and the `TextLayout` calls that move the caret have overloads that take and
+     return it. The old ones still give what they gave, as they have no side to keep.
+   - **Typed text goes where the caret is shown** (`TextLayout::insertionOffset()`): the
+     place of the caret at the far end of an Arabic word in English text is both the end of
+     the space before the word and the end of the word, two offsets. Text goes with the one
+     next to text of its own direction, by its first strong character, so Latin letters go
+     after the space and Arabic letters at the end of the word. Text without a direction,
+     like digits, goes at the offset of the caret.
+   - **The ellipsis of a right-to-left line is at its left** (2026-12-04): the line keeps what
+     fits from its beginning at the right, and the ellipsis goes left of that.
    - **Erasing goes by the text, not the screen:** Backspace and Delete use
      `TextLayout::caretPrevChar()` and `caretNextChar()`. They used `caretLeft()` and
      `caretRight()`, which in right-to-left text erased the wrong way.

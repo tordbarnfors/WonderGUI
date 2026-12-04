@@ -174,7 +174,7 @@ namespace wg
 		class EditState
 		{
 		public:
-			EditState() : bCaret(false), bShiftDown(false), bButtonDown(false), selectOfs(0), caretOfs(0), wantedOfs(-1) {}
+			EditState() : bCaret(false), bShiftDown(false), bButtonDown(false), selectOfs(0), caretOfs(0), wantedOfs(-1), caretSide(CaretSide::Auto) {}
 
 			bool 			bCaret;			// Set if caret should be displayed.
 			bool			bShiftDown;		// Set if caret is in "selection mode" modifying the selection when moving.
@@ -182,6 +182,7 @@ namespace wg
 			int 			selectOfs;		// Selection is between selectOfs and caretOfs.
 			int				caretOfs;		// End of selection and caret offset (if displaying)
 			spx				wantedOfs;		// Carets wanted offset when skipping between lines. -1 = none set.
+			CaretSide		caretSide;		// The character the caret goes with where the direction of the text changes.
 		};
 	};
 

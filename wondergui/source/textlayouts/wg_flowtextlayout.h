@@ -93,6 +93,13 @@ namespace wg
 		int			caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretPrevChar( TextItem * pText, int charOfs ) const override;
+
+		int			caretToPos( TextItem * pText, CoordSPX pos, spx& wantedLineOfs, CaretSide& side ) const override;
+		int			caretUp( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const override;
+		int			caretDown( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const override;
+		int			caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const override;
+		int			caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs, CaretSide& side ) const override;
+		int			insertionOffset( TextItem * pText, int caretOfs, CaretSide side, std::string_view text ) const override;
 		int			caretNextChar( TextItem * pText, int charOfs ) const override;
 		int			caretHome( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretEnd( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
@@ -317,16 +324,16 @@ namespace wg
 		spx				_linePosX( const LineInfo * pLine, spx canvasWidth ) const;
 		spx				_linePosY( const TextData * pData, int line, spx canvasHeight ) const;
 		spx				_textPosY( const TextData * pData, spx canvasHeight ) const;
-		spx				_charPosX( const TextItem * pText, int charOfs ) const;
+		spx				_charPosX( const TextItem * pText, int charOfs, CaretSide side = CaretSide::Auto ) const;
 		static int		_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells );
 		int				_nextGrapheme( const TextData * pData, int ofs ) const;
 		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const;
 		spx				_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const;
-		bool			_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
+		bool			_locate( const TextItem * pText, int line, int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
 		bool			_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
-								   int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
+								   int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
 		RectSPX			_caretRect( const TextItem * pText, int charOfs ) const;
-		int				_caretStep( const TextItem * pText, int charOfs, bool bRight ) const;
+		int				_caretStep( const TextItem * pText, int charOfs, CaretSide& side, bool bRight, bool bSides ) const;
 		void			_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const;
 		int				_lastCaretPos( const TextData * pData, const LineInfo * pLine ) const;
 		int				_prevGrapheme( const TextData * pData, int ofs ) const;
@@ -351,7 +358,7 @@ namespace wg
 		};
 
 		int				_lineAtPosY( const TextItem * pText, spx posY, SelectMode mode ) const;
-		int				_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode ) const;
+		int				_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode, CaretSide * pSide = nullptr ) const;
 
 		static bool		_isWhitespace( char32_t c ) { return c == ' ' || c == '\t' || c == 0xA0; }
 
