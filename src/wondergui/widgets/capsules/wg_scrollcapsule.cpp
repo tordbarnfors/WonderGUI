@@ -516,6 +516,18 @@ namespace wg
 		m_scale = scale;
 
 		_updateRegions();
+
+		// Our view offsets are in pixels, so they are rescaled to stay the same in points.
+
+		if( scale != oldScale )
+		{
+			float factor = scale / (float) oldScale;
+
+			m_childCanvas.setPos( m_viewRegion.pos() - align((oldView.pos() - oldCanvas.pos()) * factor) );
+			m_startViewOfs = align(m_startViewOfs * factor);
+			m_endViewOfs = align(m_endViewOfs * factor);
+		}
+
 		_childCanvasCorrection();
 
 		if (m_autoScrollAxis == Axis::X)
