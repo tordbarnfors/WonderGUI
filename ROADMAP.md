@@ -85,9 +85,18 @@ Steps:
      positions go through `ClusterWalker`. A cluster of several graphemes, like a ligature,
      is split into cells of the same width that the caret can go between.
    - **Line metrics come from the fonts of the styles,** not the backup fonts, as before.
-   - **Still to do:** shaping again only the paragraphs that changed. Every edit shapes the
-     whole text: with the Debug build, 0.6 ms for 1 KB of text, 4 ms for 10 KB and 42 ms for
-     100 KB (2026-12-03, Intel i5-12500T).
+   - **Edits shape and lay out again only the paragraphs they touch** (2026-12-04). What is
+     before them is kept and what is after them is moved, as nothing in a paragraph depends on
+     text outside it: bidi levels, scripts, Unicode breaks and lines all stop at hard newlines.
+     If the markup changed outside them (as typing `*` in Markdown can) or a newline turned
+     substituted or not, everything is shaped again. Unwrapped lines are kept too when text
+     wraps, for the default size. A test makes hundreds of random edits and compares the text
+     with the same text laid out from scratch after each.
+     Release build, Intel i5-12500T, text of 500 byte paragraphs: typing a letter in 100 KB of
+     plain text takes 0.13 ms (16.6 ms when all was shaped), 0.07 ms in 1 KB. Markdown takes
+     1.3 ms in 100 KB, most of it md4c parsing the whole text again. Setting a whole text of
+     100 KB takes 16-19 ms. A paragraph is still shaped as a whole, so a single paragraph of
+     100 KB without newlines costs as much as the whole text.
 3. **Done:** grapheme clusters for caret and delete, line breaks by UAX #14, words by UAX #29.
    What was decided on the way:
    - **Flags for each byte** (`Shaping::charFlags`): where graphemes, words and lines may

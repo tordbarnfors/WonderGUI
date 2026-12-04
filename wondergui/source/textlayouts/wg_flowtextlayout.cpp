@@ -309,7 +309,7 @@ namespace wg
 
 		if( m_bLineWrap )
 		{
-			pData->defaultSize = _layoutLines( pText, pData, pData->shaping, -1, nullptr );
+			pData->defaultSize = _layoutLines( pText, pData, pData->shaping, -1, &pData->defaultLines );
 			pData->textSize = _layoutLines( pText, pData, pData->shaping, _size(pText).w, &pData->lines );
 		}
 		else
@@ -389,34 +389,56 @@ namespace wg
 		shaping.scale = scale;
 		shaping.state = state;
 
+		_shapeRegion( pText, pData, scale, state, 0, _length(pText), shaping );
+	}
+
+	//____ _shapeRegion() _____________________________________________________
+	/*
+		Shapes the paragraphs from begin to end and appends them to shaping: segments,
+		glyphs, the flags of each byte and the paragraphs with their levels. begin is the
+		beginning of a paragraph and end is the newline that ends one, or the end of the
+		text. Nothing in a paragraph depends on the text outside it.
+	*/
+
+	void FlowTextLayout::_shapeRegion( const TextItem * pText, const TextData * pData, int scale, State state, int regionBegin, int regionEnd, Shaping& shaping ) const
+	{
 		const std::string& text = _text(pText);
 		int len = int(text.size());
+		int regionLen = regionEnd - regionBegin;
 
-		// Where graphemes, words and lines may begin, for the whole text. Hidden markup
-		// takes part, which may make a line break or word boundary more or less next to it.
+		std::string_view region = std::string_view(text).substr(regionBegin, regionLen);
 
-		shaping.charFlags.assign( len, 0 );
-		if( len > 0 )
+		// Where graphemes, words and lines may begin. Hidden markup takes part, which may
+		// make a line break or word boundary more or less next to it.
+
+		size_t flagsBase = shaping.charFlags.size();
+		shaping.charFlags.resize( flagsBase + regionLen, 0 );
+		uint8_t * pFlags = shaping.charFlags.data() + flagsBase;
+
+		if( regionLen > 0 )
 		{
-			std::vector<uint8_t> boundaries( len );
+			std::vector<uint8_t> boundaries( regionLen );
 
-			Unicode::graphemeBoundaries( text, boundaries.data() );
-			for( int i = 0 ; i < len ; i++ )
+			Unicode::graphemeBoundaries( region, boundaries.data() );
+			for( int i = 0 ; i < regionLen ; i++ )
 				if( boundaries[i] )
-					shaping.charFlags[i] |= c_graphemeStart;
+					pFlags[i] |= c_graphemeStart;
 
-			Unicode::wordBoundaries( text, boundaries.data() );
-			for( int i = 0 ; i < len ; i++ )
+			Unicode::wordBoundaries( region, boundaries.data() );
+			for( int i = 0 ; i < regionLen ; i++ )
 				if( boundaries[i] )
-					shaping.charFlags[i] |= c_wordStart;
+					pFlags[i] |= c_wordStart;
 
 			const std::string& language = _baseStyle(pText)->language();
 
 			auto pBreaks = reinterpret_cast<Unicode::LineBreak*>(boundaries.data());
-			Unicode::lineBreaks( text, pBreaks, language.empty() ? nullptr : language.c_str() );
-			for( int i = 0 ; i < len ; i++ )
+			Unicode::lineBreaks( region, pBreaks, language.empty() ? nullptr : language.c_str() );
+			for( int i = 0 ; i < regionLen ; i++ )
 				if( pBreaks[i] != Unicode::LineBreak::None )
-					shaping.charFlags[i] |= c_lineBreak;
+					pFlags[i] |= c_lineBreak;
+
+			if( regionBegin > 0 )
+				pFlags[0] |= c_lineBreak;				// After a newline.
 		}
 
 		// Paragraphs and their bidi levels. Newlines of substituted runs don't end a paragraph,
@@ -435,34 +457,42 @@ namespace wg
 			return nl == std::string::npos ? len : int(nl);
 		};
 
-		std::vector<uint8_t> levels( len );
-		int baseLevel = m_direction == TextDirection::LeftToRight ? 0 : m_direction == TextDirection::RightToLeft ? 1 : -1;
+		std::vector<uint8_t> regionLevels( regionLen );
+		auto levels = [&]( int ofs ) -> uint8_t& { return regionLevels[ofs - regionBegin]; };
 
-		int paragraphBegin = 0;
+		int baseLevel = m_direction == TextDirection::LeftToRight ? 0 : m_direction == TextDirection::RightToLeft ? 1 : -1;
+		size_t firstParagraph = shaping.paragraphs.size();
+
+		int paragraphBegin = regionBegin;
 		while( true )
 		{
-			int paragraphEnd = nextNewline(paragraphBegin);
+			int paragraphEnd = std::min( nextNewline(paragraphBegin), regionEnd );
 
 			int level = Unicode::bidiLevels( std::string_view(text).substr(paragraphBegin, paragraphEnd - paragraphBegin), baseLevel,
-											 levels.data() + paragraphBegin );
+											 regionLevels.data() + (paragraphBegin - regionBegin) );
 			shaping.paragraphs.push_back( { paragraphBegin, uint8_t(level) } );
 
-			if( paragraphEnd >= len )
+			if( paragraphEnd >= regionEnd )
 				break;
 
-			levels[paragraphEnd] = uint8_t(level);
+			levels(paragraphEnd) = uint8_t(level);
 			paragraphBegin = paragraphEnd + 1;
 		}
 
 		auto paragraphLevel = [&]( int ofs )
 		{
-			auto& paragraphs = shaping.paragraphs;
-			auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), ofs, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
-			return it == paragraphs.begin() ? uint8_t(0) : (it-1)->second;
+			auto begin = shaping.paragraphs.begin() + firstParagraph;
+			auto it = std::upper_bound( begin, shaping.paragraphs.end(), ofs, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
+			return it == begin ? uint8_t(0) : (it-1)->second;
 		};
 
 		std::vector<Unicode::ScriptRun> scripts;
-		Unicode::scriptRuns( text, scripts );
+		Unicode::scriptRuns( region, scripts );
+		for( auto& run : scripts )
+		{
+			run.begin += regionBegin;
+			run.end += regionBegin;
+		}
 
 		TextAttr baseAttr;
 		_baseStyle(pText)->exportAttr( state, &baseAttr, scale );
@@ -566,9 +596,9 @@ namespace wg
 					subEnd = std::min( subEnd, scriptIt->end );
 				}
 
-				uint8_t level = levels[pos];
+				uint8_t level = levels(pos);
 				int i = pos + 1;
-				while( i < subEnd && levels[i] == level )
+				while( i < subEnd && levels(i) == level )
 					i++;
 
 				shapeRange( text, pos, i, 0, attr, metrics, level, script );
@@ -609,17 +639,17 @@ namespace wg
 		const auto& runs = pData->markup.runs;
 		int nbRuns = int(runs.size());
 
-		int			partBegin = 0;
-		int			partEnd = 0;
+		int			partBegin = regionBegin;
+		int			partEnd = regionBegin;
 		TextAttr	partAttr;
 
-		int pos = 0;
-		int runIdx = 0;
+		int pos = regionBegin;
+		int runIdx = int( std::upper_bound( runs.begin(), runs.end(), regionBegin, [](int ofs, const Run& run) { return ofs < run.end; } ) - runs.begin() );
 
-		while( pos < len )
+		while( pos < regionEnd )
 		{
 			const Run * pRun = (runIdx < nbRuns && runs[runIdx].begin <= pos) ? &runs[runIdx] : nullptr;
-			int spanEnd = pRun ? std::min(pRun->end, len) : (runIdx < nbRuns ? runs[runIdx].begin : len);
+			int spanEnd = pRun ? std::min(pRun->end, regionEnd) : (runIdx < nbRuns ? std::min(runs[runIdx].begin, regionEnd) : regionEnd);
 
 			if( pRun )
 				runIdx++;
@@ -652,7 +682,7 @@ namespace wg
 				std::string substitute = Utf8::fromCodepoint(pRun->substitute);
 
 				int first = int(shaping.glyphs.size());
-				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size), levels[pRun->begin], 0 );
+				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size), levels(pRun->begin), 0 );
 
 				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
 					shaping.glyphs[i].cluster = pRun->begin;
@@ -1642,7 +1672,201 @@ namespace wg
 
 	void FlowTextLayout::onTextModified( TextItem * pText, int ofs, int charsRemoved, int charsAdded )
 	{
-		_refresh(pText, true, true, true);
+		TextData * pData = _data(pText);
+
+		Markup oldMarkup;
+		std::swap( oldMarkup, pData->markup );
+		_parse( _text(pText), pData->markup );
+
+		// Shape and lay out again only the paragraphs the edit touched if we can.
+
+		int regionBegin, regionEnd, oldRegionEnd;
+		if( !_reshapeEdit( pText, pData, oldMarkup, ofs, charsRemoved, charsAdded, regionBegin, regionEnd, oldRegionEnd ) ||
+			pData->scaleUsed != pData->shaping.scale )
+		{
+			_shape( pText, pData, _scale(pText), _state(pText), pData->shaping );
+			_refresh(pText, false, false, true);
+			return;
+		}
+
+		SizeSPX textSize, defaultSize;
+
+		if( m_bLineWrap )
+		{
+			_relayoutRegion( pText, pData, _size(pText).w, regionBegin, regionEnd, oldRegionEnd, pData->lines );
+			_relayoutRegion( pText, pData, -1, regionBegin, regionEnd, oldRegionEnd, pData->defaultLines );
+			textSize = _linesSize( pData->lines );
+			defaultSize = _linesSize( pData->defaultLines );
+		}
+		else
+		{
+			_relayoutRegion( pText, pData, -1, regionBegin, regionEnd, oldRegionEnd, pData->lines );
+			textSize = defaultSize = _linesSize( pData->lines );
+		}
+
+		pData->matchingHeight = -1;
+
+		if (defaultSize != pData->defaultSize || textSize != pData->textSize)
+		{
+			pData->textSize = textSize;
+			pData->defaultSize = defaultSize;
+			_requestTextResize(pText);
+		}
+
+		_setTextDirty(pText);
+	}
+
+	//____ _reshapeEdit() _______________________________________________________
+	/*
+		Shapes again only the paragraphs an edit touched, keeping the shaping of the others
+		and moving that of those after it. Returns false, having changed nothing, if that
+		can't be done: the shaping is for another scale or state, or the markup changed
+		outside the paragraphs, as typing a '*' in Markdown can.
+	*/
+
+	bool FlowTextLayout::_reshapeEdit( const TextItem * pText, TextData * pData, const Markup& oldMarkup, int ofs, int nRemoved, int nAdded,
+									   int& regionBegin, int& regionEnd, int& oldRegionEnd ) const
+	{
+		Shaping&			shaping = pData->shaping;
+		const std::string&	text = _text(pText);
+		int					len = int(text.size());
+		int					delta = nAdded - nRemoved;
+
+		if( shaping.scale != _scale(pText) || !(shaping.state == _state(pText)) || int(shaping.charFlags.size()) != len - delta )
+			return false;
+
+		if( ofs < 0 || nRemoved < 0 || nAdded < 0 || ofs + nAdded > len )
+			return false;
+
+		// The paragraphs of the edit, between newlines that aren't substituted.
+
+		auto isParagraphEnd = [&]( int i )
+		{
+			if( text[i] != '\n' )
+				return false;
+			const Run * pRun = _runAt(pData, i);
+			return !pRun || !pRun->substitute;
+		};
+
+		int begin = ofs;
+		while( begin > 0 && !isParagraphEnd(begin - 1) )
+			begin--;
+
+		int end = ofs + nAdded;
+		while( end < len && !isParagraphEnd(end) )
+			end++;
+
+		int oldEnd = end - delta;
+		int oldLen = len - delta;
+
+		// They must have been paragraphs before the edit too: Markdown can make a newline
+		// substituted, or not, by what is typed before it.
+
+		auto wasParagraphEnd = [&]( int oldOfs )
+		{
+			auto& runs = oldMarkup.runs;
+			auto it = std::upper_bound( runs.begin(), runs.end(), oldOfs, [](int ofs, const Run& run) { return ofs < run.end; } );
+			return !(it != runs.end() && it->begin <= oldOfs && it->substitute);
+		};
+
+		if( (begin > 0 && !wasParagraphEnd(begin - 1)) || (oldEnd < oldLen && !wasParagraphEnd(oldEnd)) )
+			return false;
+
+		// The markup outside them must be the same, moved after them, as far as shaping goes.
+
+		auto sameRun = []( const Run& a, const Run& b, int shift )
+		{
+			if( a.begin != b.begin + shift || a.end != b.end + shift || a.nbStyles != b.nbStyles ||
+				a.bHidden != b.bHidden || a.substitute != b.substitute )
+				return false;
+			for( int i = 0 ; i < a.nbStyles ; i++ )
+				if( a.styles[i] != b.styles[i] )
+					return false;
+			return true;
+		};
+
+		const auto& newRuns = pData->markup.runs;
+		const auto& oldRuns = oldMarkup.runs;
+
+		size_t nb = 0;
+		while( nb < newRuns.size() && newRuns[nb].end <= begin )
+			nb++;
+		size_t ob = 0;
+		while( ob < oldRuns.size() && oldRuns[ob].end <= begin )
+			ob++;
+		if( nb != ob )
+			return false;
+		for( size_t i = 0 ; i < nb ; i++ )
+			if( !sameRun(newRuns[i], oldRuns[i], 0) )
+				return false;
+
+		size_t na = newRuns.size();
+		while( na > 0 && newRuns[na-1].begin > end )
+			na--;
+		size_t oa = oldRuns.size();
+		while( oa > 0 && oldRuns[oa-1].begin > oldEnd )
+			oa--;
+		if( newRuns.size() - na != oldRuns.size() - oa )
+			return false;
+		for( size_t i = 0 ; i < newRuns.size() - na ; i++ )
+			if( !sameRun(newRuns[na+i], oldRuns[oa+i], delta) )
+				return false;
+
+		// Shape the paragraphs and put them in place of the old ones.
+
+		Shaping region;
+		_shapeRegion( pText, pData, shaping.scale, shaping.state, begin, end, region );
+
+		auto& segments = shaping.segments;
+		auto& glyphs = shaping.glyphs;
+
+		int s0 = int( std::lower_bound( segments.begin(), segments.end(), begin, [](const Segment& seg, int ofs) { return seg.begin < ofs; } ) - segments.begin() );
+		int s1 = int( std::lower_bound( segments.begin(), segments.end(), oldEnd, [](const Segment& seg, int ofs) { return seg.begin < ofs; } ) - segments.begin() );
+
+		int g0 = s0 < int(segments.size()) ? segments[s0].firstGlyph : int(glyphs.size());
+		int g1 = s1 < int(segments.size()) ? segments[s1].firstGlyph : int(glyphs.size());
+		int glyphDelta = int(region.glyphs.size()) - (g1 - g0);
+
+		for( int i = g1 ; i < int(glyphs.size()) ; i++ )
+			glyphs[i].cluster += delta;
+		glyphs.erase( glyphs.begin() + g0, glyphs.begin() + g1 );
+		glyphs.insert( glyphs.begin() + g0, region.glyphs.begin(), region.glyphs.end() );
+
+		for( int i = s1 ; i < int(segments.size()) ; i++ )
+		{
+			Segment& seg = segments[i];
+			seg.begin += delta;
+			seg.end += delta;
+			seg.firstGlyph += glyphDelta;
+			seg.endGlyph += glyphDelta;
+		}
+		for( auto& seg : region.segments )
+		{
+			seg.firstGlyph += g0;
+			seg.endGlyph += g0;
+		}
+		segments.erase( segments.begin() + s0, segments.begin() + s1 );
+		segments.insert( segments.begin() + s0, region.segments.begin(), region.segments.end() );
+
+		shaping.charFlags.erase( shaping.charFlags.begin() + begin, shaping.charFlags.begin() + oldEnd );
+		shaping.charFlags.insert( shaping.charFlags.begin() + begin, region.charFlags.begin(), region.charFlags.end() );
+
+		auto& paragraphs = shaping.paragraphs;
+		int p0 = 0;
+		while( p0 < int(paragraphs.size()) && paragraphs[p0].first < begin )
+			p0++;
+		int p1 = p0;
+		while( p1 < int(paragraphs.size()) && paragraphs[p1].first <= oldEnd )
+			p1++;
+		for( int i = p1 ; i < int(paragraphs.size()) ; i++ )
+			paragraphs[i].first += delta;
+		paragraphs.erase( paragraphs.begin() + p0, paragraphs.begin() + p1 );
+		paragraphs.insert( paragraphs.begin() + p0, region.paragraphs.begin(), region.paragraphs.end() );
+
+		regionBegin = begin;
+		regionEnd = end;
+		oldRegionEnd = oldEnd;
+		return true;
 	}
 
 	//____ onResized() ___________________________________________________________
@@ -1745,7 +1969,7 @@ namespace wg
 
 		if( m_bLineWrap )
 		{
-			defaultSize = _layoutLines( pText, pData, pData->shaping, -1, nullptr );
+			defaultSize = _layoutLines( pText, pData, pData->shaping, -1, &pData->defaultLines );
 			textSize = _layoutLines( pText, pData, pData->shaping, _size(pText).w, &pData->lines );
 		}
 		else
@@ -1794,18 +2018,74 @@ namespace wg
 	SizeSPX FlowTextLayout::_layoutLines( const TextItem * pText, const TextData * pData, const Shaping& shaping,
 										  spx maxLineWidth, std::vector<LineInfo> * pLines ) const
 	{
+		std::vector<LineInfo> temp;
+		std::vector<LineInfo>& lines = pLines ? *pLines : temp;
+
+		lines.clear();
+		_layoutRegion( pText, pData, shaping, maxLineWidth, 0, _length(pText), lines );
+		return _linesSize(lines);
+	}
+
+	//____ _linesSize() ________________________________________________________
+
+	SizeSPX FlowTextLayout::_linesSize( const std::vector<LineInfo>& lines )
+	{
+		SizeSPX size;
+		int nbLines = int(lines.size());
+
+		for( int i = 0 ; i < nbLines ; i++ )
+		{
+			const LineInfo& line = lines[i];
+			size.w = std::max( size.w, line.indent + line.width );
+			size.h += i == nbLines - 1 ? line.height : line.spacing;
+		}
+
+		return alignUp(size);
+	}
+
+	//____ _relayoutRegion() ___________________________________________________
+
+	// Replaces the lines of an edited region, from regionBegin to oldRegionEnd before the
+	// edit and to regionEnd after it, and moves those after it.
+
+	void FlowTextLayout::_relayoutRegion( const TextItem * pText, const TextData * pData, spx maxLineWidth, int regionBegin, int regionEnd,
+										  int oldRegionEnd, std::vector<LineInfo>& lines ) const
+	{
+		int delta = regionEnd - oldRegionEnd;
+
+		auto first = std::lower_bound( lines.begin(), lines.end(), regionBegin, [](const LineInfo& line, int ofs) { return line.begin < ofs; } );
+		auto after = std::upper_bound( first, lines.end(), oldRegionEnd, [](int ofs, const LineInfo& line) { return ofs < line.begin; } );
+
+		for( auto it = after ; it != lines.end() ; ++it )
+		{
+			it->begin += delta;
+			it->end += delta;
+		}
+
+		std::vector<LineInfo> region;
+		_layoutRegion( pText, pData, pData->shaping, maxLineWidth, regionBegin, regionEnd, region );
+
+		auto pos = lines.erase( first, after );
+		lines.insert( pos, region.begin(), region.end() );
+	}
+
+	//____ _layoutRegion() _____________________________________________________
+	/*
+		Lays out the paragraphs from regionBegin to regionEnd, which is a newline or the end
+		of the text, and appends their lines. Lines never span paragraphs, so those of one
+		paragraph only depend on it.
+	*/
+
+	void FlowTextLayout::_layoutRegion( const TextItem * pText, const TextData * pData, const Shaping& shaping, spx maxLineWidth,
+										int regionBegin, int regionEnd, std::vector<LineInfo>& lines ) const
+	{
 		bool bWrap = maxLineWidth >= 0;
 		const std::string& text = _text(pText);
 		int textLen = int(text.size());
 		int scale = shaping.scale;
 
-		if( pLines )
-			pLines->clear();
-
 		Cursor			cursor( this, pText, pData, scale, shaping.state );
 		ClusterWalker	walker( shaping );
-
-		SizeSPX	size;
 
 		spx		maxAscend, maxDescend, maxDescendGap;		// maxDescendGap includes the line gap.
 		spx		eolCaretWidth;
@@ -1853,51 +2133,44 @@ namespace wg
 					break;
 				nl = text.find('\n', pRun->end);
 			}
-			nextNewline = nl == std::string::npos ? textLen : int(nl);
+			nextNewline = (nl == std::string::npos || int(nl) >= regionEnd) ? textLen : int(nl);
 
 			walker.seek(ofs);
 		};
 
-		auto finishLine = [&](int end, spx lineWidth, bool bHardBreak, bool bLastLine)
+		auto finishLine = [&](int end, spx lineWidth, bool bHardBreak)
 		{
 			spx height = maxAscend + maxDescend;
 			spx spacing = align( (maxAscend + maxDescendGap) * (bHardBreak ? m_hardLineSpacing : m_softLineSpacing) );
 
-			if( pLines )
-			{
-				auto& paragraphs = shaping.paragraphs;
-				auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), lineBegin, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
-				uint8_t level = it == paragraphs.begin() ? 0 : (it-1)->second;
+			auto& paragraphs = shaping.paragraphs;
+			auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), lineBegin, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
+			uint8_t level = it == paragraphs.begin() ? 0 : (it-1)->second;
 
-				pLines->push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent, level } );
-			}
-
-			if( indent + lineWidth > size.w )
-				size.w = indent + lineWidth;
-
-			size.h += bLastLine ? height : spacing;
+			lines.push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent, level } );
 		};
 
-		startLine(0, false);
+		startLine(regionBegin, false);
 
 		while( true )
 		{
-			int clusterBeg = walker.valid() ? walker.begin : textLen;
+			bool bCluster = walker.valid() && walker.begin < regionEnd;
+			int clusterBeg = bCluster ? walker.begin : textLen;
 
 			// Handle hard line break
 
 			if( nextNewline < textLen && nextNewline < clusterBeg )
 			{
-				finishLine( nextNewline + 1, width + eolCaretWidth, true, false );
+				finishLine( nextNewline + 1, width + eolCaretWidth, true );
 				startLine( nextNewline + 1, false );
 				continue;
 			}
 
 			// Handle end of text
 
-			if( !walker.valid() )
+			if( !bCluster )
 			{
-				finishLine( textLen + 1, width + eolCaretWidth, true, true );
+				finishLine( regionEnd < textLen ? regionEnd + 1 : textLen + 1, width + eolCaretWidth, true );
 				break;
 			}
 
@@ -1972,7 +2245,7 @@ namespace wg
 
 				if( lineEnd < textLen && text[lineEnd] != '\n' )
 				{
-					finishLine( lineEnd, width + eolCaretWidth, false, false );
+					finishLine( lineEnd, width + eolCaretWidth, false );
 					startLine( lineEnd, true );
 					continue;
 				}
@@ -1980,8 +2253,6 @@ namespace wg
 
 			walker.next();
 		}
-
-		return alignUp(size);
 	}
 
 	//____ _visualClusters() ___________________________________________________

@@ -42,6 +42,14 @@ public:
 		m_pLayout->onTextModified(this, 0, removed, int(m_text.size()));
 	}
 
+	void replace( int ofs, int nRemove, std::string_view text )
+	{
+		m_text.replace( ofs, nRemove, text );
+		m_pLayout->onTextModified(this, ofs, nRemove, int(text.size()));
+	}
+
+	const std::string& text() const { return m_text; }
+
 	void setSize( SizeSPX size )
 	{
 		SizeSPX oldSize = m_size;
@@ -116,6 +124,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(compositionTest);
 	ADD_TEST(spaceTest);
 	ADD_TEST(bidiEditTest);
+	ADD_TEST(editConsistencyTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -2058,5 +2067,78 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 	pInput->unmapKey( nativeDelete );
 
 	wg::Base::inputHandler()->setFocusedWindow(nullptr);
+	return true;
+}
+
+//____ editConsistencyTest() __________________________________________________
+
+// Edits shape again only the paragraphs they touch. After each of many random edits, the
+// text must be laid out exactly as the same text laid out from scratch.
+
+bool TextSystemTest::editConsistencyTest(std::ostream& output)
+{
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 16);
+	auto pBold = WGCREATE(TextStyle, _.font = _loadFont("resources/NotoSans-Bold.ttf", pArabic));
+
+	TextLayout_p layouts[2] = {
+		PlainTextLayout::create( WGBP(PlainTextLayout, _.wrap = true) ),
+		MarkdownTextLayout::create( WGBP(MarkdownTextLayout, _.strong = pBold, _.wrap = true) )
+	};
+
+	const char * snippets[] = { "word ", "\n", "\t", "x", "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 ", "\xF0\x9F\x98\x80",
+								"office ", "**bold** ", "*", "\n\nnew paragraph\n", "e\xCC\x81", "123 " };
+
+	uint32_t seed = 12345;
+	auto random = [&seed]( int n ) { seed = seed * 1103515245 + 12345; return int((seed >> 8) % uint32_t(n)); };
+
+	for( auto& pLayout : layouts )
+	{
+		TestText text( pLayout, pStyle, "First paragraph with some words.\nSecond \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 line.\n\nThird, with a tab:\there.", { 300*64, 1000*64 } );
+
+		for( int step = 0 ; step < 300 ; step++ )
+		{
+			const std::string& str = text.text();
+			int len = int(str.size());
+
+			if( len > 0 && random(3) == 0 )
+			{
+				int ofs = Utf8::alignToCodepoint( str, random(len) );
+				int end = Utf8::alignToCodepoint( str, std::min( len, ofs + 1 + random(12) ) );
+				if( end <= ofs )
+					end = Utf8::next( str, ofs );
+				text.replace( ofs, end - ofs, "" );
+			}
+			else
+			{
+				int ofs = Utf8::alignToCodepoint( str, len > 0 ? random(len + 1) : 0 );
+				text.replace( ofs, 0, snippets[ random( int(sizeof(snippets)/sizeof(snippets[0])) ) ] );
+			}
+
+			TestText fresh( pLayout, pStyle, text.text(), { 300*64, 1000*64 } );
+
+			if( pLayout->defaultSize(&text, 64) != pLayout->defaultSize(&fresh, 64) || text.nbLines() != fresh.nbLines() )
+				output << "DBG layout " << (&pLayout - layouts) << " step " << step << " sizes " << pLayout->defaultSize(&text, 64).w << "x" << pLayout->defaultSize(&text, 64).h << " vs " << pLayout->defaultSize(&fresh, 64).w << "x" << pLayout->defaultSize(&fresh, 64).h << " text '" << text.text() << "'\n";
+			TEST_ASSERT( text.nbLines() == fresh.nbLines() );
+			TEST_ASSERT( pLayout->defaultSize(&text, 64) == pLayout->defaultSize(&fresh, 64) );
+
+			for( int line = 0 ; line < text.nbLines() ; line++ )
+				TEST_ASSERT( pLayout->lineBegin(&text, line) == pLayout->lineBegin(&fresh, line) && pLayout->lineEnd(&text, line) == pLayout->lineEnd(&fresh, line) );
+
+			const std::string& now = text.text();
+			for( int ofs = 0 ; ofs <= int(now.size()) ; ofs = ofs < int(now.size()) ? Utf8::next(now, ofs) : ofs + 1 )
+			{
+				if( pLayout->charRect(&text, ofs) != pLayout->charRect(&fresh, ofs) )
+				{
+					output << "Step " << step << ", offset " << ofs << " differs in: '" << now << "'\n";
+					TEST_ASSERT( false );
+				}
+			}
+		}
+	}
+
 	return true;
 }

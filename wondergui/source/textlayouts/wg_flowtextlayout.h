@@ -279,6 +279,7 @@ namespace wg
 			Markup					markup;
 			Shaping					shaping;
 			std::vector<LineInfo>	lines;
+			std::vector<LineInfo>	defaultLines;		// Lines without wrapping, for the default size, kept if text wraps.
 			int			scaleUsed = 0;			// Scale used for calculating defaultSize and textSize.
 			SizeSPX		defaultSize = {-1,-1};
 			SizeSPX		textSize = {-1,-1};
@@ -293,6 +294,14 @@ namespace wg
 
 		void			_refresh( TextItem * pText, bool bReparse, bool bReshape, bool bAllowRequestResize );
 		void			_shape( const TextItem * pText, const TextData * pData, int scale, State state, Shaping& shaping ) const;
+		void			_shapeRegion( const TextItem * pText, const TextData * pData, int scale, State state, int begin, int end, Shaping& shaping ) const;
+		bool			_reshapeEdit( const TextItem * pText, TextData * pData, const Markup& oldMarkup, int ofs, int nRemoved, int nAdded,
+									  int& regionBegin, int& regionEnd, int& oldRegionEnd ) const;
+		void			_layoutRegion( const TextItem * pText, const TextData * pData, const Shaping& shaping, spx maxLineWidth,
+									   int regionBegin, int regionEnd, std::vector<LineInfo>& lines ) const;
+		void			_relayoutRegion( const TextItem * pText, const TextData * pData, spx maxLineWidth, int regionBegin, int regionEnd,
+										 int oldRegionEnd, std::vector<LineInfo>& lines ) const;
+		static SizeSPX	_linesSize( const std::vector<LineInfo>& lines );
 		SizeSPX			_layoutLines( const TextItem * pText, const TextData * pData, int scale, State state, spx maxLineWidth, std::vector<LineInfo> * pLines ) const;
 		SizeSPX			_layoutLines( const TextItem * pText, const TextData * pData, const Shaping& shaping, spx maxLineWidth, std::vector<LineInfo> * pLines ) const;
 
