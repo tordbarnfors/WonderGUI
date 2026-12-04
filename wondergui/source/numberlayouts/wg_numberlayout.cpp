@@ -78,7 +78,7 @@ namespace wg
 					const ShapedGlyph& glyph = glyphs[i];
 
 					GlyphBitmap bitmap;
-					if( run.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
+					if( !Unicode::isSpace( Utf8::codepointAt(segment.text, glyph.cluster) ) && run.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
 					{
 						if( bitmap.bColor != bColorTint )				// Glyphs with colors of their own only take the alpha of the text.
 						{

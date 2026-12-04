@@ -91,8 +91,8 @@ namespace wax
 	//____ shape() ____________________________________________________________
 
 	// For fonts that don't shape: one glyph per character, with kerning added to the
-	// advance of the glyph to the left. Spaces get the whitespace advance even if the
-	// font has no glyph for them.
+	// advance of the glyph to the left. Spaces get the whitespace advance and no glyph,
+	// as do other space characters the font has no glyph for.
 
 	void Font::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
 	{
@@ -108,7 +108,7 @@ namespace wax
 
 			char32_t c = Utf8::decode(spec.text, ofs);
 
-			if( c == ' ' || c == 0xA0 )
+			if( Unicode::isSpace(c) && (c == ' ' || c == 0xA0 || glyphId(c) == 0) )
 			{
 				if( whitespaceAdvance < 0 )
 					whitespaceAdvance = metrics(spec.size).whitespaceAdvance;
@@ -140,10 +140,11 @@ namespace wax
 	/*
 		Shapes with this font and its backup fonts. The font is chosen for each
 		grapheme cluster: the first that has glyphs for all its characters, apart from
-		the default ignorable ones, which stay with the font before them. Spaces are
-		taken from the first font with them too, as fonts for emoji or symbols can have
-		spaces of another width. Clusters that no font has are shown as the missing
-		glyph of the first font that has one.
+		the default ignorable ones, which stay with the font before them. Every font has
+		spaces, from glyphs or from its whitespace advance, so spaces are taken from the
+		first font, as fonts for emoji or symbols can have spaces of another width, and
+		are never missing. Clusters that no font has are shown as the missing glyph of
+		the first font that has one.
 
 		Clusters next to each other with the same font are shaped together. The
 		glyphs come in visual order, so for right-to-left text the runs of the last
@@ -216,12 +217,14 @@ namespace wax
 					bOnlyIgnorable = false;
 			}
 
+			// Every font has spaces: those without glyphs for them give them the advance of a space.
+
 			auto hasAll = [&]( Font * pFont )
 			{
 				for( int ofs = clusterBeg ; ofs < clusterEnd ; )
 				{
 					char32_t c = Utf8::decode(text, ofs);
-					if( !Unicode::isDefaultIgnorable(c) && pFont->glyphId(c) == 0 )
+					if( !Unicode::isDefaultIgnorable(c) && !Unicode::isSpace(c) && pFont->glyphId(c) == 0 )
 						return false;
 				}
 				return true;

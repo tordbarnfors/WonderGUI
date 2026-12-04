@@ -400,9 +400,9 @@ namespace wax
 		{
 			uint32_t chr = _parseChar(p);
 
-			if( chr <= 32 )
+			if( chr <= 32 || chr == 0xA0 )
 			{
-				if( chr == 32 )	// SPACE
+				if( chr == 32 || chr == 0xA0 )	// SPACE, NO-BREAK SPACE
 					pos.x += metrics.whitespaceAdvance;
 				else if( chr == 10 )	// LF
 				{
@@ -582,9 +582,9 @@ namespace wax
 		{
 			uint32_t chr = _parseChar(p);
 
-			if( chr <= 32 )
+			if( chr <= 32 || chr == 0xA0 )
 			{
-				if( chr == 32 )	// SPACE
+				if( chr == 32 || chr == 0xA0 )	// SPACE, NO-BREAK SPACE
 					pos.x += metrics.whitespaceAdvance;
 				else if( chr == 10 )	// LF
 				{

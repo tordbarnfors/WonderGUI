@@ -26,6 +26,8 @@
 #include <wax_surface.h>
 #include <wax_surfacefactory.h>
 #include <wax_util.h>
+#include <wax_unicode.h>
+#include <wax_utf8.h>
 
 
 #include <ft2build.h>
@@ -296,6 +298,16 @@ namespace wax
 			pOut[i].advance	= align( pPos[i].x_advance );
 			pOut[i].offsetX	= align( pPos[i].x_offset );
 			pOut[i].offsetY	= align( -pPos[i].y_offset );
+
+			// A space the font has no glyph for, not even through HarfBuzz's fallback for
+			// spaces, gets the advance of a space instead of the missing glyph.
+
+			if( pOut[i].id == 0 && Unicode::isSpace( Utf8::codepointAt(spec.text, pOut[i].cluster) ) )
+			{
+				pOut[i].advance = pSize->metrics.whitespaceAdvance;
+				pOut[i].offsetX = 0;
+				pOut[i].offsetY = 0;
+			}
 		}
 	}
 

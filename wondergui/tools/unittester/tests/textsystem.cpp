@@ -114,6 +114,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(fontFeatureTest);
 	ADD_TEST(variableFontTest);
 	ADD_TEST(compositionTest);
+	ADD_TEST(spaceTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1878,5 +1879,80 @@ bool TextSystemTest::compositionTest(std::ostream& output)
 
 	pInput->setFocusedWindow(nullptr);
 	wg::Base::setDefaultStyle(pOldDefault);
+	return true;
+}
+
+//____ spaceTest() ____________________________________________________________
+
+bool TextSystemTest::spaceTest(std::ostream& output)
+{
+	auto pFactory = SoftSurfaceFactory::create();
+	wg::Base::setDefaultSurfaceFactory( pFactory );
+
+	// SysFont has no glyph for space. Spaces take its whitespace advance and draw nothing,
+	// also with a backup font that has a space of its own.
+
+	auto pNoto = _loadFont("resources/NotoSans-Regular.ttf");
+	auto pSys = SysFont::create( pFactory, pNoto );
+	TEST_ASSERT( pSys->glyphId(' ') == 0 );
+
+	spx whitespace = pSys->metrics(14*64).whitespaceAdvance;
+
+	for( const char * pText : { "a b", "a\xC2\xA0" "b", "a\xE2\x80\x83" "b" } )			// Space, no-break space, em space.
+	{
+		std::vector<ShapedGlyph> glyphs;
+		std::vector<GlyphRun> runs;
+		ShapeSpec spec;
+		spec.text = pText;
+		spec.end = int(strlen(pText));
+		spec.size = 14*64;
+		pSys->shapeWithFallback(spec, glyphs, runs);
+
+		TEST_ASSERT( runs.size() == 1 && runs[0].pFont == pSys );
+		TEST_ASSERT( glyphs.size() == 3 );
+		TEST_ASSERT( glyphs[1].id == 0 && glyphs[1].advance == whitespace );
+	}
+
+	// Drawn, spaces add nothing: "a  b" lights the same pixels as "ab", moved apart.
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pSys, _.size = 14);
+	auto pLayout = PlainTextLayout::create();
+
+	SizeI canvasSize(120, 30);
+
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+	auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = canvasSize, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+	auto litPixels = [&]( std::string_view str )
+	{
+		TestText text( pLayout, pStyle, str, canvasSize*64 );
+
+		pDevice->beginRender();
+		pDevice->beginCanvasUpdate(pCanvas);
+		pDevice->setBlendMode(BlendMode::Replace);
+		pDevice->fill(Color::Black);
+		pDevice->setBlendMode(BlendMode::Blend);
+		pLayout->render(&text, pDevice, RectSPX(0, 0, canvasSize.w*64, canvasSize.h*64));
+		pDevice->endCanvasUpdate();
+		pDevice->endRender();
+
+		auto buffer = pCanvas->allocPixelBuffer();
+		pCanvas->pushPixels(buffer);
+		int lit = 0;
+		for( int y = 0 ; y < canvasSize.h ; y++ )
+			for( int x = 0 ; x < canvasSize.w ; x++ )
+				if( buffer.pixels[y * buffer.pitch + x*4 + 1] > 128 )
+					lit++;
+		pCanvas->freePixelBuffer(buffer);
+		return lit;
+	};
+
+	int ab = litPixels("ab");
+	TEST_ASSERT( ab > 0 );
+	TEST_ASSERT( litPixels("a  b") == ab );
+	TEST_ASSERT( litPixels("a\xC2\xA0\xE2\x80\x83" "b") == ab );
+
 	return true;
 }

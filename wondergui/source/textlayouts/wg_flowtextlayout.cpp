@@ -1294,9 +1294,12 @@ namespace wg
 					}
 
 					// Glyphs of right-to-left text are stored in the order of the text, so drawn last first.
+					// Spaces are shaped, as their neighbours may depend on them, but have nothing to draw.
+
+					bool bSpace = seg.bTab || (!seg.bSubstitute && Unicode::isSpace(Utf8::codepointAt(text, charOfs)));
 
 					spx glyphX = lineStart.x + lineX;
-					for( int n = 0 ; n < c.endGlyph - c.firstGlyph ; n++ )
+					for( int n = 0 ; !bSpace && n < c.endGlyph - c.firstGlyph ; n++ )
 					{
 						const ShapedGlyph& glyph = glyphs[ c.bRightToLeft ? c.endGlyph - 1 - n : c.firstGlyph + n ];
 

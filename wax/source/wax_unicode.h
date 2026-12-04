@@ -89,10 +89,19 @@ namespace wax
 
 		bool	isDefaultIgnorable( char32_t codepoint );		// Displayed as nothing unless a font has a glyph for it (joiners, variation selectors, tags...).
 		bool	isWordChar( char32_t codepoint );				// Letters, marks, numbers and connectors like '_', which make up words.
+		inline bool	isSpace( char32_t codepoint );				// Space separators (Zs), like space, no-break space and em space. Not tabs or line breaks.
 
 		//.____ Misc ______________________________________________________
 
 		bool	hasUnicodeRules();								// True if built with WAX_UNICODE_TEXT.
+	}
+
+	//____ Unicode::isSpace() ________________________________________________
+
+	inline bool Unicode::isSpace( char32_t c )
+	{
+		return	c == 0x20 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
+				c == 0x202F || c == 0x205F || c == 0x3000;
 	}
 
 } // namespace wax

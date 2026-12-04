@@ -141,8 +141,14 @@ Steps:
    - **Color glyphs only take the alpha of the text color,** in layouts, `NumberLayout` and
      `Printer`.
    - **Emoji presentation:** U+FE0F after a character asks for a font with colors among the
-     fallback fonts, U+FE0E for one without. Spaces are taken from the first font with them,
-     not the font before, as emoji fonts can have spaces of another width.
+     fallback fonts, U+FE0E for one without.
+   - **Spaces belong to the font of the text** (2026-12-04, after Tord found bitmap fonts
+     drawing a glyph for them): every font counts as having space characters, from a glyph or
+     its whitespace advance, so spaces are never shown as the missing glyph and never take the
+     width of a backup font, such as the wide spaces of emoji fonts. They are kept in the
+     shaped text, as HarfBuzz uses them as context (kerning against a space, the forms of
+     Arabic letters next to one) and the caret needs them, but layouts don't draw them.
+     `Unicode::isSpace()` is the space separators (Zs).
 6. OpenType features and language in `TextStyle`, variable fonts, IME composition.
    - **Features are given by their OpenType tags** with a value (Tord, 2026-12-03), like
      `tnum` = 1 or `liga` = 0, rather than named flags, so every feature of a font can be used.
