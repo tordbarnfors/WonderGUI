@@ -82,6 +82,19 @@ character before instead of the one it would overwrite.
 
 `wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_caretRect()`)
 
+### Text layout: no caret affinity at a change of direction
+
+Where the direction changes, an offset can be shown at either of two places, at the end of what
+comes before it in the text or at the beginning of what comes after it. The layout puts the caret
+with the character of the higher bidi level, so it is right after Latin letters typed into Arabic
+text. But the editor doesn't remember which side the caret came from, so a caret put at the far
+end of an Arabic word in English text, by clicking or with the arrow keys, has what is typed next
+show up on the other side of the word. Editors with bidi usually keep an affinity (which side) with
+the caret and place it by that.
+
+`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_locateIn()`, `_caretStep()`),
+`wondergui/source/components/wg_editabletext.cpp`
+
 ### Text layout: glyphs are not shaped again where a line wraps
 
 Text is shaped a paragraph at a time and lines are broken between its glyphs. A word broken
