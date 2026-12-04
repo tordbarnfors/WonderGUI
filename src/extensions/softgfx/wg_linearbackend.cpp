@@ -1302,6 +1302,25 @@ namespace wg
 
 	void LinearBackend::_dummyLinearStraightBlit(uint8_t * pDst, int destPitch, int width, int height, CoordI pos, const Transform& matrix, CoordI patchPos, StraightBlitOp_p pPassOneOp)
 	{
+		if (m_blendMode == BlendMode::Ignore)
+			return;
+
+		char errorMsg[1024];
+
+		if (m_pBlitSource == nullptr)
+		{
+			snprintf(errorMsg, 1024, "Failed blit operation. Blit source is not set.");
+		}
+		else
+		{
+			snprintf(errorMsg, 1024, "Failed blit operation. LinearBackend is missing straight blit kernel for:\n source format = %s\n tile = %s\n tint mode = %s\n blend mode = %s\n, dest format = %s\n", toString(m_pBlitSource->softFormat()),
+				m_pBlitSource->isTiling() ? "true" : "false",
+				toString(m_colTrans.mode),
+				toString(m_blendMode),
+				toString(m_canvasSoftFormat));
+		}
+
+		GfxBase::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
 	}
 
 
@@ -1382,6 +1401,27 @@ namespace wg
 
 	void LinearBackend::_dummyLinearTransformBlit(uint8_t * pDst, int destPitch, int width, int height, BinalCoord pos, const binalInt transformMatrix[2][2], CoordI patchPos, TransformBlitOp_p pPassOneOp)
 	{
+		if (m_blendMode == BlendMode::Ignore)
+			return;
+
+		char errorMsg[1024];
+
+		if (m_pBlitSource == nullptr)
+		{
+			snprintf(errorMsg, 1024, "Failed blit operation. Blit source is not set.");
+		}
+		else
+		{
+			snprintf(errorMsg, 1024, "Failed blit operation. LinearBackend is missing transform blit kernel for:\n source format = %s\n tile = %s\n sample method = %s\n tint mode = %s\n blend mode = %s\n, dest format = %s\n",
+				toString(m_pBlitSource->softFormat()),
+				m_pBlitSource->isTiling() ? "true" : "false",
+				toString(m_pBlitSource->sampleMethod()),
+				toString(m_colTrans.mode),
+				toString(m_blendMode),
+				toString(m_canvasSoftFormat));
+		}
+
+		GfxBase::throwError(ErrorLevel::SilentError, ErrorCode::RenderFailure, errorMsg, this, &TYPEINFO, __func__, __FILE__, __LINE__);
 	}
 
 
