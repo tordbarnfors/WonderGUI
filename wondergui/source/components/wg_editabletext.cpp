@@ -883,7 +883,7 @@ namespace wg
 		}
 		else if( m_editState.caretOfs < int(m_text.size()) )
 		{
-			int next = _layout()->caretRight( this, m_editState.caretOfs, m_editState.wantedOfs );
+			int next = _layout()->caretNextChar( this, m_editState.caretOfs );
 			erase( m_editState.caretOfs, next - m_editState.caretOfs );
 			return true;
 		}
@@ -912,7 +912,7 @@ namespace wg
 		}
 		else
 		{
-			int prev = _layout()->caretLeft( this, caretOfs, m_editState.wantedOfs );
+			int prev = _layout()->caretPrevChar( this, caretOfs );
 			erase(prev, caretOfs - prev);
 			return true;
 		}

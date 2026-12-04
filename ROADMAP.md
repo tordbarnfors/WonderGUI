@@ -116,12 +116,23 @@ Steps:
    - **West and East of the placement are where lines begin and end,** so right-to-left
      paragraphs align right with the default placement, as in other toolkits ("start" and
      "end" in CSS). To be confirmed with Tord.
-   - **The caret goes at the leading edge of its character** (its right edge in right-to-left
-     text), or the trailing edge of the character before at the end of a line. Each offset
-     has one place, so left and right move to the next place on screen, through right-to-left
-     text letter by letter, and to the next or previous line in the order of the text at the
-     ends of a line. Where two offsets share a place, as around a mark of zero width, a step
-     doesn't move the caret on screen.
+   - **The caret goes with the character of the higher bidi level** where the direction
+     changes (2026-12-04, after Tord's testing): the leading edge of the character at its
+     offset, or the trailing edge of the character before if that one is more deeply
+     embedded. So the caret stays right after Latin letters typed into Arabic text, and the
+     two ends of an Arabic word in English text are two places, not one place twice. Before,
+     it always went at the leading edge of the character at its offset.
+   - **Left and right move on screen,** to the next place to the right or left, through
+     right-to-left text letter by letter, and to the next or previous line in the order of the
+     text at the ends of a line. They never stop twice at one place: of offsets at the same
+     place, as around a mark of no width, the first in the text is taken.
+   - **Erasing goes by the text, not the screen:** Backspace and Delete use
+     `TextLayout::caretPrevChar()` and `caretNextChar()`. They used `caretLeft()` and
+     `caretRight()`, which in right-to-left text erased the wrong way.
+   - **A space between Arabic and English text takes the direction of the paragraph,** as the
+     bidi algorithm says, so in an English line it is on the right of the Arabic, and a Latin
+     letter typed into an Arabic word in English text splits it in two parts that swap sides.
+     Browsers do the same. U+200F (right-to-left mark) after the space keeps it with Arabic.
    - **Selections are drawn as the cells they cover,** so a selection across a change of
      direction can be in two or more pieces on a line.
    - Bidi made an edit about 7% slower: 0.75 ms for 1 KB, 6.3 ms for 10 KB and 57 ms for 100 KB

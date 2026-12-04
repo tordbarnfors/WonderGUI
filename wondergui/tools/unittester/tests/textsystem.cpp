@@ -115,6 +115,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(variableFontTest);
 	ADD_TEST(compositionTest);
 	ADD_TEST(spaceTest);
+	ADD_TEST(bidiEditTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1954,5 +1955,108 @@ bool TextSystemTest::spaceTest(std::ostream& output)
 	TEST_ASSERT( litPixels("a  b") == ab );
 	TEST_ASSERT( litPixels("a\xC2\xA0\xE2\x80\x83" "b") == ab );
 
+	return true;
+}
+
+//____ bidiEditTest() _________________________________________________________
+
+bool TextSystemTest::bidiEditTest(std::ostream& output)
+{
+	if( !Unicode::hasUnicodeRules() )
+		return true;
+
+	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+	auto pLayout = PlainTextLayout::create();
+
+	SizeSPX canvas( 600*64, 100*64 );
+
+	// Moving right through an Arabic word in English text, the caret moves each step and
+	// gets to the end.
+
+	{
+		std::string str = "hello \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 world";		// hello salam world
+		TestText text( pLayout, pStyle, str, canvas );
+
+		spx wanted = -1;
+		int ofs = 0;
+		spx prevX = pLayout->charPos(&text, 0).x;
+		int steps = 0;
+		while( ofs < int(str.size()) && steps < 40 )
+		{
+			ofs = pLayout->caretRight(&text, ofs, wanted);
+			spx x = pLayout->charPos(&text, ofs).x;
+			TEST_ASSERT( x > prevX );
+			prevX = x;
+			steps++;
+		}
+		TEST_ASSERT( ofs == int(str.size()) );
+	}
+
+	// Latin letters typed into Arabic text: the caret is right after the last letter
+	// typed, where the next one goes.
+
+	{
+		std::string str = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85" "abc \xD8\xB9\xD9\x84\xD9\x8A";		// salam abc ali
+		TestText text( pLayout, pStyle, str, canvas );
+
+		RectSPX c = pLayout->charRect(&text, 10);
+		TEST_ASSERT( pLayout->charPos(&text, 11).x == c.x + c.w );
+
+		RectSPX a = pLayout->charRect(&text, 8);
+		TEST_ASSERT( pLayout->charPos(&text, 8).x == a.x );						// Before the a, at its left.
+	}
+
+	// Backspace erases the character before in the text, whatever the direction.
+
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+	auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = {600,50}, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+	auto pRoot = RootPanel::create( WGBP(RootPanel, _.canvasSurface = pCanvas, _.gfxDevice = pDevice) );
+	auto pEditor = TextEditor::create( WGBP(TextEditor, _.editor.style = pStyle) );
+	pRoot->slot = pEditor;
+
+	wg::Base::inputHandler()->setFocusedWindow(pRoot);
+	pEditor->grabFocus();
+	wg::Base::msgRouter()->dispatch();
+
+	auto& editor = pEditor->editor;
+	auto pInput = wg::Base::inputHandler();
+
+	const int nativeBackspace = 1001, nativeDelete = 1002;		// Any codes, mapped for the test.
+	pInput->mapKey( nativeBackspace, Key::Backspace );
+	pInput->mapKey( nativeDelete, Key::Delete );
+
+	auto press = [&]( int nativeKey )
+	{
+		pInput->setKey( nativeKey, true );
+		pInput->setKey( nativeKey, false );
+		wg::Base::msgRouter()->dispatch();
+	};
+
+	editor.setText("\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85" "abc \xD8\xB9\xD9\x84\xD9\x8A");
+	editor.setCaretOfs(11);
+	press( nativeBackspace );
+	TEST_ASSERT( editor.text() == "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85" "ab \xD8\xB9\xD9\x84\xD9\x8A" );
+	TEST_ASSERT( editor.caretOfs() == 10 );
+
+	editor.setText("\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85");						// salam
+	editor.setCaretOfs(4);
+	press( nativeBackspace );
+	TEST_ASSERT( editor.text() == "\xD8\xB3\xD8\xA7\xD9\x85" );					// The lam before the caret is gone.
+	press( nativeDelete );
+	TEST_ASSERT( editor.text() == "\xD8\xB3\xD9\x85" );								// And the alef after it.
+
+	pInput->unmapKey( nativeBackspace );
+	pInput->unmapKey( nativeDelete );
+
+	wg::Base::inputHandler()->setFocusedWindow(nullptr);
 	return true;
 }

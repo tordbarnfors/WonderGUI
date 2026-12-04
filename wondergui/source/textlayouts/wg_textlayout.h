@@ -170,6 +170,12 @@ namespace wg
 		virtual int			caretPrevWord( TextItem * pText, int charOfs ) const = 0;
 		virtual int			caretNextWord( TextItem * pText, int charOfs ) const = 0;
 
+		// The character before or after in the text, for erasing. caretLeft() and caretRight()
+		// move on screen, which in right-to-left text is the other way in the text.
+
+		virtual int			caretPrevChar( TextItem * pText, int charOfs ) const { spx wanted = -1; return caretLeft( pText, charOfs, wanted ); }
+		virtual int			caretNextChar( TextItem * pText, int charOfs ) const { spx wanted = -1; return caretRight( pText, charOfs, wanted ); }
+
 
 	protected:
 		TextLayout() {}

@@ -831,58 +831,106 @@ namespace wg
 	//____ _locate() _____________________________________________________________
 	/*
 		Finds where the caret goes for charOfs on a line, and the cell of its character.
-		The caret is at the leading edge of the character: its left edge in left-to-right
-		text and its right edge in right-to-left text. Without a character there on the line,
-		as at its end, the caret is at the trailing edge of the character before. Returns
-		false if the character isn't on the line, with a cell width of 0.
+
+		Between characters of the same direction the caret is between their cells. Where
+		the direction changes the two cells can be far apart on screen, and the caret goes
+		with the character of the higher bidi level, the one more deeply embedded: at the
+		leading edge of the character at charOfs (its left edge in left-to-right text, its
+		right edge in right-to-left text), or at the trailing edge of the character before
+		it. So the caret stays right after what was just typed, as when typing Latin
+		letters into Arabic text, and each offset of a line has a place of its own.
+
+		Without a character at charOfs on the line, as at its end, the caret is at the
+		trailing edge of the character before. Returns false if the character isn't on the
+		line, with a cell width of 0.
 	*/
 
 	bool FlowTextLayout::_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
 	{
-		const TextData * pData = _data(pText);
-		const LineInfo * pLine = &pData->lines[line];
+		const LineInfo * pLine = &_data(pText)->lines[line];
 
 		std::vector<VisualCluster> clusters;
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
-		const VisualCluster * pBefore = nullptr;			// Last cluster of the text before charOfs.
-		const VisualCluster * pFirst = nullptr;				// First cluster of the text.
+		return _locateIn( pText, pLine, clusters, lineX, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+	}
+
+	bool FlowTextLayout::_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
+									int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
+	{
+		const TextData * pData = _data(pText);
+
+		// Find the cell of the character at charOfs and of the character before it on the line.
+
+		struct Cell
+		{
+			const VisualCluster *	pCluster = nullptr;
+			int						begin = -1;
+			spx						left = 0;		// From the left of the line.
+			spx						right = 0;
+		};
+
+		Cell	cur, prev;
+		const VisualCluster * pFirst = nullptr;
 
 		for( auto& c : clusters )
 		{
-			if( c.begin <= charOfs && charOfs < c.end )
-			{
-				int cells[c_maxClusterCells];
-				int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
-
-				int cell = 0;
-				while( cell + 1 < nbCells && cells[cell+1] <= charOfs )
-					cell++;
-
-				spx left, right;
-				_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
-
-				cellX = lineX + c.x + left;
-				cellWidth = right - left;
-				caretX = c.bRightToLeft ? lineX + c.x + right : cellX;
-				bRightToLeft = c.bRightToLeft;
-				return true;
-			}
-
-			if( c.begin < charOfs && (!pBefore || c.begin > pBefore->begin) )
-				pBefore = &c;
-
 			if( !pFirst || c.begin < pFirst->begin )
 				pFirst = &c;
+
+			if( c.begin > charOfs )
+				continue;
+
+			int cells[c_maxClusterCells];
+			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
+
+			for( int i = 0 ; i < nbCells ; i++ )
+			{
+				int next = i + 1 < nbCells ? cells[i+1] : c.end;
+				Cell * pCell = nullptr;
+
+				if( cells[i] <= charOfs && charOfs < next )
+					pCell = &cur;
+				else if( cells[i] < charOfs && cells[i] > prev.begin )
+					pCell = &prev;
+
+				if( pCell )
+				{
+					spx left, right;
+					_cellSpan( c.width, nbCells, i, c.bRightToLeft, left, right );
+					pCell->pCluster = &c;
+					pCell->begin = cells[i];
+					pCell->left = lineX + c.x + left;
+					pCell->right = lineX + c.x + right;
+				}
+			}
+		}
+
+		if( cur.pCluster )
+		{
+			cellX = cur.left;
+			cellWidth = cur.right - cur.left;
+
+			if( prev.pCluster && prev.pCluster->level > cur.pCluster->level )
+			{
+				bRightToLeft = prev.pCluster->bRightToLeft;
+				caretX = bRightToLeft ? prev.left : prev.right;
+			}
+			else
+			{
+				bRightToLeft = cur.pCluster->bRightToLeft;
+				caretX = bRightToLeft ? cur.right : cur.left;
+			}
+			return true;
 		}
 
 		cellWidth = 0;
 
-		if( pBefore )
+		if( prev.pCluster )
 		{
-			bRightToLeft = pBefore->bRightToLeft;
-			caretX = lineX + pBefore->x + (bRightToLeft ? 0 : pBefore->width);
+			bRightToLeft = prev.pCluster->bRightToLeft;
+			caretX = bRightToLeft ? prev.left : prev.right;
 		}
 		else if( pFirst )
 		{
@@ -947,13 +995,21 @@ namespace wg
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
-		// Positions the caret can stop at on the line, where they are drawn: at the leading
-		// edge of each character, and the trailing edge of the last. Moving right is moving
-		// to the next of them to the right, so the caret passes through right-to-left text
-		// in steps too.
+		// Positions the caret can stop at on the line, at the places _locate() puts them,
+		// left to right. Moving right is moving to the next place to the right, so the caret
+		// passes through right-to-left text a letter at a time and never stops twice at the
+		// same place. Of offsets at the same place, as around marks of no width, the one
+		// first in the text is taken.
 
 		std::vector<std::pair<spx,int>> stops;
-		const VisualCluster * pLast = nullptr;			// Cluster of the last character of the line.
+
+		auto addStop = [&]( int ofs )
+		{
+			spx x, cellX, cellWidth;
+			bool bRtl;
+			_locateIn( pText, pLine, clusters, lineX, ofs, x, cellX, cellWidth, bRtl );
+			stops.push_back( { x, ofs } );
+		};
 
 		for( auto& c : clusters )
 		{
@@ -961,21 +1017,16 @@ namespace wg
 			int nbCells = (c.pSegment->bSubstitute || c.pSegment->bTab) ? (cells[0] = c.begin, 1) : _clusterCells( pData->shaping, c.begin, c.end, cells, c_maxClusterCells );
 
 			for( int cell = 0 ; cell < nbCells ; cell++ )
-			{
-				if( cells[cell] > lastCaretPos )
-					continue;
-
-				spx left, right;
-				_cellSpan( c.width, nbCells, cell, c.bRightToLeft, left, right );
-				stops.push_back( { lineX + c.x + (c.bRightToLeft ? right : left), cells[cell] } );
-			}
-
-			if( !pLast || c.begin > pLast->begin )
-				pLast = &c;
+				if( cells[cell] <= lastCaretPos )
+					addStop( cells[cell] );
 		}
 
-		if( pLast && pLast->end <= lastCaretPos )
-			stops.push_back( { lineX + pLast->x + (pLast->bRightToLeft ? 0 : pLast->width), lastCaretPos } );
+		bool bHasLast = false;
+		for( auto& stop : stops )
+			if( stop.second == lastCaretPos )
+				bHasLast = true;
+		if( !bHasLast )
+			addStop( lastCaretPos );
 
 		std::sort( stops.begin(), stops.end() );
 
@@ -983,7 +1034,7 @@ namespace wg
 
 		spx caretX, cellX, cellWidth;
 		bool bRightToLeft;
-		_locate( pText, line, charOfs, caretX, cellX, cellWidth, bRightToLeft );
+		_locateIn( pText, pLine, clusters, lineX, charOfs, caretX, cellX, cellWidth, bRightToLeft );
 
 		int idx = -1;
 		for( int i = 0 ; i < int(stops.size()) ; i++ )
@@ -997,15 +1048,40 @@ namespace wg
 				idx = i;
 		}
 
+		// Step to the next place, to the offset first in the text there.
 		// Hidden text is passed in the direction we move in the text, as positions on both
 		// sides of it are at the same place.
 
-		int step = bRight ? 1 : -1;
-		for( int next = idx + step ; idx >= 0 && next >= 0 && next < int(stops.size()) ; next += step )
+		if( idx >= 0 )
 		{
-			int ofs = stops[next].second;
-			if( ofs != charOfs )
+			spx x = stops[idx].first;
+			int next = -1;
+
+			if( bRight )
+			{
+				for( int i = idx + 1 ; i < int(stops.size()) && next < 0 ; i++ )
+					if( stops[i].first > x )
+						next = i;
+			}
+			else
+			{
+				for( int i = idx - 1 ; i >= 0 ; i-- )
+				{
+					if( stops[i].first < x )
+					{
+						next = i;
+						while( next > 0 && stops[next-1].first == stops[i].first )
+							next--;
+						break;
+					}
+				}
+			}
+
+			if( next >= 0 )
+			{
+				int ofs = stops[next].second;
 				return ofs > charOfs ? _skipHiddenForward( pData, ofs ) : _skipHiddenBackward( pData, ofs );
+			}
 		}
 
 		// Off the end of the line.
@@ -1929,7 +2005,7 @@ namespace wg
 		ClusterWalker walker( shaping );
 		for( walker.seek(pLine->begin) ; walker.valid() && walker.begin < pLine->end && walker.begin < textLen ; walker.next() )
 		{
-			clusters.push_back( { walker.begin, walker.end, walker.firstGlyph, walker.endGlyph, 0, walker.advance, walker.pSegment, false } );
+			clusters.push_back( { walker.begin, walker.end, walker.firstGlyph, walker.endGlyph, 0, walker.advance, walker.pSegment, false, 0 } );
 			levels.push_back( walker.pSegment->level );
 		}
 
@@ -1989,6 +2065,7 @@ namespace wg
 		for( int i = 0 ; i < nbClusters ; i++ )
 		{
 			VisualCluster& c = clusters[i];
+			c.level = levels[i];
 			c.bRightToLeft = (levels[i] & 1) != 0;
 			c.x = x;
 			if( c.pSegment->bTab )
@@ -2298,6 +2375,39 @@ namespace wg
 	{
 		wantedLineOfs = -1;
 		return _caretStep( pText, charOfs, true );
+	}
+
+	//____ caretPrevChar() ____________________________________________________
+
+	// The grapheme before in the text, whatever direction it is displayed in, for erasing
+	// with Backspace. Hidden runs take no space, so they are stepped over as with caretLeft().
+
+	int FlowTextLayout::caretPrevChar( TextItem * pText, int charOfs ) const
+	{
+		const TextData * pData = _data(pText);
+
+		charOfs = _skipHiddenBackward( pData, charOfs );
+		if( charOfs > 0 )
+		{
+			charOfs = _skipHidden( pData, _prevGrapheme( pData, charOfs ), false );
+			charOfs = _skipHiddenBackward( pData, charOfs );
+		}
+		return charOfs;
+	}
+
+	//____ caretNextChar() ____________________________________________________
+
+	int FlowTextLayout::caretNextChar( TextItem * pText, int charOfs ) const
+	{
+		const TextData * pData = _data(pText);
+
+		charOfs = _skipHiddenForward( pData, charOfs );
+		if( charOfs < _length(pText) )
+		{
+			charOfs = _skipHidden( pData, _nextGrapheme( pData, charOfs ), true );
+			charOfs = _skipHiddenForward( pData, charOfs );
+		}
+		return charOfs;
 	}
 
 	//____ caretHome() ________________________________________________________

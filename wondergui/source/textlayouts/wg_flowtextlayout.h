@@ -92,6 +92,8 @@ namespace wg
 		int			caretDown( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretLeft( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretRight( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
+		int			caretPrevChar( TextItem * pText, int charOfs ) const override;
+		int			caretNextChar( TextItem * pText, int charOfs ) const override;
 		int			caretHome( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 		int			caretEnd( TextItem * pText, int charOfs, spx& wantedLineOfs ) const override;
 
@@ -269,6 +271,7 @@ namespace wg
 			spx					width;				// Advances of the glyphs, or width of a tab.
 			const Segment *		pSegment;
 			bool				bRightToLeft;		// Glyphs are drawn last first, and cells right to left.
+			uint8_t				level;				// Bidi level, after whitespace at the end of the line got the level of the paragraph.
 		};
 
 		struct TextData
@@ -311,6 +314,8 @@ namespace wg
 		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const;
 		spx				_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const;
 		bool			_locate( const TextItem * pText, int line, int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
+		bool			_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
+								   int charOfs, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
 		RectSPX			_caretRect( const TextItem * pText, int charOfs ) const;
 		int				_caretStep( const TextItem * pText, int charOfs, bool bRight ) const;
 		void			_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const;

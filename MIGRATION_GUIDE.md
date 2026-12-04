@@ -695,7 +695,9 @@ differently:
 - In right-to-left paragraphs, West and East of `placement` swap: West is where lines begin. A
   Hebrew or Arabic text with the default placement is aligned right.
 - The caret moves left and right on screen, which in right-to-left text is backward and forward
-  in the text.
+  in the text. Backspace and Delete erase backward and forward in the text, through the new
+  `TextLayout::caretPrevChar()` and `caretNextChar()`, which a TextLayout of your own gets from
+  `caretLeft()` and `caretRight()` unless it has right-to-left text.
 - Emoji and other color glyphs are drawn in their colors, with the alpha of the text color.
   They were drawn as nothing, or hit an assert in debug builds.
 
