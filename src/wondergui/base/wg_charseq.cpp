@@ -320,7 +320,7 @@ namespace wg
 				int bytes = sizeof(Char)*m_nbChars;
 
 				Char * p = (Char *) new char[bytes];
-				memset( p, 0, bytes);
+				memset( (void*) p, 0, bytes);		// All zero is Char(), without a style to reference.
 				const char * pSrc = (char*) m_pChar;
 				TextTool::readString( pSrc, p, m_nbChars );
 
@@ -334,7 +334,7 @@ namespace wg
 				int bytes = sizeof(Char)*m_nbChars;
 
 				Char * p = (Char *) new char[bytes];
-				memset( p, 0, bytes);
+				memset( (void*) p, 0, bytes);		// All zero is Char(), without a style to reference.
 				const uint16_t * pSrc = (uint16_t*) m_pChar;
 				TextTool::readString( pSrc, p, m_nbChars );
 
@@ -348,7 +348,7 @@ namespace wg
 				int bytes = sizeof(Char)*m_nbChars;
 
 				Char * p = (Char *) new char[bytes];
-				memset( p, 0, bytes);
+				memset( (void*) p, 0, bytes);		// All zero is Char(), without a style to reference.
 				const char * pSrc = (char*) m_pChar;
 				TextTool::readString( pSrc, ((CharSeq8*)this)->m_codepage, p, m_nbChars );
 

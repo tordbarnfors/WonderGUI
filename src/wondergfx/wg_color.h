@@ -59,7 +59,7 @@ namespace wg
 		//.____ Creation __________________________________________
 
 		inline constexpr Color8() : argb(0) {};
-		inline constexpr Color8( const Color8& col );
+		inline constexpr Color8( const Color8& col ) = default;		// Trivially copyable, so arrays of Color8 can be memcpy:d.
 		inline constexpr Color8( uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255 );
 		inline constexpr Color8( uint32_t argb );
 		inline constexpr Color8( uint32_t rgb, uint8_t a );
@@ -375,11 +375,6 @@ namespace wg
 
 
 	//____ Color8::Color8() _________________________________________________________________
-
-	inline constexpr Color8::Color8( const Color8& _col )
-	: argb(_col.argb)
-	{
-	}
 
 	inline constexpr Color8::Color8( uint32_t _argb )
 	: argb(_argb)

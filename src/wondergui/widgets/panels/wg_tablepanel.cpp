@@ -1584,7 +1584,7 @@ bool TablePanel::_refreshRowCache( int row, TablePanelRow::Cache& cache, int sca
 
 	pts maxPts = rows[row].m_maxHeight;
 	spx maxSpx = spx_max;
-	if (maxPts > 0 && maxPts * scale < spx_max)
+	if (maxPts > 0 && maxPts * scale < float(spx_max))
 		maxSpx = align(ptsToSpx(maxPts, scale));
 
 	pts minPts = rows[row].m_minHeight;
@@ -1633,7 +1633,7 @@ bool TablePanel::_refreshColumnCache( int column, TablePanelColumn::Cache& cache
 
 	pts maxPts = columns[column].m_maxWidth;
 	spx maxSpx = spx_max;
-	if (maxPts > 0 && maxPts * scale < spx_max)
+	if (maxPts > 0 && maxPts * scale < float(spx_max))
 		maxSpx = align(ptsToSpx(maxPts, scale));
 
 	pts minPts = columns[column].m_minWidth;
@@ -2190,7 +2190,7 @@ void TablePanel::_setMaxHeights(TablePanelRow* pStart, int nb, pts height)
 	int ofs = int(pStart - &*rows.begin());
 
 	spx spxHeight = spx_max;
-	if (height > 0 && height * m_scale < spx_max)
+	if (height > 0 && height * m_scale < float(spx_max))
 		spxHeight = align(ptsToSpx(height, m_scale));
 
 	for (int i = 0; i < nb; i++)
@@ -2221,7 +2221,7 @@ void TablePanel::_setMaxHeights(TablePanelRow* pStart, int nb, const pts* pHeigh
 		pStart[i].m_maxHeight = height;
 
 		spx spxHeight = spx_max;
-		if (height > 0 && height * m_scale < spx_max)
+		if (height > 0 && height * m_scale < float(spx_max))
 			spxHeight = align(ptsToSpx(height, m_scale));
 
 		if ((spxHeight > pStart[i].m_cache.maxHeight) && (pStart[i].m_cache.maxHeight == pStart[i].m_cache.defaultHeight))
@@ -2297,7 +2297,7 @@ void TablePanel::_setMaxWidths(TablePanelColumn* pStart, int nb, pts width)
 	int ofs = int(pStart - &*columns.begin());
 
 	spx spxWidth = spx_max;
-	if (width > 0 && width * m_scale < spx_max)
+	if (width > 0 && width * m_scale < float(spx_max))
 		spxWidth = align(ptsToSpx(width, m_scale));
 
 	for (int i = 0; i < nb; i++)
@@ -2328,7 +2328,7 @@ void TablePanel::_setMaxWidths(TablePanelColumn* pStart, int nb, const pts* pWid
 		pStart[i].m_maxWidth = width;
 
 		spx spxWidth = spx_max;
-		if (width > 0 && width * m_scale < spx_max)
+		if (width > 0 && width * m_scale < float(spx_max))
 			spxWidth = align(ptsToSpx(width, m_scale));
 
 		if ((spxWidth > pStart[i].m_cache.maxWidth) && (pStart[i].m_cache.maxWidth == pStart[i].m_cache.defaultWidth))
