@@ -131,6 +131,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(bidiEditTest);
 	ADD_TEST(editConsistencyTest);
 	ADD_TEST(alignmentTest);
+	ADD_TEST(lineMeasureTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -2493,6 +2494,59 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 		TEST_ASSERT( pJustified->charPos(&text, space + 1).x == spaceRect.x + spaceRect.w );
 	}
 
+	// Text without spaces, like Chinese, is stretched between its letters. The glyphs don't
+	// matter, missing ones have widths too.
+
+	{
+		std::string str;
+		for( int i = 0 ; i < 40 ; i++ )
+			str += "\xE4\xB8\xAD\xE6\x96\x87";					// zhongwen
+		str += "\xE3\x80\x82";											// Ideographic full stop.
+
+		SizeSPX narrow( 200*64, 400*64 );
+		auto pJustified = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::Justify, _.wrap = true) );
+		auto pBegin = PlainTextLayout::create( WGBP(PlainTextLayout, _.wrap = true) );
+		TestText text( pJustified, pStyle, str, narrow );
+		TestText plain( pBegin, pStyle, str, narrow );
+
+		int nbLines = text.nbLines();
+		TEST_ASSERT( nbLines >= 3 );
+
+		spx justifiedRight = -1;
+		for( int line = 0 ; line < nbLines ; line++ )
+		{
+			spx left, right, plainLeft, plainRight;
+			lineSpan( pJustified, text, line, left, right );
+			lineSpan( pBegin, plain, line, plainLeft, plainRight );
+			TEST_ASSERT( left == plainLeft );
+
+			if( line < nbLines - 1 )
+			{
+				TEST_ASSERT( right > narrow.w - near );
+				if( justifiedRight >= 0 )
+					TEST_ASSERT( right == justifiedRight );
+				justifiedRight = right;
+			}
+			else
+				TEST_ASSERT( right == plainRight );
+		}
+
+		// Latin letters among them aren't spread apart.
+
+		std::string mixed = str.substr(0, 3*20) + "abcdefgh" + str.substr(0, 3*20);
+		TestText mixedText( pJustified, pStyle, mixed, narrow );
+		TestText mixedPlain( pBegin, pStyle, mixed, narrow );
+		int a = int(mixed.find('a'));
+		for( int i = a ; i < a + 7 ; i++ )
+		{
+			if( pJustified->charLine(&mixedText, i) != pJustified->charLine(&mixedText, i+1) )
+				continue;
+			spx gap = pJustified->charRect(&mixedText, i+1).x - pJustified->charRect(&mixedText, i).x;
+			spx plainGap = pBegin->charRect(&mixedPlain, i+1).x - pBegin->charRect(&mixedPlain, i).x;
+			TEST_ASSERT( gap == plainGap );
+		}
+	}
+
 	// Right-to-left lines are stretched from the right.
 
 	if( Unicode::hasUnicodeRules() )
@@ -2526,6 +2580,88 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 			else
 				TEST_ASSERT( left > near );
 		}
+	}
+
+	return true;
+}
+
+//____ lineMeasureTest() ______________________________________________________
+
+// Lines make room for the glyphs of fallback fonts, and a line broken in a word is measured
+// without kerning across the break.
+
+bool TextSystemTest::lineMeasureTest(std::ostream& output)
+{
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+	spx size = 20*64;
+
+	// Arabic of Noto Naskh goes much deeper than Latin of Noto Sans, and the line with it
+	// gets deeper. The line gap stays that of the style.
+
+	{
+		FontMetrics latin = pFont->metrics(size);
+		FontMetrics arabic = pArabic->metrics(size);
+		TEST_ASSERT( arabic.descend > latin.descend );
+
+		auto pLayout = PlainTextLayout::create();
+		TestText text( pLayout, pStyle, "abc\nabc \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85\nabc" );
+
+		RectSPX first = pLayout->charRect(&text, 0);
+		RectSPX second = pLayout->charRect(&text, 4);
+		RectSPX third = pLayout->charRect(&text, int(text.text().rfind('a')));
+
+		TEST_ASSERT( first.h == latin.ascend + latin.descend );
+		TEST_ASSERT( second.h == std::max(latin.ascend, arabic.ascend) + std::max(latin.descend, arabic.descend) );
+		TEST_ASSERT( third.h == first.h );
+		TEST_ASSERT( third.y - second.y > second.y - first.y );						// The line below is pushed down.
+	}
+
+	// A long word broken where its letters are kerned: the line ends with the advance of
+	// the letter alone, so aligned to the right it ends as the same letters alone do. At 40
+	// pixels both AV and VA are kerned by a pixel or more, as advances are whole pixels.
+
+	{
+		size = 40*64;
+		auto pBig = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 40);
+
+		std::vector<ShapedGlyph> glyphs;
+		std::vector<GlyphRun> runs;
+		ShapeSpec spec;
+		std::string av = "AV";
+		spec.text = av;
+		spec.end = 2;
+		spec.size = size;
+		pFont->shapeWithFallback( spec, glyphs, runs );
+		TEST_ASSERT( glyphs.size() == 2 );
+		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// A and V are kerned.
+		av = "VA";
+		spec.text = av;
+		glyphs.clear();
+		runs.clear();
+		pFont->shapeWithFallback( spec, glyphs, runs );
+		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// And V and A.
+
+		std::string word;
+		for( int i = 0 ; i < 30 ; i++ )
+			word += "AV";
+
+		auto pLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::End, _.wrap = true) );
+		SizeSPX narrow( 200*64, 400*64 );
+		TestText text( pLayout, pBig, word, narrow );
+		TEST_ASSERT( text.nbLines() > 1 );
+
+		int end = pLayout->lineBegin(&text, 1);
+		TEST_ASSERT( word[end-1] == 'A' || word[end-1] == 'V' );
+
+		TestText alone( pLayout, pBig, word.substr(0, end), narrow );
+		TEST_ASSERT( alone.nbLines() == 1 );
+
+		for( int i = 0 ; i < end ; i++ )
+			TEST_ASSERT( pLayout->charRect(&text, i).x == pLayout->charRect(&alone, i).x );
 	}
 
 	return true;

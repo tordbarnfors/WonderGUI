@@ -249,6 +249,33 @@ namespace wax
 #endif
 		}
 
+		//____ isWrittenWithoutSpaces() _____________________________________
+
+		// By the blocks of the scripts, leaving out their punctuation and digits. The same
+		// with and without WAX_UNICODE_TEXT.
+
+		bool isWrittenWithoutSpaces( char32_t c )
+		{
+			if( c < 0x0E01 )
+				return false;
+
+			if( c < 0x3000 )
+				return (c >= 0x0E01 && c <= 0x0E4E)					// Thai
+					|| (c >= 0x0E81 && c <= 0x0EDF && !(c >= 0x0ED0 && c <= 0x0ED9))		// Lao
+					|| (c >= 0x1000 && c <= 0x103F) || (c >= 0x1050 && c <= 0x109F && !(c >= 0x1090 && c <= 0x1099))	// Myanmar
+					|| (c >= 0x1780 && c <= 0x17D3) || c == 0x17D7 || c == 0x17DC || c == 0x17DD;		// Khmer
+
+			return (c >= 0x3005 && c <= 0x3007)							// Iteration marks and ideographic zero
+				|| (c >= 0x3041 && c <= 0x30FA) || (c >= 0x30FC && c <= 0x30FF)	// Hiragana, Katakana
+				|| (c >= 0x3105 && c <= 0x312F) || (c >= 0x31A0 && c <= 0x31BF)	// Bopomofo
+				|| (c >= 0x31F0 && c <= 0x31FF)								// Katakana extensions
+				|| (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF)	// CJK ideographs
+				|| (c >= 0xA9E0 && c <= 0xA9FE) || (c >= 0xAA60 && c <= 0xAA7F)	// Myanmar extensions
+				|| (c >= 0xF900 && c <= 0xFAFF)								// CJK compatibility ideographs
+				|| (c >= 0xFF66 && c <= 0xFF9F)								// Halfwidth Katakana
+				|| (c >= 0x20000 && c <= 0x323AF);							// CJK ideographs, extensions B to H
+		}
+
 		//____ wordBoundaries() _______________________________________________
 
 		void wordBoundaries( std::string_view text, uint8_t * pBoundaries )

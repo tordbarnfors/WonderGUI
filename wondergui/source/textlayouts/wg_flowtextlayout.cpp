@@ -567,7 +567,21 @@ namespace wg
 
 				int segBegin = i == 0 ? begin : shaping.glyphs[run.begin].cluster;
 				int segEnd = i + 1 < nbRuns ? shaping.glyphs[glyphRuns[i+1].begin].cluster : end;
-				addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics, level );
+
+				// Glyphs of a fallback font make room for themselves in the line by the ascend and
+				// descend of their font, like the deep letters of Arabic in English text. The gap
+				// between lines stays that of the style.
+
+				if( run.pFont && run.pFont != attr.pFont )
+				{
+					FontMetrics runMetrics = metrics;
+					FontMetrics fallback = run.pFont->metrics(attr.size);
+					runMetrics.ascend = fallback.ascend;
+					runMetrics.descend = fallback.descend;
+					addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, runMetrics, level );
+				}
+				else
+					addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics, level );
 			}
 
 			if( clusterBase != 0 )
@@ -2197,6 +2211,23 @@ namespace wg
 		spx		width = 0;							// Width up to end of last glyph.
 		spx		potentialWidth = 0;					// Width including trailing whitespace.
 
+		// The last glyph that isn't whitespace, and at the breakpoint. Where a line breaks it is
+		// measured without its kerning against the glyph after, which goes to the next line.
+
+		int				lastGlyph = -1;
+		const Segment *	pLastSeg = nullptr;
+		int				bpLastGlyph = -1;
+		const Segment *	pBpLastSeg = nullptr;
+
+		auto kerningAtBreak = [&]( int glyph, const Segment * pSeg ) -> spx
+		{
+			if( glyph < 0 || !pSeg || pSeg->bTab || pSeg->bSubstitute || !pSeg->pFont || (pSeg->level & 1) )
+				return 0;
+
+			const ShapedGlyph& g = shaping.glyphs[glyph];
+			return pSeg->pFont->advance( g.id, pSeg->size ) - g.advance;
+		};
+
 		auto startLine = [&](int ofs, bool bWrapped)
 		{
 			lineBegin = ofs;
@@ -2216,6 +2247,8 @@ namespace wg
 			width = 0;
 			potentialWidth = 0;
 			breakpoint = -1;
+			lastGlyph = -1;
+			pLastSeg = nullptr;
 			prevEnd = ofs;
 
 			// Newlines in substituted runs are displayed as their substitute.
@@ -2281,6 +2314,8 @@ namespace wg
 					{
 						breakpoint = walker.begin;
 						bpWidth = width;
+						bpLastGlyph = lastGlyph;
+						pBpLastSeg = pLastSeg;
 						bpMaxAscend = maxAscend;
 						bpMaxDescend = maxDescend;
 						bpMaxDescendGap = maxDescendGap;
@@ -2302,10 +2337,19 @@ namespace wg
 			spx			advance = seg.bTab ? _tabWidthSPX(seg.whitespaceAdvance, potentialWidth) : walker.advance;
 
 			spx preGlyphWidth = width;
+			int preLastGlyph = lastGlyph;
+			const Segment * pPreLastSeg = pLastSeg;
 
 			potentialWidth += advance;
 			if( !bWhitespace && advance > 0 )
+			{
 				width = potentialWidth;
+				if( !seg.bTab )
+				{
+					lastGlyph = walker.endGlyph - 1;
+					pLastSeg = &seg;
+				}
+			}
 
 			// Handle soft line break
 
@@ -2316,7 +2360,7 @@ namespace wg
 				if( breakpoint >= 0 )
 				{
 					lineEnd = breakpoint;
-					width = bpWidth;
+					width = bpWidth + kerningAtBreak( bpLastGlyph, pBpLastSeg );
 					maxAscend = bpMaxAscend;
 					maxDescend = bpMaxDescend;
 					maxDescendGap = bpMaxDescendGap;
@@ -2324,7 +2368,7 @@ namespace wg
 				else if( preGlyphWidth > 0 )
 				{
 					lineEnd = walker.begin;
-					width = preGlyphWidth;
+					width = preGlyphWidth + kerningAtBreak( preLastGlyph, pPreLastSeg );		// A word broken, as a long URL.
 				}
 				else
 				{
@@ -2332,6 +2376,7 @@ namespace wg
 					// takes no space so we keep that too instead of starting next line with it.
 
 					lineEnd = walker.end;
+					width += kerningAtBreak( lastGlyph, pLastSeg );
 					while( lineEnd < textLen && (text[lineEnd] == ' ' || text[lineEnd] == '\t') )
 						lineEnd++;
 				}
@@ -2397,23 +2442,30 @@ namespace wg
 			trailingBegin = c.begin;
 		}
 
-		// Spaces that stretch in a justified line: between the last tab and the trailing whitespace.
+		// Where a justified line stretches, between the last tab and the trailing whitespace: spaces,
+		// and after letters of scripts written without spaces followed by another. Marked in the
+		// order of the text, as a gap is after a letter in the text.
 
-		int stretchBegin = 0;
+		std::vector<uint8_t>	stretch;
 		int nbStretch = 0;
 
 		bJustify = bJustify && m_alignX == Alignment::Justify && pLine->bSoftBreak;
 		if( bJustify )
 		{
-			for( auto& c : clusters )
+			stretch.assign( nbClusters, 0 );
+			for( int i = 0 ; i < nbClusters && clusters[i].begin < trailingBegin ; i++ )
 			{
-				if( c.pSegment->bTab )
+				if( clusters[i].pSegment->bTab )
 				{
-					stretchBegin = c.end;
+					std::fill( stretch.begin(), stretch.begin() + i, 0 );
 					nbStretch = 0;
 				}
-				else if( c.begin < trailingBegin && _isStretchableSpace(text, c) )
+				else if( _isStretchableSpace(text, clusters[i]) ||
+						 (i + 1 < nbClusters && clusters[i+1].begin < trailingBegin && _isLetterGap(text, clusters[i], clusters[i+1])) )
+				{
+					stretch[i] = 1;
 					nbStretch++;
+				}
 			}
 		}
 
@@ -2448,6 +2500,8 @@ namespace wg
 
 					std::reverse( clusters.begin() + i, clusters.begin() + j );
 					std::reverse( levels.begin() + i, levels.begin() + j );
+					if( !stretch.empty() )
+						std::reverse( stretch.begin() + i, stretch.begin() + j );
 					i = j;
 				}
 			}
@@ -2467,8 +2521,7 @@ namespace wg
 			x += c.width;
 		}
 
-		// Stretch the spaces of a justified line, sharing out what is missing up to the width
-		// of the text area.
+		// Stretch a justified line, sharing out what is missing up to the width of the text area.
 
 		spx missing = _size(pText).w - pLine->indent - pLine->width;
 
@@ -2478,10 +2531,11 @@ namespace wg
 			spx rest = missing % nbStretch;
 
 			x = 0;
-			for( auto& c : clusters )
+			for( int i = 0 ; i < nbClusters ; i++ )
 			{
+				VisualCluster& c = clusters[i];
 				c.x = x;
-				if( c.begin >= stretchBegin && c.begin < trailingBegin && !c.pSegment->bTab && _isStretchableSpace(text, c) )
+				if( stretch[i] )
 				{
 					c.width += share;
 					if( rest > 0 )
@@ -2507,6 +2561,18 @@ namespace wg
 			return false;
 		char32_t ch = Utf8::codepointAt( text, c.begin );
 		return ch == ' ' || ch == 0xA0;
+	}
+
+	//____ _isLetterGap() _____________________________________________________
+
+	// Between two letters of scripts written without spaces, like Chinese, which justified
+	// lines widen as they have no spaces to.
+
+	bool FlowTextLayout::_isLetterGap( const std::string& text, const VisualCluster& c, const VisualCluster& next )
+	{
+		if( c.pSegment->bSubstitute || c.pSegment->bTab || next.pSegment->bSubstitute || next.pSegment->bTab )
+			return false;
+		return Unicode::isWrittenWithoutSpaces( Utf8::codepointAt( text, c.begin ) ) && Unicode::isWrittenWithoutSpaces( Utf8::codepointAt( text, next.begin ) );
 	}
 
 	//____ _visualLineX() _______________________________________________________

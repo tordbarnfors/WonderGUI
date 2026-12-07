@@ -95,6 +95,7 @@ namespace wax
 
 		bool	isDefaultIgnorable( char32_t codepoint );		// Displayed as nothing unless a font has a glyph for it (joiners, variation selectors, tags...).
 		bool	isWordChar( char32_t codepoint );				// Letters, marks, numbers and connectors like '_', which make up words.
+		bool	isWrittenWithoutSpaces( char32_t codepoint );	// Letters of scripts without spaces between words: Chinese, Japanese, Thai, Lao, Khmer, Myanmar.
 		inline bool	isSpace( char32_t codepoint );				// Space separators (Zs), like space, no-break space and em space. Not tabs or line breaks.
 
 		//.____ Misc ______________________________________________________

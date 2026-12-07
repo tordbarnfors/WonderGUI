@@ -66,19 +66,22 @@ width of the block. `FlowTextLayout` has no block backgrounds yet.
 Tables display as plain text with their pipes, images display their alt text, and raw
 HTML is displayed as text (`MD_FLAG_NOHTML`).
 
-### Text layout: justification only widens spaces
+### Text layout: Thai, Lao, Khmer and Myanmar break lines only at spaces
 
-`Alignment::Justify` stretches a line by widening its spaces. Lines without spaces, as in
-Chinese, Japanese or Thai, are not stretched, as nothing is spread between their letters, and
-Arabic is justified by its spaces, not by lengthening the joins between letters (kashida).
+These scripts have no spaces between words, and finding where words end takes a dictionary,
+which libunibreak doesn't have. Lines break at the spaces between phrases, or within a word
+when one is too long, and justified lines are spread evenly between all letters rather than
+between words.
 
-`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_visualClusters()`)
+`wax/source/wax_unicode.cpp` (`lineBreaks()`)
 
 ### Text layout: glyphs are not shaped again where a line wraps
 
 Text is shaped a paragraph at a time and lines are broken between its glyphs. A word broken
-because it is wider than the line keeps the glyphs it had, so a ligature or joined letters
-across the break are not undone.
+because it is wider than the line keeps the glyphs it had. For Latin text, as long URLs, that is
+right: ligatures are never split, and the line is measured without the kerning against the
+letter after the break. Joined letters of Arabic and the forms of Indic scripts are not undone
+at the break; only Latin words need to break (Tord, 2026-12-07).
 
 `wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_layoutLines()`)
 

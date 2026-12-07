@@ -138,9 +138,20 @@ Steps:
      that wrap to the width by widening their spaces and no-break spaces, not the last line of
      a paragraph, nor spaces at the end of a line or before a tab. Done when lines are reordered
      for display (`_visualClusters()`), so drawing, hit-testing, the caret and selections all
-     get the stretched spaces. A line with an ellipsis isn't stretched. Lines without spaces
-     stay as they are: no stretching between letters (Chinese, Japanese, Thai) and no kashida
-     for Arabic yet.
+     get the stretched spaces. A line with an ellipsis isn't stretched.
+   - **Text without spaces is justified between its letters** (2026-12-07): Chinese, Japanese,
+     Thai, Lao, Khmer and Myanmar, by the gap between two of their letters
+     (`Unicode::isWrittenWithoutSpaces()`), sharing the width with any spaces, as CSS does with
+     `text-justify: auto`. Latin letters among them aren't spread. No kashida for Arabic (Tord):
+     it is justified by its spaces, as browsers do.
+   - **Lines make room for fallback fonts** (Tord, 2026-12-07): glyphs from a fallback font take
+     the ascend and descend of their font, not of the style, so the deep letters of Noto Naskh
+     Arabic (0.63 em against 0.29 of Noto Sans) don't hang into the next line. Lines with them
+     are taller, as in browsers. The gap between lines stays that of the style. Glyphs reaching
+     beyond the metrics of their own font, like some marks of Devanagari, still can.
+   - **Long words break between clusters** (Tord: only Latin needs to, for URLs): ligatures stay
+     whole, and the last letter of the line is measured without its kerning against the letter
+     after, so lines aligned right or centered end where the letters end.
    - **The caret goes with the character of the higher bidi level** where the direction
      changes (2026-12-04, after Tord's testing): the leading edge of the character at its
      offset, or the trailing edge of the character before if that one is more deeply

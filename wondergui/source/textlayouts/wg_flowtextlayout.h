@@ -239,7 +239,7 @@ namespace wg
 			int			endGlyph = 0;				// Index following last glyph.
 			Font_p		pFont;						// Font of the glyphs, the font of the style or one of its backup fonts.
 			spx			size = 0;					// Size of the font.
-			spx			ascend = 0;					// Metrics of the font of the style, for the line.
+			spx			ascend = 0;					// Ascend and descend of the font of the segment, gap and space of the font of the style.
 			spx			descend = 0;
 			spx			lineGap = 0;
 			spx			whitespaceAdvance = 0;
@@ -364,6 +364,7 @@ namespace wg
 
 		static bool		_isWhitespace( char32_t c ) { return c == ' ' || c == '\t' || c == 0xA0; }
 		static bool		_isStretchableSpace( const std::string& text, const VisualCluster& c );
+		static bool		_isLetterGap( const std::string& text, const VisualCluster& c, const VisualCluster& next );
 
 		Alignment		m_alignX;
 		Alignment		m_alignY;

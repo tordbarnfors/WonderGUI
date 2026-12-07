@@ -737,6 +737,9 @@ differently:
   and `insertionOffset()`. A TextLayout of your own gets them from the calls without the side.
 - With `autoEllipsis`, a right-to-left line that doesn't fit keeps its beginning, at the right,
   and gets the ellipsis at the left.
+- A line with glyphs from a fallback font that reach higher or deeper than the font of its
+  style, like Arabic of Noto Naskh in English text, is taller, where they overlapped the lines
+  next to it.
 - Underlines and strikethroughs are placed and as thick as the font says (`FontMetrics`), so
   they can move or thicken by a pixel. They were at fixed fractions of the size of the text.
 - An overwrite caret (`CaretMode::Overwrite`) covers the character it overwrites also in
@@ -1247,6 +1250,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
 | The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
 | Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |
+| Lines with glyphs of deeper or taller fallback fonts are taller | text in mixed scripts takes more room | [Text](#text-layouts-shape-their-text) |
 | Underlines and strikethroughs placed by the font | a pixel up, down or thicker | [Text](#text-layouts-shape-their-text) |
 | Right-to-left paragraphs: `alignX` `Begin` aligns right | Hebrew and Arabic text on the other side | [Text](#placement-of-text-layouts-is-alignx-and-aligny) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |
