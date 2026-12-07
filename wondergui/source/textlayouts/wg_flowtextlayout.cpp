@@ -985,7 +985,9 @@ namespace wg
 
 	//____ _caretRect() __________________________________________________________
 
-	// Rectangle for the caret at charOfs: from where it goes, as wide as the character.
+	// Rectangle for the caret at charOfs: from where it goes, as wide as the character. An
+	// overwrite caret gets the cell of the character it overwrites, which in right-to-left
+	// text is left of where the caret goes, and can be elsewhere where the direction changes.
 
 	RectSPX FlowTextLayout::_caretRect( const TextItem * pText, int charOfs ) const
 	{
@@ -1001,7 +1003,10 @@ namespace wg
 		bool bRightToLeft;
 		_locate( pText, line, charOfs, side, caretX, cellX, cellWidth, bRightToLeft );
 
-		return RectSPX( caretX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
+		Caret * pCaret = _caret();
+		bool bOverwrite = pCaret && pCaret->mode() == CaretMode::Overwrite;
+
+		return RectSPX( bOverwrite ? cellX : caretX, _linePosY( pData, line, _size(pText).h ), cellWidth, pData->lines[line].height );
 	}
 
 	//____ _lastCaretPos() _______________________________________________________
@@ -1518,10 +1523,12 @@ namespace wg
 
 					if( decoration != TextDecoration::None && decoration != TextDecoration::Undefined && x > lineX )
 					{
-						const TextAttr& attr = cursor.attr();
+						// Placed and as thick as the font of the style says, so fallback fonts of
+						// the text don't break the line.
+
+						const FontMetrics& metrics = cursor.metrics();
 
 						Color color = bInSelection ? Color::blend(localTint, m_selectionCharColor, m_selectionCharBlend) : localTint;
-						spx thickness = std::max( spx(64), align(attr.size / 16) );
 
 						const TextDecoration kinds[2] = { TextDecoration::Underline, TextDecoration::Strikethrough };
 
@@ -1530,14 +1537,21 @@ namespace wg
 							if( (decoration & kinds[k]) == TextDecoration::None )
 								continue;
 
-							spx y;
+							spx y, thickness;
 							if( kinds[k] == TextDecoration::Underline )
-								y = baseline + std::max( spx(64), align(attr.size / 10) );
+							{
+								y = baseline + metrics.underlinePos;
+								thickness = metrics.underlineThickness;
+							}
 							else
-								y = baseline - align(attr.size * 3 / 10 + thickness / 2);		// Through middle of lowercase letters.
+							{
+								y = baseline + metrics.strikethroughPos;
+								thickness = metrics.strikethroughThickness;
+							}
 
 							int last = lastDecorationLine[k];
-							if( last >= 0 && decorationLines[last].end == lineX && decorationLines[last].color == color && decorationLines[last].y == y )
+							if( last >= 0 && decorationLines[last].end == lineX && decorationLines[last].color == color
+								&& decorationLines[last].y == y && decorationLines[last].thickness == thickness )
 								decorationLines[last].end = x;
 							else
 							{
@@ -1598,7 +1612,7 @@ namespace wg
 			std::vector<RectSPX> rects;
 			_rangeRects( pText, compositionBegin, compositionEnd, rects );
 
-			spx thickness = std::max( spx(64), align(baseAttr.size / 16) );
+			spx thickness = baseAttr.pFont->metrics(baseAttr.size).underlineThickness;
 			for( auto& r : rects )
 				pDevice->fill( RectSPX( canvas.x + r.x, canvas.y + r.y + r.h - thickness, r.w, thickness ), baseAttr.color );
 		}

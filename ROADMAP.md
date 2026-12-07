@@ -67,11 +67,18 @@ Steps:
      font before it, and a cluster no font has gets the missing glyph (U+25A1, else `?`).
      `fontFor()` does the same for single characters, for code that doesn't shape.
    - **`Printer` doesn't shape;** it prints character by character with fallback and kerning.
+   - **Underlines and strikethroughs are where the font puts them** (2026-12-07): text layouts
+     take their place and thickness from `FontMetrics` of the font of the style, which
+     `FreeTypeFont` reads from the font (`post` and `OS/2` tables) and other fonts make up as
+     layouts did before. Fallback fonts within the text don't move the line.
    - **The plugin interface keeps the old font calls** in their places, implemented by the
      host on the new API, and has the new ones at the end, as its compatibility rules ask.
      A `PluginFreeTypeFont` wraps the backup fonts of its font too.
    - **Unicode segmentation is in Wax** (`Unicode::`, `wax_unicode.h`), with libunibreak, or
-     codepoints and the common combining marks without `WAX_UNICODE_TEXT`.
+     codepoints and the common combining marks without `WAX_UNICODE_TEXT`. A full build with
+     `-DWAX_UNICODE_TEXT=OFF` was made and tested on 2026-12-07: everything builds without
+     warnings, and all tests pass. Tests of bidi are skipped or check that paragraphs are left
+     to right.
 2. **Done:** `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by
    grapheme. What was decided on the way:
    - **The text is shaped into segments**, each of one font at one size, or a tab. A text
@@ -167,6 +174,10 @@ Steps:
      bidi algorithm says, so in an English line it is on the right of the Arabic, and a Latin
      letter typed into an Arabic word in English text splits it in two parts that swap sides.
      Browsers do the same. U+200F (right-to-left mark) after the space keeps it with Arabic.
+   - **An overwrite caret covers the character it overwrites** (2026-12-07), the one at its
+     offset, wherever that is shown, while the insert caret goes where text is inserted. The
+     layout gives the `Caret` the cell for `CaretMode::Overwrite` and the place of the caret
+     for the other modes, so `Caret` is unchanged.
    - **Selections are drawn as the cells they cover,** so a selection across a change of
      direction can be in two or more pieces on a line.
    - Bidi made an edit about 7% slower: 0.75 ms for 1 KB, 6.3 ms for 10 KB and 57 ms for 100 KB

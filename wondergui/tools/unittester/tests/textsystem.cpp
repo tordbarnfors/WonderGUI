@@ -963,6 +963,17 @@ bool TextSystemTest::decorationTest(std::ostream& output)
 	TEST_ASSERT(both[underlineRow] == underline[underlineRow]);
 	TEST_ASSERT(both[strikeRow] == strikethrough[strikeRow]);
 
+	// The lines are where the font puts them and as thick as it says.
+
+	FontMetrics metrics = pStyle->font()->metrics(20*64);
+	for( int y = 0 ; y < canvasSize.h ; y++ )
+	{
+		bool bUnderline = y >= baseline + metrics.underlinePos/64 && y < baseline + (metrics.underlinePos + metrics.underlineThickness)/64;
+		bool bStrike = y >= baseline + metrics.strikethroughPos/64 && y < baseline + (metrics.strikethroughPos + metrics.strikethroughThickness)/64;
+		TEST_ASSERT( (underline[y] > maxPlain) == bUnderline );
+		TEST_ASSERT( (strikethrough[y] > maxPlain) == bStrike );
+	}
+
 	// Stacked styles add decorations, None removes inherited ones, Undefined keeps them.
 
 	auto pStrike = WGCREATE(TextStyle, _.decoration = TextDecoration::Strikethrough);
@@ -1234,7 +1245,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.begin = 0;
 		spec.end = int(str.size());
 		spec.size = size;
-		spec.bRightToLeft = true;							// Shaped as the layout shapes Arabic.
+		spec.bRightToLeft = Unicode::hasUnicodeRules();		// Shaped as the layout shapes Arabic, left to right without bidi.
 		pFont->shapeWithFallback(spec, glyphs, runs);
 
 		spx w = 0;
@@ -1532,6 +1543,27 @@ bool TextSystemTest::bidiTest(std::ostream& output)
 		RectSPX first = pLayout->charRect(&text, 0);
 		TEST_ASSERT( first.x + first.w > canvas.w - 64 );
 		TEST_ASSERT( pLayout->charPos(&text, 8).x < first.x );				// End of the line is left of its beginning.
+	}
+
+	// An overwrite caret covers the character it overwrites, the one at its offset, which in
+	// right-to-left text is left of the insert caret.
+
+	{
+		auto pCaret = Caret::create();
+		pCaret->setMode( CaretMode::Overwrite );
+		auto pCaretLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.caret = pCaret) );
+
+		TestText text( pCaretLayout, pStyle, "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", canvas );
+		text.bCaret = true;
+		text.caretOfs = 2;
+
+		RectSPX lamed = pCaretLayout->charRect(&text, 2);
+		RectSPX caret = pCaretLayout->rectForCaret(&text);
+		TEST_ASSERT( caret.x == lamed.x && caret.w == lamed.w );
+
+		pCaret->setMode( CaretMode::Insert );
+		caret = pCaretLayout->rectForCaret(&text);
+		TEST_ASSERT( std::abs( caret.x - (lamed.x + lamed.w) ) < 64 );			// At the right of the lamed, where it begins.
 	}
 
 	// The direction of paragraphs can be set.
@@ -2350,7 +2382,14 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 		lineSpan( pLayout, text, 0, left, right );
 		TEST_ASSERT( left < near );
 		lineSpan( pLayout, text, 1, left, right );
-		TEST_ASSERT( right == canvas.w );
+		if( Unicode::hasUnicodeRules() )
+		{
+			TEST_ASSERT( right == canvas.w );
+		}
+		else
+		{
+			TEST_ASSERT( left < near );									// All paragraphs are left to right without bidi.
+		}
 	}
 
 	// End the other way around, and Center in the middle.
@@ -2363,7 +2402,14 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 		lineSpan( pLayout, text, 0, left, right );
 		TEST_ASSERT( right > canvas.w - near && right <= canvas.w );
 		lineSpan( pLayout, text, 1, left, right );
-		TEST_ASSERT( left >= 0 && left < near );
+		if( Unicode::hasUnicodeRules() )
+		{
+			TEST_ASSERT( left >= 0 && left < near );
+		}
+		else
+		{
+			TEST_ASSERT( right > canvas.w - near && right <= canvas.w );
+		}
 	}
 
 	{
@@ -2449,6 +2495,7 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 
 	// Right-to-left lines are stretched from the right.
 
+	if( Unicode::hasUnicodeRules() )
 	{
 		std::string str;
 		for( int i = 0 ; i < 12 ; i++ )
