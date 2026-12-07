@@ -53,7 +53,8 @@ namespace wg
 		labels.setLayout(PlainTextLayout::create({}));
 
 		PlainTextLayout::Blueprint bp;
-		bp.placement = Placement::NorthEast;
+		bp.alignX = Alignment::End;
+		bp.alignY = Alignment::Begin;
 
 		PlainTextLayout_p pValueTextLayout = PlainTextLayout::create( bp );
 		values.setLayout(pValueTextLayout);

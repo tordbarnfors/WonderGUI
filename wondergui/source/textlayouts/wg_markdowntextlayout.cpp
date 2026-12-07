@@ -119,12 +119,13 @@ namespace wg
 	FlowTextLayout::Settings MarkdownTextLayout::_settings( const Blueprint& bp )
 	{
 		Settings s;
+		s.alignX				= bp.alignX;
+		s.alignY				= bp.alignY;
 		s.autoEllipsis			= bp.autoEllipsis;
 		s.caret					= bp.caret;
 		s.direction				= bp.direction;
 		s.lineSpacing			= bp.lineSpacing;
 		s.paragraphSpacing		= bp.paragraphSpacing;
-		s.placement				= bp.placement;
 		s.selectionBackBlend	= bp.selectionBackBlend;
 		s.selectionBackColor	= bp.selectionBackColor;
 		s.selectionCharBlend	= bp.selectionCharBlend;

@@ -138,15 +138,15 @@ namespace wg
 		// Text and number layouts.
 
 		auto pListTextLayout = PlainTextLayout::create( WGBP(PlainTextLayout,
-			_.placement = Placement::East ));
+			_.alignX = Alignment::End, _.alignY = Alignment::Center ));
 
 		auto pInfoLayout = PlainTextLayout::create( WGBP(PlainTextLayout,
 			_.wrap = true,
-			_.placement = Placement::Center ));
+			_.alignX = Alignment::Center, _.alignY = Alignment::Center ));
 
 		auto pWrapTextLayout = PlainTextLayout::create( WGBP(PlainTextLayout,
 			_.wrap = true,
-			_.placement = Placement::NorthWest ));
+			_.alignX = Alignment::Begin, _.alignY = Alignment::Begin ));
 
 		auto pValueLayout = BasicNumberLayout::create( WGBP(BasicNumberLayout,
 			_.style = dbgkit::TextStyles::Default,

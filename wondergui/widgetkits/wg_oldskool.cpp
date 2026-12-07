@@ -85,12 +85,12 @@ namespace wg::oldskool
 
 		TextLayouts::LeftNoWrap = PlainTextLayout::create(WGBP(PlainTextLayout,
 			_.autoEllipsis = true,
-			_.placement = Placement::West,
+			_.alignX = Alignment::Begin, _.alignY = Alignment::Center,
 			_.wrap = false));
 
 		TextLayouts::CenteredNoWrap = PlainTextLayout::create(WGBP(PlainTextLayout,
 			_.autoEllipsis = true,
-			_.placement = Placement::Center,
+			_.alignX = Alignment::Center, _.alignY = Alignment::Center,
 			_.wrap = false));
 
 		Transitions::openClose = ValueTransition::create(250000);

@@ -82,7 +82,7 @@ bool MyApp::_setupGUI(wapp::API* pAPI)
 	wg::Base::setDefaultStyle(m_pTextStyle);
 
 	m_pTextLayoutCentered = PlainTextLayout::create(WGBP(PlainTextLayout,
-		_.placement = Placement::Center));
+		_.alignX = Alignment::Center, _.alignY = Alignment::Center));
 
 
 	//
@@ -619,7 +619,7 @@ Widget_p MyApp::createOutputPanel()
 	pTopPanel->setAxis(Axis::X);
 	pTopPanel->setLayout(m_pLayout);
 	
-	auto pLeftBottomLayout = PlainTextLayout::create( { .placement = Placement::SouthWest } );
+	auto pLeftBottomLayout = PlainTextLayout::create( { .alignX = Alignment::Begin, .alignY = Alignment::End } );
 	
 	auto pLabel = TextDisplay::create( { .display = {.layout = pLeftBottomLayout, .text = "Preview" } } );
 	auto pFiller = Filler::create();

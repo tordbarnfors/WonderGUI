@@ -45,13 +45,14 @@ namespace wg
 
 		struct Blueprint
 		{
+			Alignment	alignX				= Alignment::Begin;		// Lines: Begin is where lines begin, End where they end, Justify stretches them to the width.
+			Alignment	alignY				= Alignment::Begin;		// The text: Begin at the top, End at the bottom.
 			bool		autoEllipsis		= true;
 			Caret_p		caret				= nullptr;
-			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs. Placement West is where lines begin, East where they end.
+			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs, from their first letter with a direction if Auto.
 			Finalizer_p	finalizer			= nullptr;
 			float		lineSpacing			= 1.f;
 			float		paragraphSpacing	= 0.f;					// Add to lineSpacing at hard line endings.
-			Placement	placement			= Placement::NorthWest;
 			BlendMode	selectionBackBlend	= BlendMode::Invert;
 			Color		selectionBackColor	= Color::White;
 			BlendMode	selectionCharBlend	= BlendMode::Invert;

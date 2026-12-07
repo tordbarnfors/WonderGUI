@@ -332,7 +332,7 @@ bool GfxDeviceTester::setup_chrome()
 	m_pLayout = PackLayout::create({ .wantedSize = PackLayout::WantedSize::Default,
 		.expandFactor = PackLayout::Factor::Weight, .shrinkFactor = PackLayout::Factor::Weight });
 
-	m_pRightAligned = PlainTextLayout::create({ .placement = Placement::East });
+	m_pRightAligned = PlainTextLayout::create({ .alignX = Alignment::End, .alignY = Alignment::Center });
 
 	auto verdictStyle = [](Color color) {
 		auto bp = wkit::TextStyles::Strong->blueprint();

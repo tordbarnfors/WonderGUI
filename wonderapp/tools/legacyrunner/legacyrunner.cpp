@@ -86,7 +86,7 @@ bool MyApp::_setupGUI(wapp::API* pAPI)
 	wg::Base::setDefaultStyle(m_pTextStyle);
 
 	m_pTextLayoutCentered = PlainTextLayout::create(WGBP(PlainTextLayout,
-		_.placement = Placement::Center));
+		_.alignX = Alignment::Center, _.alignY = Alignment::Center));
 
 
 	//

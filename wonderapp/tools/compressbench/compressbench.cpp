@@ -87,7 +87,7 @@ bool MyApp::_setupGUI(API* pAPI)
 
 	pAPI->initDefaultWidgetKit();
 
-	m_pLayoutRight = PlainTextLayout::create( { .placement = Placement::East } );
+	m_pLayoutRight = PlainTextLayout::create( { .alignX = Alignment::End, .alignY = Alignment::Center } );
 
 	// Create and populate button panel
 

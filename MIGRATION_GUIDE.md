@@ -58,6 +58,7 @@ Then, on v4:
 - [ ] `HiColor` → `Color`, `Color8::Red` → `Color::Red`.
 - [ ] `String`, `CharSeq`, `CharBuffer` → `std::string` and `std::string_view`, UTF-8.
 - [ ] `BasicTextLayout` → `PlainTextLayout`.
+- [ ] `placement` of text layouts → `alignX` and `alignY`.
 - [ ] Per-character styles → `MarkdownTextLayout`, or a `FlowTextLayout` of your own.
 - [ ] Text offsets are bytes, not characters.
 - [ ] `TextDecoration` is a bitmask: test it with `&`, not `==`.
@@ -565,6 +566,37 @@ It draws differently from `BasicTextLayout` in a few ways:
 are one `_text()` returning `const std::string&`. **Number layouts of your own:**
 `_renderString()` is replaced by `_renderSegments()` and `_segmentsSizeBaseline()`.
 
+### `placement` of text layouts is `alignX` and `alignY`
+
+`PlainTextLayout` and `MarkdownTextLayout` have two `Alignment`s in their Blueprint in place of
+`placement`: `alignX` places each line across, `alignY` places the text up and down. Both are
+`Alignment::Begin` by default, which is where `Placement::NorthWest` put text.
+
+```cpp
+// before
+auto pLayout = PlainTextLayout::create(WGBP(PlainTextLayout, _.placement = Placement::East));
+// after
+auto pLayout = PlainTextLayout::create(WGBP(PlainTextLayout, _.alignX = Alignment::End, _.alignY = Alignment::Center));
+```
+
+| `placement` | `alignX` | `alignY` |
+|---|---|---|
+| `NorthWest` | `Begin` | `Begin` |
+| `North` | `Center` | `Begin` |
+| `NorthEast` | `End` | `Begin` |
+| `West` | `Begin` | `Center` |
+| `Center` | `Center` | `Center` |
+| `East` | `End` | `Center` |
+| `SouthWest` | `Begin` | `End` |
+| `South` | `Center` | `End` |
+| `SouthEast` | `End` | `End` |
+
+`Begin` and `End` of `alignX` are where lines begin and end, which is the left and right for
+left-to-right text but the right and left for right-to-left text, paragraph by paragraph. So
+Hebrew and Arabic text is aligned right by default. `Alignment::Justify` stretches the lines of a
+paragraph to the width by widening their spaces, all but the last, with `wrap` on. `Justify` of
+`alignY` is the same as `Begin`.
+
 ### `TextStyle`
 
 - New: `Blueprint::sizeScale` (default 1), which scales the inherited size when `size` isn't set.
@@ -692,8 +724,8 @@ differently:
 - Right-to-left and mixed text is displayed in its order (Unicode bidi). A paragraph that begins
   with a right-to-left letter is right to left, unless `direction` in the Blueprint of the layout
   says otherwise (`TextDirection::Auto`, `LeftToRight`, `RightToLeft`).
-- In right-to-left paragraphs, West and East of `placement` swap: West is where lines begin. A
-  Hebrew or Arabic text with the default placement is aligned right.
+- Right-to-left paragraphs begin at the right, so a Hebrew or Arabic text is aligned right by
+  default (see [alignX and alignY](#placement-of-text-layouts-is-alignx-and-aligny)).
 - The caret moves left and right on screen, which in right-to-left text is backward and forward
   in the text. Backspace and Delete erase backward and forward in the text, through the new
   `TextLayout::caretPrevChar()` and `caretNextChar()`, which a TextLayout of your own gets from
@@ -1211,7 +1243,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
 | The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
 | Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |
-| Right-to-left paragraphs: placement West aligns right | Hebrew and Arabic text on the other side | [Text](#text-layouts-shape-their-text) |
+| Right-to-left paragraphs: `alignX` `Begin` aligns right | Hebrew and Arabic text on the other side | [Text](#placement-of-text-layouts-is-alignx-and-aligny) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |
 | `Color8` from a named `Color` before `Base::init()` | transparent black | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |

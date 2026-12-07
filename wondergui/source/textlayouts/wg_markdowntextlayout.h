@@ -60,12 +60,14 @@ namespace wg
 
 		struct Blueprint
 		{
+			Alignment	alignX				= Alignment::Begin;		// Lines: Begin is where lines begin, End where they end, Justify stretches them to the width.
+			Alignment	alignY				= Alignment::Begin;		// The text: Begin at the top, End at the bottom.
 			bool		autoEllipsis		= true;
 			char32_t	bullet				= 0x2022;				// Character displayed for unordered list items.
 			Caret_p		caret				= nullptr;
 			TextStyle_p	code;										// `code`
 			TextStyle_p	codeBlock;									// Fenced and indented code blocks.
-			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs. Placement West is where lines begin, East where they end.
+			TextDirection direction			= TextDirection::Auto;		// Direction of paragraphs, from their first letter with a direction if Auto.
 			TextStyle_p	emphasis;									// *emphasis*
 			Finalizer_p	finalizer			= nullptr;
 			TextStyle_p	heading[6];									// # Heading 1 to ###### Heading 6.
@@ -75,7 +77,6 @@ namespace wg
 			TextStyle_p	listItem;									// Items of lists, including bullet or number.
 			TextStyle_p	markup;										// Markers when showMarkup is set.
 			float		paragraphSpacing	= 0.f;					// Add to lineSpacing at hard line endings.
-			Placement	placement			= Placement::NorthWest;
 			TextStyle_p	quote;										// > Block quote
 			BlendMode	selectionBackBlend	= BlendMode::Invert;
 			Color		selectionBackColor	= Color::White;

@@ -301,7 +301,7 @@ namespace wg::glossyblue
 		// selected glyphs rendered identically to unselected ones.
 		TextLayouts::LeftNoWrap = PlainTextLayout::create(WGBP(PlainTextLayout,
 			_.autoEllipsis = true,
-			_.placement = Placement::West,
+			_.alignX = Alignment::Begin, _.alignY = Alignment::Center,
 			_.selectionBackBlend = BlendMode::Replace,
 			_.selectionBackColor = Colors::TextSelection,
 			_.selectionCharBlend = BlendMode::Replace,
@@ -310,7 +310,7 @@ namespace wg::glossyblue
 
 		TextLayouts::CenteredNoWrap = PlainTextLayout::create(WGBP(PlainTextLayout,
 			_.autoEllipsis = true,
-			_.placement = Placement::Center,
+			_.alignX = Alignment::Center, _.alignY = Alignment::Center,
 			_.selectionBackBlend = BlendMode::Replace,
 			_.selectionBackColor = Colors::TextSelection,
 			_.selectionCharBlend = BlendMode::Replace,

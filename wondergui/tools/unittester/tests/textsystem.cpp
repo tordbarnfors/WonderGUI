@@ -130,6 +130,7 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(spaceTest);
 	ADD_TEST(bidiEditTest);
 	ADD_TEST(editConsistencyTest);
+	ADD_TEST(alignmentTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -2292,6 +2293,191 @@ bool TextSystemTest::editConsistencyTest(std::ostream& output)
 					TEST_ASSERT( false );
 				}
 			}
+		}
+	}
+
+	return true;
+}
+
+//____ alignmentTest() ________________________________________________________
+
+// alignX places lines where they begin (Begin) or end (End), by the direction of their
+// paragraph, or stretches them to the width (Justify). alignY places the text.
+
+bool TextSystemTest::alignmentTest(std::ostream& output)
+{
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+
+	SizeSPX canvas( 300*64, 400*64 );
+	const spx near = 8*64;											// The room for the caret at the end of a line is a few pixels.
+
+	// The left and right edges of the visible characters of a line.
+
+	auto lineSpan = []( TextLayout * pLayout, TestText& text, int line, spx& left, spx& right )
+	{
+		const std::string& str = text.text();
+		int begin = pLayout->lineBegin(&text, line);
+		int end = pLayout->lineBegin(&text, line+1);
+		if( end < 0 )
+			end = int(str.size());
+
+		left = INT_MAX;
+		right = INT_MIN;
+		for( int ofs = begin ; ofs < end ; ofs = Utf8::next(str, ofs) )
+		{
+			if( str[ofs] == ' ' || str[ofs] == '\n' )
+				continue;
+			RectSPX r = pLayout->charRect(&text, ofs);
+			left = std::min( left, r.x );
+			right = std::max( right, r.x + r.w );
+		}
+	};
+
+	std::string shalom = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D";
+	std::string twoParagraphs = "abc\n" + shalom;
+
+	// Begin is the left of a left-to-right paragraph and the right of a right-to-left one.
+
+	{
+		auto pLayout = PlainTextLayout::create();
+		TestText text( pLayout, pStyle, twoParagraphs, canvas );
+
+		spx left, right;
+		lineSpan( pLayout, text, 0, left, right );
+		TEST_ASSERT( left < near );
+		lineSpan( pLayout, text, 1, left, right );
+		TEST_ASSERT( right == canvas.w );
+	}
+
+	// End the other way around, and Center in the middle.
+
+	{
+		auto pLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::End) );
+		TestText text( pLayout, pStyle, twoParagraphs, canvas );
+
+		spx left, right;
+		lineSpan( pLayout, text, 0, left, right );
+		TEST_ASSERT( right > canvas.w - near && right <= canvas.w );
+		lineSpan( pLayout, text, 1, left, right );
+		TEST_ASSERT( left >= 0 && left < near );
+	}
+
+	{
+		auto pLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::Center) );
+		TestText text( pLayout, pStyle, twoParagraphs, canvas );
+
+		for( int line = 0 ; line < 2 ; line++ )
+		{
+			spx left, right;
+			lineSpan( pLayout, text, line, left, right );
+			TEST_ASSERT( std::abs( (left + right) / 2 - canvas.w / 2 ) < near );
+		}
+	}
+
+	// alignY places the text: Begin at the top, Center in the middle, End at the bottom.
+
+	{
+		spx tops[3];
+		Alignment alignments[3] = { Alignment::Begin, Alignment::Center, Alignment::End };
+		for( int i = 0 ; i < 3 ; i++ )
+		{
+			auto pLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignY = alignments[i]) );
+			TestText text( pLayout, pStyle, "abc", canvas );
+			tops[i] = pLayout->charRect(&text, 0).y;
+		}
+		RectSPX r;
+		{
+			auto pLayout = PlainTextLayout::create();
+			TestText text( pLayout, pStyle, "abc", canvas );
+			r = pLayout->charRect(&text, 0);
+		}
+		TEST_ASSERT( tops[0] == 0 );
+		TEST_ASSERT( std::abs( tops[1] - (canvas.h - r.h) / 2 ) <= 64 );
+		TEST_ASSERT( tops[2] == canvas.h - r.h );
+	}
+
+	// Justified lines are stretched from where they begin to the width, by their spaces, except
+	// the last line of a paragraph, which is placed as with Begin.
+
+	{
+		std::string str = "The quick brown fox jumps over the lazy dog and keeps on running far away from here.\nShort line.";
+		SizeSPX narrow( 200*64, 400*64 );
+
+		auto pJustified = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::Justify, _.wrap = true) );
+		auto pBegin = PlainTextLayout::create( WGBP(PlainTextLayout, _.wrap = true) );
+		TestText text( pJustified, pStyle, str, narrow );
+		TestText plain( pBegin, pStyle, str, narrow );
+
+		int nbLines = text.nbLines();
+		TEST_ASSERT( nbLines >= 4 );
+		TEST_ASSERT( nbLines == plain.nbLines() );
+
+		int lastOfParagraph = pJustified->charLine(&text, int(str.find('\n')));
+		spx justifiedRight = -1;
+
+		for( int line = 0 ; line < nbLines ; line++ )
+		{
+			spx left, right, plainLeft, plainRight;
+			lineSpan( pJustified, text, line, left, right );
+			lineSpan( pBegin, plain, line, plainLeft, plainRight );
+
+			TEST_ASSERT( left == plainLeft );
+
+			if( line < lastOfParagraph )
+			{
+				TEST_ASSERT( right > plainRight && right > narrow.w - near );
+				if( justifiedRight >= 0 )
+					TEST_ASSERT( right == justifiedRight );					// All end at the same place.
+				justifiedRight = right;
+			}
+			else
+				TEST_ASSERT( right == plainRight );
+		}
+
+		// Hit-testing and the caret follow the stretched spaces.
+
+		int space = int(str.find(' '));
+		RectSPX spaceRect = pJustified->charRect(&text, space);
+		TEST_ASSERT( spaceRect.w > pBegin->charRect(&plain, space).w );
+		TEST_ASSERT( pJustified->charAtPos(&text, CoordSPX(spaceRect.x + spaceRect.w/2, spaceRect.y + spaceRect.h/2)) == space );
+		TEST_ASSERT( pJustified->charPos(&text, space + 1).x == spaceRect.x + spaceRect.w );
+	}
+
+	// Right-to-left lines are stretched from the right.
+
+	{
+		std::string str;
+		for( int i = 0 ; i < 12 ; i++ )
+			str += shalom + " ";
+		str += shalom;
+
+		SizeSPX narrow( 200*64, 400*64 );
+		auto pJustified = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::Justify, _.wrap = true) );
+		TestText text( pJustified, pStyle, str, narrow );
+
+		int nbLines = text.nbLines();
+		TEST_ASSERT( nbLines >= 3 );
+
+		spx justifiedLeft = -1;
+		for( int line = 0 ; line < nbLines ; line++ )
+		{
+			spx left, right;
+			lineSpan( pJustified, text, line, left, right );
+			TEST_ASSERT( right == narrow.w );
+
+			if( line < nbLines - 1 )
+			{
+				TEST_ASSERT( left < near );
+				if( justifiedLeft >= 0 )
+					TEST_ASSERT( left == justifiedLeft );
+				justifiedLeft = left;
+			}
+			else
+				TEST_ASSERT( left > near );
 		}
 	}
 

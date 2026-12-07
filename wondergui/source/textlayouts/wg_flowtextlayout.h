@@ -174,12 +174,13 @@ namespace wg
 
 		struct Settings
 		{
+			Alignment	alignX				= Alignment::Begin;
+			Alignment	alignY				= Alignment::Begin;
 			bool		autoEllipsis		= true;
 			Caret_p		caret				= nullptr;
 			TextDirection direction			= TextDirection::Auto;
 			float		lineSpacing			= 1.f;
 			float		paragraphSpacing	= 0.f;
-			Placement	placement			= Placement::NorthWest;
 			BlendMode	selectionBackBlend	= BlendMode::Invert;
 			Color		selectionBackColor	= Color::White;
 			BlendMode	selectionCharBlend	= BlendMode::Invert;
@@ -215,6 +216,7 @@ namespace wg
 			spx		spacing;		// Offset from start of line to start of next line.
 			spx		indent;			// Indentation from block.
 			uint8_t	level;			// Bidi level of the paragraph, odd for right to left.
+			bool	bSoftBreak;		// Line ends where it wraps and its paragraph goes on.
 		};
 
 
@@ -327,7 +329,7 @@ namespace wg
 		spx				_charPosX( const TextItem * pText, int charOfs, CaretSide side = CaretSide::Auto ) const;
 		static int		_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells );
 		int				_nextGrapheme( const TextData * pData, int ofs ) const;
-		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const;
+		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters, bool bJustify = true ) const;
 		spx				_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const;
 		bool			_locate( const TextItem * pText, int line, int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
 		bool			_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
@@ -361,8 +363,10 @@ namespace wg
 		int				_charAtPosX( const TextItem * pText, int line, spx posX, SelectMode mode, CaretSide * pSide = nullptr ) const;
 
 		static bool		_isWhitespace( char32_t c ) { return c == ' ' || c == '\t' || c == 0xA0; }
+		static bool		_isStretchableSpace( const std::string& text, const VisualCluster& c );
 
-		Placement		m_placement;
+		Alignment		m_alignX;
+		Alignment		m_alignY;
 		Caret_p			m_pCaret;
 		bool			m_bLineWrap = false;
 		bool			m_bReceivingUpdates = false;

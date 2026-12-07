@@ -122,9 +122,18 @@ Steps:
    - **Glyphs of right-to-left parts are stored in the order of the text,** so line breaking
      doesn't care about direction, and drawn last first. Each line is reordered by rules L1
      and L2 when displayed or measured (`_visualClusters()`), cluster by cluster.
-   - **West and East of the placement are where lines begin and end,** so right-to-left
-     paragraphs align right with the default placement, as in other toolkits ("start" and
-     "end" in CSS). To be confirmed with Tord.
+   - **Text layouts have `alignX` and `alignY` instead of `placement`** (Tord, 2026-12-07),
+     two `Alignment`s: Begin, Center, End and Justify. Begin and End of `alignX` are where lines
+     begin and end, so right-to-left paragraphs align right by default, as "start" and "end" in
+     CSS, without giving West and East of `Placement` another meaning. First West and East were
+     swapped for right-to-left paragraphs, which Tord didn't want.
+   - **Justified text** (Tord, 2026-12-07): `Alignment::Justify` of `alignX` stretches lines
+     that wrap to the width by widening their spaces and no-break spaces, not the last line of
+     a paragraph, nor spaces at the end of a line or before a tab. Done when lines are reordered
+     for display (`_visualClusters()`), so drawing, hit-testing, the caret and selections all
+     get the stretched spaces. A line with an ellipsis isn't stretched. Lines without spaces
+     stay as they are: no stretching between letters (Chinese, Japanese, Thai) and no kashida
+     for Arabic yet.
    - **The caret goes with the character of the higher bidi level** where the direction
      changes (2026-12-04, after Tord's testing): the leading edge of the character at its
      offset, or the trailing edge of the character before if that one is more deeply

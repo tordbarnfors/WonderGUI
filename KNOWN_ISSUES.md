@@ -74,6 +74,14 @@ character before instead of the one it would overwrite.
 
 `wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_caretRect()`)
 
+### Text layout: justification only widens spaces
+
+`Alignment::Justify` stretches a line by widening its spaces. Lines without spaces, as in
+Chinese, Japanese or Thai, are not stretched, as nothing is spread between their letters, and
+Arabic is justified by its spaces, not by lengthening the joins between letters (kashida).
+
+`wondergui/source/textlayouts/wg_flowtextlayout.cpp` (`_visualClusters()`)
+
 ### Text layout: glyphs are not shaped again where a line wraps
 
 Text is shaped a paragraph at a time and lines are broken between its glyphs. A word broken

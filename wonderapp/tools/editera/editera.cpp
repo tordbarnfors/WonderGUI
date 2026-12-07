@@ -96,7 +96,7 @@ bool Editera::setupGUI()
 	m_pEditorStyle = wkit::TextStyles::Mono;
 
 	m_pTextLayoutCentered = PlainTextLayout::create(WGBP(PlainTextLayout,
-		_.placement = Placement::Center));
+		_.alignX = Alignment::Center, _.alignY = Alignment::Center));
 
 
 	//

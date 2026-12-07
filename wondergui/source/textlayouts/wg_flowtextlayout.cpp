@@ -259,7 +259,8 @@ namespace wg
 	FlowTextLayout::FlowTextLayout(const Settings& bp)
 	{
 		m_pCaret				= bp.caret;
-		m_placement				= bp.placement;
+		m_alignX				= bp.alignX;
+		m_alignY				= bp.alignY;
 
 		m_selectionBackBlend	= bp.selectionBackBlend;
 		m_selectionBackColor	= bp.selectionBackColor;
@@ -1365,12 +1366,8 @@ namespace wg
 
 			if( lineStart.y < clip.y + clip.h && lineStart.y + pLine->height > clip.y )
 			{
-				spx visualWidth = _visualClusters( pText, pLine, clusters );
-				spx rightToLeftAdjust = (pLine->level & 1) ? pLine->width - visualWidth : 0;
-
-				lineStart.x = canvas.x + _linePosX( pLine, canvas.w ) + rightToLeftAdjust;
-
 				bool bLineHasEllipsis = false;
+				bool bFitEllipsis = false;
 				if( bNeedsEllipsis )
 				{
 					if( pLine->width > canvas.w )
@@ -1380,14 +1377,7 @@ namespace wg
 						if( i+1 < nbLines && lineStart.y + pLine->spacing + pLine[1].height > clip.y + clip.h )
 						{
 							bLineHasEllipsis = true;
-
-							// With lineWrap we readjust text for line that gets ellipsis since that might make it all fit.
-							// The ellipsis goes where the line ends, left of right-to-left lines.
-
-							if( pLine->level & 1 )
-								lineStart.x = std::min( canvas.x + canvas.w - visualWidth, canvas.x + ellipsisLength + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
-							else
-								lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
+							bFitEllipsis = true;
 						}
 						else if( lineStart.y + pLine->spacing + pLine->height > clip.y + clip.h )
 						{
@@ -1397,6 +1387,24 @@ namespace wg
 							break;
 						}
 					}
+				}
+
+				// A line with an ellipsis isn't justified, as it ends at the ellipsis.
+
+				spx visualWidth = _visualClusters( pText, pLine, clusters, !bLineHasEllipsis );
+				spx rightToLeftAdjust = (pLine->level & 1) ? pLine->width - visualWidth : 0;
+
+				lineStart.x = canvas.x + _visualLineX( pLine, canvas.w, visualWidth );
+
+				if( bFitEllipsis )
+				{
+					// With lineWrap we readjust text for line that gets ellipsis since that might make it all fit.
+					// The ellipsis goes where the line ends, left of right-to-left lines.
+
+					if( pLine->level & 1 )
+						lineStart.x = std::min( canvas.x + canvas.w - visualWidth, canvas.x + ellipsisLength + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
+					else
+						lineStart.x = std::max( canvas.x, canvas.x + _linePosX( pLine, canvas.w - ellipsisLength ) + rightToLeftAdjust );
 				}
 
 				spx		baseline = lineStart.y + pLine->base;
@@ -2220,7 +2228,7 @@ namespace wg
 			auto it = std::upper_bound( paragraphs.begin(), paragraphs.end(), lineBegin, [](int ofs, const std::pair<int,uint8_t>& p) { return ofs < p.first; } );
 			uint8_t level = it == paragraphs.begin() ? 0 : (it-1)->second;
 
-			lines.push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent, level } );
+			lines.push_back( { lineBegin, end, lineWidth, height, maxAscend, spacing, indent, level, !bHardBreak } );
 		};
 
 		startLine(regionBegin, false);
@@ -2333,9 +2341,14 @@ namespace wg
 		The clusters of a line in the order they are displayed, left to right. Levels of
 		right-to-left text are reversed by rule L2 of the bidi algorithm, after whitespace
 		at the end of the line is given the level of the paragraph (L1).
+
+		Lines justified (Alignment::Justify of alignX, bJustify) are stretched to the width
+		of the text area by widening the spaces between words, except the last line of a
+		paragraph. Spaces at the end of the line and before a tab are left as they are, as are
+		lines without spaces. Returns the width of the line, as stretched.
 	*/
 
-	spx FlowTextLayout::_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters ) const
+	spx FlowTextLayout::_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters, bool bJustify ) const
 	{
 		clusters.clear();
 
@@ -2359,12 +2372,35 @@ namespace wg
 
 		// L1: trailing whitespace takes the level of the paragraph.
 
+		int trailingBegin = textLen;					// Where whitespace at the end of the line begins.
+
 		for( int i = nbClusters - 1 ; i >= 0 ; i-- )
 		{
 			const VisualCluster& c = clusters[i];
 			if( c.pSegment->bSubstitute || (!c.pSegment->bTab && text[c.begin] != ' ') )
 				break;
 			levels[i] = pLine->level;
+			trailingBegin = c.begin;
+		}
+
+		// Spaces that stretch in a justified line: between the last tab and the trailing whitespace.
+
+		int stretchBegin = 0;
+		int nbStretch = 0;
+
+		bJustify = bJustify && m_alignX == Alignment::Justify && pLine->bSoftBreak;
+		if( bJustify )
+		{
+			for( auto& c : clusters )
+			{
+				if( c.pSegment->bTab )
+				{
+					stretchBegin = c.end;
+					nbStretch = 0;
+				}
+				else if( c.begin < trailingBegin && _isStretchableSpace(text, c) )
+					nbStretch++;
+			}
 		}
 
 		uint8_t maxLevel = 0;
@@ -2416,7 +2452,47 @@ namespace wg
 				c.width = _tabWidthSPX( c.pSegment->whitespaceAdvance, x );
 			x += c.width;
 		}
+
+		// Stretch the spaces of a justified line, sharing out what is missing up to the width
+		// of the text area.
+
+		spx missing = _size(pText).w - pLine->indent - pLine->width;
+
+		if( nbStretch > 0 && missing > 0 )
+		{
+			spx share = missing / nbStretch;
+			spx rest = missing % nbStretch;
+
+			x = 0;
+			for( auto& c : clusters )
+			{
+				c.x = x;
+				if( c.begin >= stretchBegin && c.begin < trailingBegin && !c.pSegment->bTab && _isStretchableSpace(text, c) )
+				{
+					c.width += share;
+					if( rest > 0 )
+					{
+						c.width++;
+						rest--;
+					}
+				}
+				x += c.width;
+			}
+		}
+
 		return x;
+	}
+
+	//____ _isStretchableSpace() ________________________________________________
+
+	// Spaces between words that justified lines widen: spaces and no-break spaces.
+
+	bool FlowTextLayout::_isStretchableSpace( const std::string& text, const VisualCluster& c )
+	{
+		if( c.pSegment->bSubstitute || c.pSegment->bTab )
+			return false;
+		char32_t ch = Utf8::codepointAt( text, c.begin );
+		return ch == ' ' || ch == 0xA0;
 	}
 
 	//____ _visualLineX() _______________________________________________________
@@ -3015,27 +3091,23 @@ namespace wg
 
 	spx FlowTextLayout::_linePosX( const LineInfo * pLine, spx canvasWidth ) const
 	{
-		// West is where lines begin and East where they end, so they swap for right-to-left
-		// paragraphs. Indentation is from where lines begin.
+		// Begin is where lines begin and End where they end, the left and right of left-to-right
+		// paragraphs and the other way around for right-to-left ones. Indentation is from where
+		// lines begin. Justified lines are stretched from where they begin (_visualClusters()).
 
 		bool bRightToLeft = (pLine->level & 1) != 0;
 
-		switch( m_placement )
+		switch( m_alignX )
 		{
-			case Placement::NorthWest:
-			case Placement::West:
-			case Placement::SouthWest:
+			case Alignment::Begin:
+			case Alignment::Justify:
 			default:
 				return bRightToLeft ? canvasWidth - pLine->indent - pLine->width : pLine->indent;
-			case Placement::North:
-			case Placement::Center:
-			case Placement::South:
+			case Alignment::Center:
 				if( bRightToLeft )
 					return Util::align((canvasWidth - pLine->indent - pLine->width) / 2);
 				return pLine->indent + Util::align((canvasWidth - pLine->indent - pLine->width) / 2);
-			case Placement::NorthEast:
-			case Placement::East:
-			case Placement::SouthEast:
+			case Alignment::End:
 				return bRightToLeft ? 0 : canvasWidth - pLine->width;
 		}
 	}
@@ -3056,20 +3128,15 @@ namespace wg
 
 	spx	FlowTextLayout::_textPosY( const TextData * pData, spx canvasHeight ) const
 	{
-		switch( m_placement )
+		switch( m_alignY )
 		{
-			case Placement::NorthWest:
-			case Placement::North:
-			case Placement::NorthEast:
+			case Alignment::Begin:
+			case Alignment::Justify:		// Means nothing for lines, which are not stretched apart.
 			default:
 				return 0;
-			case Placement::West:
-			case Placement::Center:
-			case Placement::East:
+			case Alignment::Center:
 				return Util::align((canvasHeight - pData->textSize.h) / 2);
-			case Placement::SouthWest:
-			case Placement::South:
-			case Placement::SouthEast:
+			case Alignment::End:
 				return canvasHeight - pData->textSize.h;
 		}
 	}
