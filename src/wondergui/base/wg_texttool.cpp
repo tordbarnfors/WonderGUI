@@ -378,9 +378,9 @@ namespace wg
 
 		derefStyle( pDst, n );
 
-		// Copy chars in a fast and straight way...
+		// Copy chars in a fast and straight way, the style references are already taken care of above.
 
-		memcpy( pDst, pSrc, n*sizeof(Char) );
+		memcpy( (void*) pDst, pSrc, n*sizeof(Char) );
 
 		return n;
 	}

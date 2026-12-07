@@ -439,7 +439,7 @@ namespace wg
 	{
 		int nChars = seq.length();
 		_pushFront(nChars);
-		memset(((Char*)_ptr(0)), 0, sizeof(Char) * nChars);
+		memset(_ptr(0), 0, sizeof(Char) * nChars);
 		seq.copyTo((Char*)_ptr(0));
 		return nChars;
 	}
@@ -492,7 +492,7 @@ namespace wg
 
 		_pushBack(len);
 
-		memcpy( ((Char*) _ptr(0)) + m_pHead->m_len-len, pChars, sizeof(Char)*len );
+		memcpy( _ptr(m_pHead->m_len-len), pChars, sizeof(Char)*len );
 		_refStyle(m_pHead->m_len-len,len);
 		return len;
 	}
@@ -515,7 +515,7 @@ namespace wg
 
 		_pushBack(nChars);
 
-		memcpy( ((Char*) _ptr(0)) + m_pHead->m_len-nChars, pChars, sizeof(Char)*nChars );
+		memcpy( _ptr(m_pHead->m_len-nChars), pChars, sizeof(Char)*nChars );
 		_refStyle(m_pHead->m_len-nChars,nChars);
 		return nChars;
 	}
@@ -531,7 +531,7 @@ namespace wg
 	{
 		int nChars = seq.length();
 		_pushBack(nChars);
-		memset( ((Char*) _ptr(0)) + m_pHead->m_len-nChars, 0, sizeof(Char)*nChars );
+		memset( _ptr(m_pHead->m_len-nChars), 0, sizeof(Char)*nChars );
 		seq.copyTo( ((Char*) _ptr(0)) + m_pHead->m_len-nChars );
 		return nChars;
 	}
