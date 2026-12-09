@@ -261,6 +261,14 @@ bool TextSystemTest::lineBreakTest(std::ostream& output)
 	spx wide = pLayout->defaultSize(&text, 64).w;
 	TEST_ASSERT(wide > narrow);
 
+	// Trailing whitespace counts, as labels are padded with spaces.
+
+	text.setText("aaaa  ");
+	TEST_ASSERT(pLayout->defaultSize(&text, 64).w > wide);
+	text.setText("aaaa  \na");
+	TEST_ASSERT(pLayout->defaultSize(&text, 64).w > wide);
+	text.setText("aaaa");
+
 	// Default size scales with scale.
 
 	SizeSPX doubleSize = pLayout->defaultSize(&text, 128);
@@ -295,6 +303,13 @@ bool TextSystemTest::wrapTest(std::ostream& output)
 	text.setSize( { twoWordsWidth, 1000*64 } );
 	TEST_ASSERT(text.nbLines() == 2);
 	TEST_ASSERT(pWrapLayout->lineBegin(&text, 1) == 10);
+
+	// Trailing whitespace counts in the default size, but doesn't wrap the line.
+
+	text.setText("aaaa bbbb   ");
+	TEST_ASSERT(pWrapLayout->defaultSize(&text, 64).w > twoWordsWidth);
+	TEST_ASSERT(text.nbLines() == 1);
+	text.setText("aaaa bbbb cccc");
 
 	spx oneLineHeight = pWrapLayout->matchingHeight(&text, unwrapped.w, 64);
 	spx twoLinesHeight = pWrapLayout->matchingHeight(&text, twoWordsWidth, 64);

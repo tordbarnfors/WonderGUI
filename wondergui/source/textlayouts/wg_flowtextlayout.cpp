@@ -1185,11 +1185,15 @@ namespace wg
 
 			int charOfs = cursor.pos();
 
+			// We include trailing whitespace in non-wrapped lines.
+
+			spx hardLineWidth = (bWrap ? width : potentialWidth) + eolCaretWidth;
+
 			// Handle end of text
 
 			if( charOfs >= textLen )
 			{
-				finishLine( textLen + 1, width + eolCaretWidth, true, true );
+				finishLine( textLen + 1, hardLineWidth, true, true );
 				break;
 			}
 
@@ -1199,7 +1203,7 @@ namespace wg
 
 			if( code == '\n' )
 			{
-				finishLine( charOfs + 1, width + eolCaretWidth, true, false );
+				finishLine( charOfs + 1, hardLineWidth, true, false );
 				startLine( charOfs + 1, false );
 				continue;
 			}
