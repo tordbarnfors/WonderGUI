@@ -103,21 +103,9 @@ namespace wg
 
 	//___ findWidget() ________________________________________________________
 
-	Widget_p PluginRoot::findWidget(const Coord& _ofs, SearchMode mode)
+	Widget_p PluginRoot::findWidget(const Coord& ofs, SearchMode mode)
 	{
-		CoordSPX ofs = Util::ptsToSpx(_ofs, m_scale);
-
-
-		if (!(m_size.contains(ofs) || !slot._widget()))
-			return nullptr;
-
-		if (slot._widget() && slot._widget()->isContainer())
-			return static_cast<Container*>(slot._widget())->_findWidget(ofs, mode);
-
-		if (mode == SearchMode::Geometry || slot._widget()->_markTest(ofs))
-			return slot._widget();
-
-		return nullptr;
+		return _findWidget(Util::ptsToSpx(ofs, m_scale), mode);
 	}
 
 	//____ addDirtyPatch() ____________________________________________________
@@ -220,9 +208,11 @@ namespace wg
 
 	bool PluginRoot::_markTest(const CoordSPX& ofs)
 	{
-		//TODO: Support skin with padding.
+		PluginBase::setContext(m_pContext);
 
-		return true;
+		// Same search as the plug-in's InputHandler, so an open popup marks the whole root.
+
+		return _findWidget(ofs, SearchMode::ActionTarget) != nullptr;
 	}
 
 	//____ _preRender() _______________________________________________________
@@ -387,6 +377,24 @@ namespace wg
 
 		Base::msgRouter()->dispatch();
 		Base::update(microsecTimestamp);
+	}
+
+	//____ _findWidget() ______________________________________________________
+
+	Widget* PluginRoot::_findWidget(const CoordSPX& ofs, SearchMode mode)
+	{
+		Widget* pWidget = slot._widget();
+
+		if (!pWidget || !m_size.contains(ofs))
+			return nullptr;
+
+		if (pWidget->isContainer())
+			return static_cast<Container*>(pWidget)->_findWidget(ofs, mode);
+
+		if (mode == SearchMode::Geometry || pWidget->_markTest(ofs))
+			return pWidget;
+
+		return nullptr;
 	}
 
 	//____ _slotTypeInfo() ____________________________________________________

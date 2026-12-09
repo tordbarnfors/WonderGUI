@@ -50,6 +50,13 @@ namespace wg
 
 	PluginCapsule::PluginCapsule()
 	{
+		_init();
+	}
+
+	//____ _init() ____________________________________________________________
+
+	void PluginCapsule::_init()
+	{
 		m_keyPressRoute = Base::msgRouter()->addRoute( MsgType::KeyPress, [this](Msg* pMsg)
 		{
 			this->_receiveRoutedKeyMsg(pMsg);
@@ -343,13 +350,10 @@ namespace wg
 
 	bool PluginCapsule::_alphaTest(const CoordSPX& ofs)
 	{
-		return true;
-/*
 		if (m_pPluginRoot)
-			return m_calls.alphaTest(m_pPluginRoot, { ofs.x,ofs.y } );
+			return m_calls.markTest(m_pPluginRoot, { ofs.x,ofs.y } ) != 0;
 
 		return false;
-*/
 	}
 
 	//____ _isPluginVisible() ___________________________________________________

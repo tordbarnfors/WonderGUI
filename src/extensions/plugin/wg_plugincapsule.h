@@ -124,8 +124,10 @@ namespace wg
 
 		template<class BP> PluginCapsule(const BP& bp) : Widget(bp)
 		{
-			std::memset(&m_calls, 0, sizeof(m_calls));
+			_init();
 		}
+
+		void	_init();
 
 		 ~PluginCapsule();
 
