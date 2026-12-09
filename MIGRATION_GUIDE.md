@@ -590,7 +590,17 @@ with `prefixStyle` and `suffixStyle` in its Blueprint.
 
 ### `ScrollCapsule`
 
-No change in its API, but in its layout:
+`viewOffset()` returns the offset `setViewOffset()` takes. It used to return it negated, so
+code that flipped the sign itself must stop doing it:
+
+```cpp
+// breaking-changes
+pCapsule->setViewOffset( -pCapsule->viewOffset() + Coord(0, 10) );
+// v4
+pCapsule->setViewOffset( pCapsule->viewOffset() + Coord(0, 10) );
+```
+
+No other change in its API, but in its layout:
 
 - `scrollX` and `scrollY` alone decide whether it scrolls along an axis. It scrolls with the wheel
   and `setViewOffset()` also without a scrollbar that can be shown.
@@ -1069,6 +1079,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | `Color8` from a named `Color` before `Base::init()` | transparent black | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | ScrollCapsule's minimum size | layouts shrink | [Widgets](#scrollcapsule) |
+| `ScrollCapsule::viewOffset()` sign | scrolls the wrong way if negated | [Widgets](#scrollcapsule) |
 | GPU surfaces keep their pixels without a restorer | more memory, about twice for GL | [Surfaces](#blueprintbuffered-is-replaced-by-a-restorer) |
 | Reading a canvas without `pushPixels()` | garbage pixels | [Surfaces](#reading-pixels-needs-pushpixels) |
 | DX12: a canvas never rendered into, after a lost device | comes back cleared | [Backends](#dx12backend) |

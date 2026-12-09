@@ -101,13 +101,6 @@ itself with `grabFocus()`.
 
 `wondergui/source/widgets/wg_widget.h`
 
-### `ScrollCapsule::viewOffset()` returns the negated offset
-
-`viewOffset()` returns `childCanvas.pos - viewRegion.pos`, the opposite sign of what
-`setViewOffset()` takes, so `setViewOffset(viewOffset())` jumps instead of staying.
-
-`wondergui/source/widgets/capsules/wg_scrollcapsule.h`
-
 ### `TablePanel` reports another minimum when asked about a scale it isn't at yet
 
 `_minSize()` adds up row and column minimums at its own scale, but the minimums of the cells at

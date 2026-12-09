@@ -405,7 +405,7 @@ namespace wg
 		CoordSPX offset = align(_offset);
 
 		auto oldChildCanvas = m_childCanvas;
-		auto wantedChildCanvasPos = -offset;
+		auto wantedChildCanvasPos = m_viewRegion.pos() - offset;
 
 		m_childCanvas.setPos(wantedChildCanvasPos);
 

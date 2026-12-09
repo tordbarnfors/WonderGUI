@@ -26,8 +26,13 @@
 
 using namespace wax;
 
-static_assert( sizeof(wax_pixelDescription) == sizeof(PixelDescription) && offsetof(wax_pixelDescription, R_mask) == offsetof(PixelDescription, R_mask),
+static_assert( sizeof(wax_pixelDescription) == sizeof(PixelDescription) &&
+			   offsetof(wax_pixelDescription, type) == offsetof(PixelDescription, type) && sizeof(wax_pixelDescription::type) == sizeof(PixelDescription::type) &&
+			   offsetof(wax_pixelDescription, bigEndian) == offsetof(PixelDescription, bigEndian) && sizeof(wax_pixelDescription::bigEndian) == sizeof(PixelDescription::bigEndian) &&
+			   offsetof(wax_pixelDescription, R_mask) == offsetof(PixelDescription, R_mask) && offsetof(wax_pixelDescription, A_mask) == offsetof(PixelDescription, A_mask),
 			   "wax_pixelDescription out of sync with PixelDescription" );
+static_assert( (int) WAX_PIXTYPE_CHUNKY == (int) PixelType::Chunky && (int) WAX_PIXTYPE_INDEX == (int) PixelType::Index && (int) WAX_PIXTYPE_BITPLANES == (int) PixelType::Bitplanes,
+			   "wax_pixelType out of sync with PixelType" );
 static_assert( (int) WAX_PIXFMT_ARGB_16 == (int) PixelFormat::ARGB_16 && (int) WAX_PIXFMT_BGR_565 == (int) PixelFormat::BGR_565,
 			   "wax_pixelFormat out of sync with PixelFormat" );
 static_assert( (int) WAX_COLORSPACE_SRGB == (int) ColorSpace::sRGB, "wax_colorSpace out of sync with ColorSpace" );

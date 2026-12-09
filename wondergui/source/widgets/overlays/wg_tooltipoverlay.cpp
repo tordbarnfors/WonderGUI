@@ -206,17 +206,23 @@ namespace wg
 			if (pHovered == nullptr || pHovered->tooltip().empty())
 				pHovered = nullptr;
 
+			RectSPX hoveredGeo = pHovered != nullptr ? pHovered->_globalGeo() : RectSPX();
+			m_pointerPos = mousePos;
+
 			if (!m_tooltipSlot.isEmpty())
 			{
+				spx maxMovement = ptsToSpx(m_openTooltipMaxMovement, m_scale);
+
 				if (pHovered != m_pHoverWidget)
 				{
 					_closeTooltip();
 
 					m_pHoverWidget = pHovered;
+					m_hoverWidgetGeo = hoveredGeo;
 					m_hoverPos = mousePos;
 					m_hoverCountdown = m_hoverMillisec;
 				}
-				else if (abs(mousePos.x - m_hoverPos.x) > m_openTooltipMaxMovement || abs(mousePos.y - m_hoverPos.y) > m_openTooltipMaxMovement)
+				else if (m_activePosition.bAroundPointer && (abs(mousePos.x - m_hoverPos.x) > maxMovement || abs(mousePos.y - m_hoverPos.y) > maxMovement))
 				{
 					_closeTooltip();
 					m_bBlockReopen = true;
@@ -228,6 +234,7 @@ namespace wg
 				{
 					m_bBlockReopen = false;
 					m_pHoverWidget = pHovered;
+					m_hoverWidgetGeo = hoveredGeo;
 				}
 
 				m_hoverPos = mousePos;
@@ -236,6 +243,7 @@ namespace wg
 			break;
 		}
 		case MsgType::MouseLeave:
+			_closeTooltip();
 			_stopReceiveUpdates();
 			m_hoverPos = { -1,-1 };
 			break;
@@ -249,6 +257,27 @@ namespace wg
 
 	void TooltipOverlay::_update(int microPassed, int64_t microsecTimestamp)
 	{
+		// Content can move under a still pointer (scrolling, a rebuilt list, an animation) without sending us a MouseMove.
+
+		Widget* pHovered = _findWidget(m_pointerPos, SearchMode::ActionTarget);
+		if (pHovered != nullptr && pHovered->tooltip().empty())
+			pHovered = nullptr;
+
+		RectSPX hoveredGeo = pHovered != nullptr ? pHovered->_globalGeo() : RectSPX();
+
+		if (pHovered != m_pHoverWidget || hoveredGeo != m_hoverWidgetGeo)
+		{
+			_closeTooltip();
+
+			if (pHovered != m_pHoverWidget)
+				m_bBlockReopen = false;
+
+			m_pHoverWidget = pHovered;
+			m_hoverWidgetGeo = hoveredGeo;
+			m_hoverPos = m_pointerPos;
+			m_hoverCountdown = m_hoverMillisec;
+		}
+
 		if (Base::inputHandler()->isAnyButtonPressed())
 			return;
 
