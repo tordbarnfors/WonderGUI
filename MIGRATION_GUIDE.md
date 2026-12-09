@@ -49,8 +49,10 @@ Then, on v4:
       `wondergear`, and `wax*` instead of `wg*` for the graphics extensions.
 - [ ] Includes: `wg_X.h` → `wax_X.h` for everything in the graphics library; `wondergfx.h` →
       `wax.h`; `wg_gfxdevice.h` → `wax_device.h` and the other `gfx` headers.
-- [ ] Namespaces: graphics extension classes (`SoftBackend`, `GlBackend`, `FreeTypeFont`, the
-      stream classes, ...) are in `wax`, not `wg`. Forward-declare them in `namespace wax`.
+- [ ] Namespaces: the classes of the backends (`SoftBackend`, `GlBackend`, the stream classes,
+      ...) are in `wg` only through `wg_softgfx.h`, `wg_gfxstream.h` and the like, and the stream
+      classes are `GfxStream*` there. `FreeTypeFont` is in `wg` through `wg_freetypefont.h`.
+      Forward-declare them in `namespace wax`.
 - [ ] `GfxBase` and `GearBase` → `wax::Base` (or `wg::Base` in WonderGUI code); `GfxContext` →
       `wax::Context`.
 - [ ] `setDefaultGfxDevice()` → `setDefaultDevice()` and the like; `wg_static_cast` →
@@ -246,11 +248,33 @@ These need `wax::` or `using namespace wax;`. Old code that uses them in `wg` fa
 |---|---|
 | `wg::GfxBase`, `wg::GearBase` | `wax::Base`. In WonderGUI code `wg::Base`, which derives from `wax::Base` |
 | `wg::GfxContext`, `wg::GearContext` (and `_p`, `_wp`) | `wax::Context` |
-| all classes and functions of the graphics extensions: `SoftBackend`, `SoftSurface`, `LinearBackend`, `addDefaultSoftKernels()`, `GlBackend`, `DX12Backend`, `MetalBackend`, `FreeTypeFont`, `StreamEncoder`, `StreamPlayer`, `MirrorSurface`, ... | `wax::SoftBackend` and so on |
+| all classes and functions of the backends: `SoftBackend`, `SoftSurface`, `LinearBackend`, `addDefaultSoftKernels()`, `GlBackend`, `DX12Backend`, `MetalBackend`, `MirrorSurface`, ... | `wax::SoftBackend` and so on, or `wg::SoftBackend` with the backend's header, see below |
+| `StreamEncoder`, `StreamPlayer` and the other `Stream*` classes of gfxstream | `wax::StreamEncoder`, or `wg::GfxStreamEncoder` with `wg_gfxstream.h` |
+| `FreeTypeFont` | `wax::FreeTypeFont`, or `wg::FreeTypeFont` with `wg_freetypefont.h` |
 | `wg_dynamic_cast<>()`, `wg_static_cast<>()` | `wax_dynamic_cast<>()`, `wax_static_cast<>()` |
 
 New in `wax`, and not in `wg` under these names: `Backend`, `Device`, `DeviceGen2`,
 `DeviceFactory`, `Base`, `Context`, `Util`, `GpuBackend`, `GpuSurface`.
+
+**A header per backend brings it into `wg`:** `wg_softgfx.h`, `wg_gfxstream.h`, `wg_openglgfx.h`,
+`wg_metalgfx.h`, `wg_dx12gfx.h`, `wg_vulkangfx.h` and `wg_sdlgpugfx.h` include the backend's
+headers and add its classes and functions to `wg`. Only the stream classes get another name,
+`Stream` becoming `GfxStream`; `GfxStream`, `MirrorSurface` and `RemoteSurface` keep theirs. With
+them `WGBP` and `WGCREATE` work for the backend classes too. The project still links the backend
+and has its folder among its include paths. `wg_freetypefont.h` does the same for `FreeTypeFont`.
+
+```cpp
+// breaking-changes
+#include <wg_softsurface.h>
+#include <wondergfxstream.h>
+auto pSurface = wg::SoftSurface::create( WGBP(Surface, _.size = { 64, 64 }) );
+wg::StreamEncoder_p pEncoder = wg::StreamEncoder::create( WGBP(StreamEncoder, _.sink = pSink) );
+// v4
+#include <wg_softgfx.h>
+#include <wg_gfxstream.h>
+auto pSurface = wg::SoftSurface::create( WGBP(Surface, _.size = { 64, 64 }) );
+wg::GfxStreamEncoder_p pEncoder = wg::GfxStreamEncoder::create( WGBP(GfxStreamEncoder, _.sink = pSink) );
+```
 
 **With both `using namespace wg;` and `using namespace wax;`,** `Base` and `Util` are ambiguous, as
 they are different things in the two. Write `wg::Base::init()` or `wax::Base::...`. Every other
@@ -286,7 +310,9 @@ are no headers with the old names. Where the name had `gfx` or `gear` in it, tha
 | `wondergfxstream.h` | `waxgfxstream.h` |
 | `wg_color.h` | `wax_color.h` |
 
-`wondergui.h` includes `wax.h`, but no extensions.
+`wondergui.h` includes `wax.h`, but no extensions. `wg_softgfx.h`, `wg_gfxstream.h`,
+`wg_openglgfx.h`, `wg_metalgfx.h`, `wg_dx12gfx.h`, `wg_vulkangfx.h` and `wg_sdlgpugfx.h` include all
+of a backend and bring it into `wg`, and `wg_freetypefont.h` brings in `FreeTypeFont`, see [What `wg` doesn't have](#what-wg-doesnt-have).
 
 ### Classes and methods without the Gfx prefix
 
@@ -315,8 +341,8 @@ class stays abstract.
 | `LINK_METHODS`, `PROTECTED_LINK_METHODS` | `WAX_LINK_METHODS`, `WAX_PROTECTED_LINK_METHODS` |
 | `WG_EXPORT`, `wg_export.h` | `WAX_EXPORT`, `wax_export.h` |
 
-`WGBP` expands to `wg::T`, so `WGCREATE(SoftBackend, ...)` no longer compiles. Write
-`WAXCREATE(SoftBackend, ...)`.
+`WGBP` expands to `wg::T`, so `WGCREATE(SoftBackend, ...)` only compiles with `wg_softgfx.h`
+included. Otherwise write `WAXCREATE(SoftBackend, ...)`.
 
 ### Initialization
 

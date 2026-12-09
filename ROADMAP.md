@@ -322,6 +322,18 @@ Left to do, in the names of today:
 - **Legacy GUI** keeps the old `Char`, `CharBuffer`, `CharSeq`, `String` and `TextTool`
   classes, moved into `wondergui/extensions/legacygui`. It is not getting new text features.
 
+### Backends in `wg` (2026-12-09)
+
+- **Users of WonderGUI should rarely need to tell Wax and WonderGUI apart.** Each backend has a
+  header in `wondergui/source/base` (`wg_softgfx.h`, `wg_gfxstream.h`, `wg_openglgfx.h`,
+  `wg_metalgfx.h`, `wg_dx12gfx.h`, `wg_vulkangfx.h`, `wg_sdlgpugfx.h`) that includes it and brings
+  its classes and functions into `wg`. They are not in `wg_wax.h` or `wondergui.h`, as not every
+  project builds every backend.
+- **Only gfxstream is renamed:** its `Stream*` classes are `GfxStream*` in `wg`.
+- **Left out:** helpers internal to a backend (`SoftShapes`, `SoftTint`, `DX12BufferPool`, the
+  shader namespaces, the `.impl.h` kernel templates).
+- **FreeTypeFont too:** `wg_freetypefont.h` brings it into `wg` the same way.
+
 ### ScrollCapsule (2026-11)
 
 - **Scrolling doesn't need scrollbars.** `scrollX` and `scrollY` alone decide if an axis scrolls.

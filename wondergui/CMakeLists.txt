@@ -47,6 +47,14 @@ set( SOURCES
 	source/base/wg_togglegroup.h
 	source/base/wg_types.h
 	source/base/wg_wax.h
+	source/base/wg_dx12gfx.h
+	source/base/wg_freetypefont.h
+	source/base/wg_gfxstream.h
+	source/base/wg_metalgfx.h
+	source/base/wg_openglgfx.h
+	source/base/wg_sdlgpugfx.h
+	source/base/wg_softgfx.h
+	source/base/wg_vulkangfx.h
 	source/base/wg_util.cpp
 	source/base/wg_util.h
 
