@@ -489,6 +489,18 @@ something in it changes. All backends.
 `DeviceGen2::_beginCanvasUpdate()` and `_doFlattenLayers()` in `wax/source/wax_device_gen2.cpp`,
 `wax/source/wax_canvaslayers.h`
 
+### DeviceGen2 allocates while recording every frame
+
+A canvas update starts the lists it records into anew: a `RenderCanvas` in a `std::deque`, and
+vectors of clip lists, layers, rectangles, colors and objects that then grow as commands come.
+So each frame allocates, around a dozen times for one canvas with some text in it, and more as
+more is drawn. Found while making text draw without allocating (allocationTest in
+`wondergui/tools/unittester/tests/textsystem.cpp` leaves the device out). Keeping the lists
+between frames would avoid it, but is memory kept for reuse, so it is for Tord to decide.
+
+`DeviceGen2::_beginCanvasUpdate()`, `fill()`, `_transformBlitSimple()`, `_encodeStateChanges()` in
+`wax/source/wax_device_gen2.cpp`
+
 ### DX12Backend: shaders changed outside Windows leave its bytecode out of date
 
 DX12Backend draws with bytecode that is checked in (`wax_dx12shaders.cpp`), compiled by FXC,

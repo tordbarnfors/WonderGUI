@@ -57,7 +57,7 @@ namespace wg
 
 		//.____ Shaping _______________________________________________________
 
-		void		shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs ) override;
+		int			shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 

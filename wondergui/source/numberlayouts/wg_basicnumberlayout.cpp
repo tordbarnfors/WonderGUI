@@ -134,7 +134,9 @@ namespace wg
 	{
 		// Generate string from value
 
-		auto segments =_valueToSegments(value);
+		char	buffer[c_bufferSize];
+		Segment	segments[c_maxSegments];
+		int		nbSegments = _valueToSegments(value, buffer, segments);
 
 		// Place string within canvas.
 
@@ -142,7 +144,7 @@ namespace wg
 
 		SizeSPX size;
 		spx		baseline;
-		std::tie(size, baseline) = _segmentsSizeBaseline(segments, Base::defaultStyle(), scale, state);
+		std::tie(size, baseline) = _segmentsSizeBaseline(segments, nbSegments, Base::defaultStyle(), scale, state);
 		ofs += Util::placementToRect(m_blueprint.placement, canvas.size(), size).pos();
 		ofs.y += baseline;
 
@@ -152,7 +154,7 @@ namespace wg
 		if (size.w > canvas.w || size.h > canvas.h)
 			popData = limitClipList(pDevice, canvas);
 
-		_renderSegments(pDevice, segments, Base::defaultStyle(), ofs, scale, state);
+		_renderSegments(pDevice, segments, nbSegments, Base::defaultStyle(), ofs, scale, state);
 
 		popClipList(pDevice, popData);
 	}
@@ -161,10 +163,13 @@ namespace wg
 
 	SizeSPX BasicNumberLayout::defaultSize(double value, int scale, State state) const
 	{
-		auto segments = _valueToSegments(value);
+		char	buffer[c_bufferSize];
+		Segment	segments[c_maxSegments];
+		int		nbSegments = _valueToSegments(value, buffer, segments);
+
 		SizeSPX size;
 		spx		baseline;
-		std::tie(size, baseline) = _segmentsSizeBaseline(segments, Base::defaultStyle(), scale, state);
+		std::tie(size, baseline) = _segmentsSizeBaseline(segments, nbSegments, Base::defaultStyle(), scale, state);
 		return size;
 	}
 
@@ -205,12 +210,15 @@ namespace wg
 
 	//____ _valueToSegments() ______________________________________________________
 
-	std::vector<NumberLayout::Segment> BasicNumberLayout::_valueToSegments(double value) const
+	// Writes the digits of value to pBuffer, which has room for c_bufferSize bytes, and the
+	// segments of it, with prefix and suffix, to pSegments. Returns the number of segments.
+
+	int BasicNumberLayout::_valueToSegments(double value, char * pBuffer, Segment * pSegments) const
 	{
 		const static char	codeTab[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
 		bool bNegative = false;
-		
+
 		if (value < 0.0)
 		{
 			value = -value;
@@ -220,70 +228,80 @@ namespace wg
 		int64_t	intpart = value;
 		int64_t fracpart = (value - intpart) * pow(m_blueprint.base, m_blueprint.decimalMax) + 0.5f;
 
-		// Write decimal sign and fractional part
+		// Integer part backwards from the middle of the buffer, with grouping, as UTF-8 also
+		// backwards: each separator is encoded and its bytes reversed, so all comes right when
+		// the whole is reversed.
 
-		std::string decimals;
-
-		int nbDecimals = 0;
-		int divider = pow(m_blueprint.base, m_blueprint.decimalMax-1);
-
-		while ((fracpart > 0 || nbDecimals < m_blueprint.decimalMin) && nbDecimals < m_blueprint.decimalMax)
-		{
-			int printval = int(fracpart / divider);
-			fracpart -= int64_t(printval) * divider;
-			divider /= m_blueprint.base;
-
-			decimals.push_back( codeTab[printval] );
-			nbDecimals++;
-		}
-
-		if( nbDecimals > 0 )
-			decimals.insert( 0, Utf8::fromCodepoint(m_blueprint.decimalSign) );
-
-		// Write integer part backwards, acknowledge grouping
-
-		std::u32string integers;
+		const int	half = c_bufferSize / 2;
+		char *		pIntegers = pBuffer;
+		int			intLen = 0;
 
 		int nbIntegers = 0;
 		int groupingCounter = 0;
 
-		while (intpart > 0 || nbIntegers < m_blueprint.integerMin)
+		while ((intpart > 0 || nbIntegers < m_blueprint.integerMin) && intLen < half - 4)
 		{
 			if (groupingCounter == m_blueprint.integerGrouping)
 			{
-				integers.push_back(m_blueprint.integerGroupSeparator);
+				char sep[4];
+				int n = Utf8::encode( m_blueprint.integerGroupSeparator, sep );
+				for( int i = n - 1 ; i >= 0 ; i-- )
+					pIntegers[intLen++] = sep[i];
 				groupingCounter = 0;
 			}
 
 			int printval = intpart % m_blueprint.base;
 			intpart /= m_blueprint.base;
 
-			integers.push_back(codeTab[printval]);
+			pIntegers[intLen++] = codeTab[printval];
 			groupingCounter++;
 			nbIntegers++;
 		}
 
-		std::reverse( integers.begin(), integers.end() );
+		std::reverse( pIntegers, pIntegers + intLen );
+
+		// Decimal sign and fractional part in the second half.
+
+		char *	pDecimals = pBuffer + half;
+		int		decLen = 0;
+
+		int nbDecimals = 0;
+		int64_t divider = int64_t(pow(m_blueprint.base, m_blueprint.decimalMax-1));
+
+		while ((fracpart > 0 || nbDecimals < m_blueprint.decimalMin) && nbDecimals < m_blueprint.decimalMax && decLen < half - 8)
+		{
+			if( nbDecimals == 0 )
+				decLen += Utf8::encode( m_blueprint.decimalSign, pDecimals );
+
+			int printval = int(fracpart / divider);
+			fracpart -= int64_t(printval) * divider;
+			divider /= m_blueprint.base;
+			if( divider == 0 )
+				divider = 1;
+
+			pDecimals[decLen++] = codeTab[printval];
+			nbDecimals++;
+		}
 
 		// Put the segments together
 
-		std::vector<Segment> segments;
+		int nbSegments = 0;
 
 		const std::string& prefix = bNegative ? m_blueprint.prefixNegative : m_blueprint.prefix;
 		const std::string& suffix = bNegative ? m_blueprint.suffixNegative : m_blueprint.suffix;
 
 		if( !prefix.empty() )
-			segments.push_back( { prefix, m_blueprint.prefixStyle } );
+			pSegments[nbSegments++] = { prefix, m_blueprint.prefixStyle };
 
-		segments.push_back( { Utf8::fromUtf32(integers), bNegative ? m_blueprint.styleNegative : m_blueprint.style } );
+		pSegments[nbSegments++] = { std::string_view(pIntegers, intLen), bNegative ? m_blueprint.styleNegative : m_blueprint.style };
 
-		if( !decimals.empty() )
-			segments.push_back( { decimals, bNegative ? m_blueprint.styleNegativeDecimals : m_blueprint.styleDecimals } );
+		if( decLen > 0 )
+			pSegments[nbSegments++] = { std::string_view(pDecimals, decLen), bNegative ? m_blueprint.styleNegativeDecimals : m_blueprint.styleDecimals };
 
 		if( !suffix.empty() )
-			segments.push_back( { suffix, m_blueprint.suffixStyle } );
+			pSegments[nbSegments++] = { suffix, m_blueprint.suffixStyle };
 
-		return segments;
+		return nbSegments;
 	}
 
 } // namespace wg

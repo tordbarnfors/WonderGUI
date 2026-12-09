@@ -31,6 +31,7 @@ namespace wg
 	wg_font_calls*				PluginCalls::font			= nullptr;
 	wg_object_calls*			PluginCalls::object			= nullptr;
 	wg_gfxdevice_calls*			PluginCalls::gfxDevice		= nullptr;
+	wg_unicode_calls*			PluginCalls::unicode		= nullptr;
 //	wg_streambuffer_calls*		PluginCalls::streamBuffer	= nullptr;
 //	wg_streamplayer_calls*		PluginCalls::streamPlayer	= nullptr;
 //	wg_streampump_calls*		PluginCalls::streamPump		= nullptr;
@@ -117,6 +118,9 @@ namespace wg
 		if (pCallsCollection->pEdgemapFactory->structSize < sizeof(wg_edgemapfactory_calls))
 			goto	error_too_old_abi;
 
+		if (pCallsCollection->pUnicode->structSize < sizeof(wg_unicode_calls))
+			goto	error_too_old_abi;
+
 
 		bitmapCache		= pCallsCollection->pBitmapCache;
 		bitmapFont		= pCallsCollection->pBitmapFont;
@@ -137,6 +141,7 @@ namespace wg
 		warpmapFactory	= pCallsCollection->pWarpmapFactory;
 		edgemap		= pCallsCollection->pEdgemap;
 		edgemapFactory = pCallsCollection->pEdgemapFactory;
+		unicode			= pCallsCollection->pUnicode;
 
 		return true;
 

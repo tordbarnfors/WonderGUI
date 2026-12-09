@@ -66,6 +66,7 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}
 	${WONDERGUI_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGDEBUGGER_INCDIRS}
 	${PROJECT_SOURCE_DIR}/wonderapp/source
 	${STB_INCDIR}
@@ -101,6 +102,7 @@ target_link_libraries(wappsdl2sw PRIVATE
     wgdebugger
     waxsoftgfx
     waxfreetypefont
+    waxunicodetext
     wondergui
     ${FREETYPE2_LIB}
     ${SDL2_LIBS}
@@ -135,6 +137,7 @@ target_link_directories(wappsdl2gl PUBLIC
 target_link_libraries(wappsdl2gl PRIVATE
     waxopenglgfx
     waxfreetypefont
+    waxunicodetext
     wondergui
     wgdebugger
     ${FREETYPE2_LIB}
@@ -171,6 +174,7 @@ if(WAPPLIB STREQUAL "wappsdl2metal")
     target_link_libraries(wappsdl2metal PRIVATE
         waxmetalgfx
         waxfreetypefont
+        waxunicodetext
         wondergui
         wgdebugger
         ${FREETYPE2_LIB}

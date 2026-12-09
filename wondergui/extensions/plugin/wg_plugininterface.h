@@ -217,7 +217,7 @@ typedef struct wg_font_calls_struct
 	wax_spx				(*getGlyphAdvance)(wax_obj font, wax_glyphId glyph, wax_spx size);
 	wax_spx				(*getKerning)(wax_obj font, wax_glyphId left, wax_glyphId right, wax_spx size);
 	int					(*getGlyphBitmap)(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap);
-	int					(*shapeText)(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs);
+	int					(*shapeText)(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs);
 	wax_obj				(*createSurfaceFromGlyph)(wax_obj font, wax_glyphId glyph, wax_spx size, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
 
 } wg_font_calls;
@@ -611,6 +611,34 @@ typedef struct wg_tint_calls_struct
 
 
 
+//____ wg_unicode_calls _______________________________________________________
+//
+// The rules of Unicode for text of the host (see wax_unicode.h), so that a plugin
+// has them without the libraries of the unicodetext extension compiled in. Text is
+// UTF-8 of the given length in bytes.
+
+typedef struct wg_scriptRun_struct				// Binary equivalent of wax::Unicode::ScriptRun.
+{
+	int			begin;
+	int			end;
+	uint32_t	script;
+} wg_scriptRun;
+
+typedef struct wg_unicode_calls_struct
+{
+	int			structSize;
+	int			(*hasRules)(void);
+	void		(*graphemeBoundaries)(const char * pText, int length, uint8_t * pBoundaries);
+	void		(*wordBoundaries)(const char * pText, int length, uint8_t * pBoundaries);
+	void		(*lineBreaks)(const char * pText, int length, uint8_t * pBreaks, const char * pLanguage);
+	int			(*bidiLevels)(const char * pText, int length, int baseLevel, uint8_t * pLevels);
+	int			(*scriptRuns)(const char * pText, int length, int begin, wg_scriptRun * pRuns, int maxRuns);
+	int			(*strongDirection)(uint32_t codepoint);
+	int			(*isWordChar)(uint32_t codepoint);
+} wg_unicode_calls;
+
+
+
 //____ wg_plugin_interface ____________________________________________________
 
 typedef struct wg_plugin_interface_struct
@@ -637,6 +665,7 @@ typedef struct wg_plugin_interface_struct
 	wg_warpmapfactory_calls *	pWarpmapFactory;
 	wg_edgemap_calls *		pEdgemap;
 	wg_edgemapfactory_calls *	pEdgemapFactory;
+	wg_unicode_calls *			pUnicode;
 
 } wg_plugin_interface;
 

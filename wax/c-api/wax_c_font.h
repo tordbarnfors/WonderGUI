@@ -96,6 +96,28 @@ extern "C" {
 		wax_spx		offsetY;
 	} wax_shapedGlyph;
 
+	//____ wax_shapeCursor ______________________________________________________
+
+	typedef struct wax_shapeCursor_struct			// Binary equivalent of wax::ShapeCursor. Zero it, or call wax_initShapeCursor(), to start.
+	{
+		int			segmentBegin;
+		int			segmentEnd;
+		void *		pFont;
+		void *		pPrevFont;
+		int			glyphsDone;
+		int			segmentGlyphs;
+	} wax_shapeCursor;
+
+	//____ wax_glyphChunk _______________________________________________________
+
+	typedef struct wax_glyphChunk_struct			// NOT BINARY EQUIVALENT!!!
+	{
+		wax_obj		font;							// Not retained.
+		int			begin;
+		int			end;
+		int			nbGlyphs;
+	} wax_glyphChunk;
+
 
 	//____ Metrics ______________________________________________________________
 
@@ -112,10 +134,17 @@ extern "C" {
 
 	//____ Shaping ______________________________________________________________
 
-	// Shapes with the font itself, without backup fonts. Writes at most maxGlyphs glyphs
-	// and returns the number of glyphs the text was shaped into, which may be more.
+	// Shapes with the font itself, without backup fonts, and writes glyphs from firstGlyph on,
+	// as many whole clusters as fit in maxGlyphs. Returns the number written and sets
+	// *pTotalGlyphs to the number of all. See Font::shape().
 
-	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs);
+	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs);
+
+	// Shapes with the font and its backup fonts, the next glyphs of one font at a time.
+	// Returns 0 when all are written. See Font::shapeWithFallback().
+
+	WAX_EXPORT void			wax_initShapeCursor(wax_shapeCursor * pCursor);
+	WAX_EXPORT int			wax_shapeWithFallback(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk);
 
 	//____ Misc _________________________________________________________________
 

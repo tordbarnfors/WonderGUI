@@ -37,6 +37,7 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}
 	${WONDERGUI_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGDEBUGGER_INCDIRS}
 	${PROJECT_SOURCE_DIR}/wonderapp/source
 	${PROJECT_SOURCE_DIR}/wonderapp/source/cocoa
@@ -59,6 +60,7 @@ target_include_directories(wappcocoametal PRIVATE
 target_link_libraries(wappcocoametal PRIVATE
     waxmetalgfx
     waxfreetypefont
+    waxunicodetext
     wondergui
     wgdebugger
 )

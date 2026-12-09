@@ -29,7 +29,6 @@
 #include <wax_surfacefactory.h>
 
 #include <string_view>
-#include <vector>
 
 namespace wax
 {
@@ -158,17 +157,37 @@ namespace wax
 		spx			offsetY = 0;			///< Offset of the glyph from the baseline, positive downwards.
 	};
 
-	//____ GlyphRun ___________________________________________________________
-
+	//____ ShapeCursor ______________________________________________________
 	/**
-		Glyphs shaped with the same font, see Font::shapeWithFallback().
+		Where Font::shapeWithFallback() goes on in its next call. Starts at the
+		beginning when default constructed. Only valid for the same ShapeSpec, with
+		its text unchanged, and the same font.
 	*/
 
-	struct GlyphRun
+	struct ShapeCursor
 	{
-		Font *		pFont = nullptr;		///< The font, or one of its backup fonts.
-		int			begin = 0;				///< Index of the first glyph.
-		int			end = 0;				///< Index following the last glyph.
+		int			segmentBegin = -1;		///< Characters of the font being delivered, -1 before the first call.
+		int			segmentEnd = -1;
+		Font *		pFont = nullptr;		///< Font of those characters, null for characters no font has.
+		Font *		pPrevFont = nullptr;	///< Font of the last character before them that has one.
+		int			glyphsDone = 0;			///< Glyphs of those characters delivered so far.
+		int			segmentGlyphs = -1;		///< Glyphs of those characters, -1 if not known yet.
+	};
+
+	//____ GlyphChunk _________________________________________________________
+	/**
+		Glyphs of one font that Font::shapeWithFallback() wrote to the buffer of the caller.
+
+		The glyphs of the characters from begin to end can come in more than one chunk
+		if they don't fit in the buffer.
+	*/
+
+	struct GlyphChunk
+	{
+		Font *		pFont = nullptr;		///< The font of the glyphs, the shaped font or one of its backup fonts.
+		int			begin = 0;				///< Byte offsets in ShapeSpec::text of the characters shaped with pFont.
+		int			end = 0;
+		int			nbGlyphs = 0;			///< Glyphs written to the buffer.
 	};
 
 	//____ Font _____________________________________________________________
@@ -191,6 +210,18 @@ namespace wax
 	 * shapeWithFallback() and fontFor() look for glyphs in the backup fonts when
 	 * the font itself has none for a character. The other methods only look in
 	 * the font itself.
+	 *
+	 * Shaping writes glyphs to a buffer of the caller and allocates nothing. What
+	 * doesn't fit is had in more calls, so a buffer on the stack does for any text:
+	 *
+	 *		ShapedGlyph	glyphs[64];
+	 *		ShapeCursor	cursor;
+	 *		GlyphChunk	chunk;
+	 *		while( pFont->shapeWithFallback( spec, cursor, glyphs, 64, chunk ) )
+	 *			...draw chunk.nbGlyphs glyphs with chunk.pFont, left to right...
+	 *
+	 * The glyphs come in display order, left to right, also for right-to-left text.
+	 * They come in whole clusters, unless a single cluster has more glyphs than fit.
 	 */
 
 	class Font : public Object
@@ -216,8 +247,18 @@ namespace wax
 
 		//.____ Shaping _______________________________________________________
 
-		virtual void			shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs );
-		void					shapeWithFallback( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs );
+		// Shapes the characters from spec.begin to spec.end with this font only, glyph 0 for those it
+		// has none for, and writes the glyphs from number firstGlyph on, as many whole clusters as fit
+		// in maxGlyphs. Returns the number written and sets totalGlyphs to the number of all. Call
+		// with maxGlyphs 0 to know how many there are. A call with firstGlyph above 0 goes on from
+		// the previous one, which the font may have kept, so the text must not have changed.
+
+		virtual int				shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs );
+
+		// Shapes with this font and its backup fonts. Writes the next glyphs of one font that fit
+		// in maxGlyphs to pGlyphs and tells which in chunk. Returns false when all are written.
+
+		bool					shapeWithFallback( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk );
 
 		Font *					fontFor( char32_t character, GlyphId& glyph );	///< @brief First of the font and its backup fonts with a glyph for character, or null.
 
@@ -234,6 +275,10 @@ namespace wax
 	protected:
 		Font( Font * pBackupFont ) : m_pBackupFont(pBackupFont) {}
 		virtual ~Font() {}
+
+		Font *			_clusterFont( std::string_view text, int begin, int end, Font * pPrevFont );
+		int				_segmentEnd( const ShapeSpec& spec, int begin, int limit, Font * pPrevFont, Font *& pFont );
+		Font *			_missingGlyph( GlyphId& glyph );
 
 		Font_p			m_pBackupFont;
 	};

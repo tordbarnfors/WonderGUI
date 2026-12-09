@@ -9,17 +9,146 @@
 #include <wax_softkernels_default.h>
 #include <wax_softsurface.h>
 #include <wax_softsurfacefactory.h>
+#include <wax_c_font.h>
 
 #include <vector>
 #include <algorithm>
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <new>
 
 using namespace wg;
 using namespace wax;
+
+//____ Counting allocations ___________________________________________________
+//
+// Replaces the global operator new of the test program, to count allocations while
+// g_bCountAllocations is set. Only C++ allocations are seen, not those by malloc in
+// C libraries.
+
+static std::atomic<int>		g_allocations{0};
+static std::atomic<bool>	g_bCountAllocations{false};
+
+// On Linux, allocations by the device are left out, as it records each frame into new
+// vectors, so that what text allocates while drawing can be seen.
+
+#if defined(__GLIBC__)
+#	include <execinfo.h>
+#	define WG_TEST_SEES_DEVICE 1
+
+static bool isFromDevice()
+{
+	void * frames[32];
+	int n = backtrace( frames, 32 );
+	char ** pSymbols = backtrace_symbols( frames, n );		// Allocated by malloc, not counted.
+	bool bDevice = false;
+	for( int i = 0 ; pSymbols && i < n && !bDevice ; i++ )
+		bDevice = std::strstr( pSymbols[i], "DeviceGen2" ) != nullptr;
+	std::free( pSymbols );
+	return bDevice;
+}
+#else
+#	define WG_TEST_SEES_DEVICE 0
+static bool isFromDevice() { return false; }
+#endif
+
+static bool	g_bSkipDevice = false;
+
+static void countAllocation()
+{
+	if( !g_bCountAllocations )
+		return;
+
+	g_bCountAllocations = false;
+	if( !g_bSkipDevice || !isFromDevice() )
+		g_allocations++;
+	g_bCountAllocations = true;
+}
+
+void * operator new( std::size_t size )
+{
+	countAllocation();
+	void * p = std::malloc( size ? size : 1 );
+	if( !p )
+		throw std::bad_alloc();
+	return p;
+}
+
+void * operator new[]( std::size_t size )
+{
+	countAllocation();
+	void * p = std::malloc( size ? size : 1 );
+	if( !p )
+		throw std::bad_alloc();
+	return p;
+}
+
+void operator delete( void * p ) noexcept { std::free(p); }
+void operator delete[]( void * p ) noexcept { std::free(p); }
+void operator delete( void * p, std::size_t ) noexcept { std::free(p); }
+void operator delete[]( void * p, std::size_t ) noexcept { std::free(p); }
+
+template<class F>
+static int allocationsIn( F&& f )
+{
+	g_allocations = 0;
+	g_bCountAllocations = true;
+	f();
+	g_bCountAllocations = false;
+	return g_allocations;
+}
 
 
 //____ TestText _______________________________________________________________
 //
 // Minimal TextItem so tests can drive a TextLayout directly.
+
+//____ Shaping into vectors ___________________________________________________
+
+// The tests look at all glyphs of a text at once, so they shape into vectors, a few
+// glyphs at a time to also try the shaping that goes on in more calls.
+
+struct GlyphRun
+{
+	Font *	pFont = nullptr;
+	int		begin = 0;					// Glyphs of the run in the vector.
+	int		end = 0;
+};
+
+template<class F>
+static void shapeAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, int bufferSize = 7 )
+{
+	std::vector<ShapedGlyph> buffer( bufferSize );
+	int done = 0;
+	int total = 0;
+	do
+	{
+		int n = pFont->shape( spec, done, buffer.data(), bufferSize, total );
+		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + n );
+		done += n;
+		if( n == 0 )
+			break;
+	} while( done < total );
+}
+
+template<class F>
+static void shapeWithFallbackAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs, int bufferSize = 7 )
+{
+	std::vector<ShapedGlyph> buffer( bufferSize );
+	ShapeCursor	cursor;
+	GlyphChunk	chunk;
+	while( pFont->shapeWithFallback( spec, cursor, buffer.data(), bufferSize, chunk ) )
+	{
+		int first = int(glyphs.size());
+		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + chunk.nbGlyphs );
+
+		if( !runs.empty() && runs.back().pFont == chunk.pFont && runs.back().end == first )
+			runs.back().end += chunk.nbGlyphs;
+		else
+			runs.push_back( { chunk.pFont, first, first + chunk.nbGlyphs } );
+	}
+}
 
 class TestText : public TextItem
 {
@@ -132,6 +261,10 @@ TextSystemTest::TextSystemTest()
 	ADD_TEST(editConsistencyTest);
 	ADD_TEST(alignmentTest);
 	ADD_TEST(lineMeasureTest);
+	ADD_TEST(chunkedShapingTest);
+	ADD_TEST(simpleRulesTest);
+	ADD_TEST(numberFormatTest);
+	ADD_TEST(allocationTest);
 }
 
 TextSystemTest::~TextSystemTest()
@@ -1101,7 +1234,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 		spec.end = int(text.size());
 		spec.size = size;
 		spec.bRightToLeft = bRightToLeft;
-		pFont->shape(spec, glyphs);
+		shapeAll( pFont, spec, glyphs );
 	};
 
 	// Kerning from GPOS pulls V closer to A. Positions are whole pixels, so at a size
@@ -1147,7 +1280,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 	spec.end = 6;
 	spec.size = 16*64;
 	spec.bRightToLeft = true;
-	pArabic->shape(spec, glyphs);
+	shapeAll( pArabic, spec, glyphs );
 	TEST_ASSERT( glyphs.size() == 1 && glyphs[0].cluster == 4 );
 	TEST_ASSERT( glyphs[0].id != pArabic->glyphId(0x062A) );
 
@@ -1176,7 +1309,7 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 		spec.end = int(text.size());
 		spec.size = 16*64;
 		spec.bRightToLeft = bRightToLeft;
-		pLatin->shapeWithFallback(spec, glyphs, runs);
+		shapeWithFallbackAll( pLatin, spec, glyphs, runs );
 	};
 
 	// Hebrew from the backup font, the space stays with the Latin before it.
@@ -1247,7 +1380,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.end = int(str.size());
 		spec.size = size;
 		spec.bRightToLeft = Unicode::hasUnicodeRules();		// Shaped as the layout shapes Arabic, left to right without bidi.
-		pFont->shapeWithFallback(spec, glyphs, runs);
+		shapeWithFallbackAll( pFont, spec, glyphs, runs );
 
 		spx w = 0;
 		for( auto& g : glyphs )
@@ -1285,7 +1418,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.text = "office";
 		spec.end = 6;
 		spec.size = size;
-		pFont->shapeWithFallback(spec, glyphs, runs);
+		shapeWithFallbackAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs.size() < 6 );			// The font has a ligature.
 
 		spx prevX = -1;
@@ -1670,7 +1803,7 @@ bool TextSystemTest::colorGlyphTest(std::ostream& output)
 		spec.text = str;
 		spec.end = int(str.size());
 		spec.size = 20*64;
-		pFont->shapeWithFallback(spec, glyphs, runs);
+		shapeWithFallbackAll( pFont, spec, glyphs, runs );
 		return runs.size() == 1 ? runs[0].pFont : nullptr;
 	};
 
@@ -1799,7 +1932,7 @@ bool TextSystemTest::fontFeatureTest(std::ostream& output)
 		spec.size = 20*64;
 		spec.nbFeatures = int(f.size());
 		spec.pFeatures = f.data();
-		pFont->shape(spec, glyphs);
+		shapeAll( pFont, spec, glyphs );
 		return int(glyphs.size());
 	};
 
@@ -1890,7 +2023,7 @@ bool TextSystemTest::variableFontTest(std::ostream& output)
 		spec.text = "m";
 		spec.end = 1;
 		spec.size = size;
-		pFont->shape(spec, glyphs);
+		shapeAll( pFont, spec, glyphs );
 		return glyphs.size() == 1 ? glyphs[0].advance : 0;
 	};
 
@@ -2010,7 +2143,7 @@ bool TextSystemTest::spaceTest(std::ostream& output)
 		spec.text = pText;
 		spec.end = int(strlen(pText));
 		spec.size = 14*64;
-		pSys->shapeWithFallback(spec, glyphs, runs);
+		shapeWithFallbackAll( pSys, spec, glyphs, runs );
 
 		TEST_ASSERT( runs.size() == 1 && runs[0].pFont == pSys );
 		TEST_ASSERT( glyphs.size() == 3 );
@@ -2635,14 +2768,14 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 		spec.text = av;
 		spec.end = 2;
 		spec.size = size;
-		pFont->shapeWithFallback( spec, glyphs, runs );
+		shapeWithFallbackAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs.size() == 2 );
 		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// A and V are kerned.
 		av = "VA";
 		spec.text = av;
 		glyphs.clear();
 		runs.clear();
-		pFont->shapeWithFallback( spec, glyphs, runs );
+		shapeWithFallbackAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// And V and A.
 
 		std::string word;
@@ -2663,6 +2796,388 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 		for( int i = 0 ; i < end ; i++ )
 			TEST_ASSERT( pLayout->charRect(&text, i).x == pLayout->charRect(&alone, i).x );
 	}
+
+	return true;
+}
+
+//____ chunkedShapingTest() ___________________________________________________
+
+// Shaping into a small buffer, in many calls, gives the same glyphs as into one that
+// fits them all, also with fallback fonts, right-to-left text and other text shaped
+// with the same font in between.
+
+bool TextSystemTest::chunkedShapingTest(std::ostream& output)
+{
+	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf", pEmoji);
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pHebrew);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	spx size = 20*64;
+
+	struct Case { std::string text; bool bRightToLeft; };
+	Case cases[] = {
+		{ "office affluent fjord AVAWAY To Ta", false },
+		{ "\xD8\xA7\xD9\x84\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 \xD8\xB9\xD9\x84\xD9\x8A\xD9\x83\xD9\x85 \xD9\x84\xD8\xA7", true },		// Arabic with lam-alef
+		{ "a \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D b \xE2\x99\xA5\xEF\xB8\x8F c \xF4\x8F\xBF\xBD d", false },		// Hebrew, emoji, a character no font has
+		{ "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 \xE2\x99\xA5\xEF\xB8\x8F \xF4\x8F\xBF\xBD \xD8\xB9\xD9\x84\xD9\x8A", true },
+		{ "xq\xCC\xA3 x\xCC\x81\xCC\xA3 e\xCC\x81", false },												// Combining marks
+	};
+
+	auto same = []( const std::vector<ShapedGlyph>& a, const std::vector<ShapedGlyph>& b )
+	{
+		if( a.size() != b.size() )
+			return false;
+		for( size_t i = 0 ; i < a.size() ; i++ )
+			if( a[i].id != b[i].id || a[i].cluster != b[i].cluster || a[i].advance != b[i].advance ||
+				a[i].offsetX != b[i].offsetX || a[i].offsetY != b[i].offsetY )
+				return false;
+		return true;
+	};
+
+	for( auto& c : cases )
+	{
+		ShapeSpec spec;
+		spec.text = c.text;
+		spec.begin = 0;
+		spec.end = int(c.text.size());
+		spec.size = size;
+		spec.bRightToLeft = c.bRightToLeft;
+
+		std::vector<ShapedGlyph> whole, wholeOwn;
+		std::vector<GlyphRun> wholeRuns;
+		shapeWithFallbackAll( pFont, spec, whole, wholeRuns, 1000 );
+		shapeAll( pFont, spec, wholeOwn, 1000 );
+		TEST_ASSERT( !whole.empty() );
+
+		for( int bufferSize : { 1, 2, 3, 5, 8, 13 } )
+		{
+			std::vector<ShapedGlyph> glyphs;
+			std::vector<GlyphRun> runs;
+			shapeWithFallbackAll( pFont, spec, glyphs, runs, bufferSize );
+			TEST_ASSERT( same(glyphs, whole) );
+			TEST_ASSERT( runs.size() == wholeRuns.size() );
+			for( size_t i = 0 ; i < runs.size() ; i++ )
+				TEST_ASSERT( runs[i].pFont == wholeRuns[i].pFont && runs[i].begin == wholeRuns[i].begin && runs[i].end == wholeRuns[i].end );
+
+			std::vector<ShapedGlyph> own;
+			shapeAll( pFont, spec, own, bufferSize );
+			TEST_ASSERT( same(own, wholeOwn) );
+		}
+	}
+
+	// The C API gives the same, starting from a zeroed cursor as C code does.
+
+	{
+		std::string text = cases[3].text;
+		ShapeSpec spec;
+		spec.text = text;
+		spec.end = int(text.size());
+		spec.size = size;
+		spec.bRightToLeft = true;
+
+		std::vector<ShapedGlyph> whole;
+		std::vector<GlyphRun> runs;
+		shapeWithFallbackAll( pFont, spec, whole, runs, 1000 );
+
+		wax_shapeSpec cSpec = {};
+		cSpec.bRightToLeft = 1;
+		cSpec.end = int(text.size());
+		cSpec.size = size;
+		cSpec.text = text.data();
+		cSpec.textLength = int(text.size());
+
+		wax_shapeCursor cursor;
+		std::memset( &cursor, 0, sizeof(cursor) );
+		wax_shapedGlyph buffer[3];
+		wax_glyphChunk chunk;
+		std::vector<ShapedGlyph> glyphs;
+		while( wax_shapeWithFallback( static_cast<Object*>(pFont.rawPtr()), &cSpec, &cursor, buffer, 3, &chunk ) )
+		{
+			auto p = reinterpret_cast<const ShapedGlyph*>(buffer);
+			glyphs.insert( glyphs.end(), p, p + chunk.nbGlyphs );
+		}
+		TEST_ASSERT( same(glyphs, whole) );
+	}
+
+	// The glyphs come in whole clusters: q with a dot below is a q and a mark, which don't
+	// part when only one more glyph fits.
+
+	{
+		std::string text = "xq\xCC\xA3";
+		ShapeSpec spec;
+		spec.text = text;
+		spec.end = int(text.size());
+		spec.size = size;
+
+		int total = -1;
+		ShapedGlyph glyphs[3];
+		TEST_ASSERT( pFont->shape( spec, 0, glyphs, 0, total ) == 0 );			// How many, without glyphs.
+		TEST_ASSERT( total == 3 );
+
+		TEST_ASSERT( pFont->shape( spec, 0, glyphs, 2, total ) == 1 );			// The x, not the q without its mark.
+		TEST_ASSERT( pFont->shape( spec, 1, glyphs, 2, total ) == 2 );
+		TEST_ASSERT( glyphs[0].cluster == 1 && glyphs[1].cluster == 1 );
+
+		TEST_ASSERT( pFont->shape( spec, 1, glyphs, 1, total ) == 1 );			// A cluster that doesn't fit is split.
+	}
+
+	// Shaping another text with the same font between calls doesn't change what comes.
+
+	{
+		std::string a = "office affluent AVAWAY";
+		std::string b = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+
+		ShapeSpec specA;
+		specA.text = a;
+		specA.end = int(a.size());
+		specA.size = size;
+
+		ShapeSpec specB = specA;
+		specB.text = b;
+		specB.end = int(b.size());
+		specB.bRightToLeft = true;
+
+		std::vector<ShapedGlyph> whole;
+		shapeAll( pFont, specA, whole, 1000 );
+
+		ShapedGlyph buffer[64];
+		int total;
+		int n = pFont->shape( specA, 0, buffer, 4, total );
+		pFont->shape( specB, 0, buffer + 32, 32, total );
+		int n2 = pFont->shape( specA, n, buffer + n, 64 - n, total );
+
+		std::vector<ShapedGlyph> parts( buffer, buffer + n + n2 );
+		TEST_ASSERT( same(parts, whole) );
+	}
+
+	return true;
+}
+
+//____ simpleRulesTest() ______________________________________________________
+
+// Without the rules of Unicode from the unicodetext extension, Wax has simple rules:
+// clusters of a character and its marks, line breaks after spaces, left to right.
+// With them, text without right-to-left characters doesn't go through bidi at all.
+
+bool TextSystemTest::simpleRulesTest(std::ostream& output)
+{
+	TEST_ASSERT( !Unicode::mayBeRightToLeft( "abc \xC3\xA5 123" ) );
+	TEST_ASSERT( !Unicode::mayBeRightToLeft( "\xD5\x8F" ) );						// U+058F, Armenian, just below Hebrew.
+	TEST_ASSERT( Unicode::mayBeRightToLeft( "a \xD7\xA9" ) );						// Hebrew
+	TEST_ASSERT( Unicode::mayBeRightToLeft( "\xD8\xB3" ) );						// Arabic
+	TEST_ASSERT( Unicode::mayBeRightToLeft( "a\xE2\x80\x8F" ) );					// Right-to-left mark
+	TEST_ASSERT( Unicode::mayBeRightToLeft( "a\xE2\x80\xAA" "b" ) );				// Left-to-right embedding, which raises levels too
+	TEST_ASSERT( Unicode::mayBeRightToLeft( "\xEF\xBB\xB5" ) );					// Arabic presentation form
+
+	// With the rules, left-to-right text is at level 0 at once, and a right-to-left paragraph
+	// still goes through bidi, which puts its Latin letters at level 2.
+
+	TEST_ASSERT( Unicode::hasUnicodeRules() );
+	{
+		std::string text = "abc 123";
+		uint8_t levels[7];
+		TEST_ASSERT( Unicode::bidiLevels( text, -1, levels ) == 0 );
+		for( int i = 0 ; i < 7 ; i++ )
+			TEST_ASSERT( levels[i] == 0 );
+
+		TEST_ASSERT( Unicode::bidiLevels( text, 1, levels ) == 1 );
+		TEST_ASSERT( levels[0] == 2 );
+	}
+
+	const Unicode::Rules * pRules = Unicode::rules();
+	Unicode::setRules( nullptr );
+	TEST_ASSERT( !Unicode::hasUnicodeRules() );
+
+	{
+		std::string text = "e\xCC\x81x \xD8\xB3\xD9\x84a-b";			// e with an accent, x, space, Arabic, a-b
+		int len = int(text.size());
+
+		std::vector<uint8_t> boundaries(len);
+		Unicode::graphemeBoundaries( text, boundaries.data() );
+		TEST_ASSERT( boundaries[0] == 1 && boundaries[1] == 0 && boundaries[2] == 0 && boundaries[3] == 1 );
+
+		std::vector<uint8_t> levels(len);
+		TEST_ASSERT( Unicode::bidiLevels( text, -1, levels.data() ) == 0 );
+		for( auto l : levels )
+			TEST_ASSERT( l == 0 );
+
+		std::vector<Unicode::LineBreak> breaks(len);
+		Unicode::lineBreaks( text, breaks.data() );
+		for( int i = 0 ; i < len ; i++ )
+			TEST_ASSERT( (breaks[i] != Unicode::LineBreak::None) == (i == 5) );		// Only after the space.
+
+		Unicode::ScriptRun runs[4];
+		TEST_ASSERT( Unicode::scriptRuns( text, 0, runs, 4 ) == 1 );
+		TEST_ASSERT( runs[0].begin == 0 && runs[0].end == len && runs[0].script == 0 );
+
+		TEST_ASSERT( Unicode::firstStrongDirection( "\xD8\xB3" ) == -1 );
+
+		// A layout shapes Arabic left to right then, as a paragraph of English.
+
+		auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+		auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+		auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
+		auto pLayout = PlainTextLayout::create();
+
+		TestText arabic( pLayout, pStyle, "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85", SizeSPX(400*64, 100*64) );
+		TEST_ASSERT( pLayout->charRect(&arabic, 0).x < pLayout->charRect(&arabic, 6).x );
+	}
+
+	Unicode::setRules( pRules );
+	TEST_ASSERT( Unicode::hasUnicodeRules() );
+	return true;
+}
+
+//____ numberFormatTest() _____________________________________________________
+
+// The parts of a number that BasicNumberLayout writes to a buffer of its own.
+
+class TestNumberLayout : public BasicNumberLayout
+{
+public:
+	TestNumberLayout( const Blueprint& bp ) : BasicNumberLayout(bp) {}
+
+	std::string format( double value )
+	{
+		char	buffer[c_bufferSize];
+		Segment	segments[c_maxSegments];
+		int		nbSegments = _valueToSegments( value, buffer, segments );
+
+		std::string out;
+		for( int i = 0 ; i < nbSegments ; i++ )
+		{
+			if( i > 0 )
+				out += '|';
+			out += segments[i].text;
+		}
+		return out;
+	}
+};
+
+bool TextSystemTest::numberFormatTest(std::ostream& output)
+{
+	{
+		BasicNumberLayout::Blueprint bp;
+		bp.decimalMax = 2;
+		bp.decimalSign = 0xB7;									// Middle dot, two bytes.
+		bp.prefix = "\xE2\x82\xAC";								// Euro sign.
+		StrongPtr<TestNumberLayout> pLayout = new TestNumberLayout(bp);
+
+		TEST_ASSERT( pLayout->format(1.0) == "\xE2\x82\xAC|1" );
+		TEST_ASSERT( pLayout->format(-123456.75) == "-\xE2\x82\xAC|123 456|\xC2\xB7" "75" );
+		TEST_ASSERT( pLayout->format(0.5) == "\xE2\x82\xAC|0|\xC2\xB7" "5" );
+	}
+
+	{
+		BasicNumberLayout::Blueprint bp;
+		bp.integerGroupSeparator = 0x2009;						// Thin space, three bytes.
+		bp.decimalMax = 0;
+		bp.suffix = " km";
+		StrongPtr<TestNumberLayout> pLayout = new TestNumberLayout(bp);
+
+		TEST_ASSERT( pLayout->format(1234567) == "1\xE2\x80\x89" "234\xE2\x80\x89" "567| km" );
+	}
+
+	{
+		BasicNumberLayout::Blueprint bp;
+		bp.base = 16;
+		bp.decimalMax = 2;
+		bp.integerMin = 4;
+		bp.integerGrouping = 2;
+		StrongPtr<TestNumberLayout> pLayout = new TestNumberLayout(bp);
+
+		TEST_ASSERT( pLayout->format(255.5) == "00 FF|.8" );
+	}
+
+	return true;
+}
+
+//____ allocationTest() _______________________________________________________
+
+// Drawing text, numbers and shaping into a buffer on the stack allocate nothing, once
+// glyphs are in the cache. Also moving the caret and the bounds of text.
+
+bool TextSystemTest::allocationTest(std::ostream& output)
+{
+	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
+
+	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pEmoji);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	TEST_ASSERT( pFont );
+
+	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 16, _.decoration = TextDecoration::Underline);
+
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+	SizeI canvasSize(300, 200);
+	auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = canvasSize, _.format = PixelFormat::ARGB_8, _.canvas = true));
+	RectSPX canvas( 0, 0, canvasSize.w*64, canvasSize.h*64 );
+
+	std::string str = "Some English with \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 in it, an office and \xE2\x99\xA5\xEF\xB8\x8F, wrapped and justified over a few lines.\n"
+					  "\xD8\xA7\xD9\x84\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 \xD8\xB9\xD9\x84\xD9\x8A\xD9\x83\xD9\x85 Arabic first.";
+
+	auto pLayout = PlainTextLayout::create( WGBP(PlainTextLayout, _.alignX = Alignment::Justify, _.wrap = true) );
+	TestText text( pLayout, pStyle, str, SizeSPX(canvas.w, canvas.h) );
+
+	auto pNumbers = BasicNumberLayout::create( WGBP(BasicNumberLayout, _.decimalMax = 2, _.prefix = "$", _.style = pStyle) );
+
+	auto frame = [&]()
+	{
+		pDevice->beginRender();
+		pDevice->beginCanvasUpdate(pCanvas);
+		pDevice->fill(Color::Black);
+		pLayout->render(&text, pDevice, canvas);
+		pNumbers->render(pDevice, RectSPX(0, 150*64, 300*64, 40*64), -1234567.25, 64, State::Default);
+		pDevice->endCanvasUpdate();
+		pDevice->endRender();
+	};
+
+	// Once to fill the glyph cache, then drawing allocates nothing but what the device does
+	// to record the frame.
+
+	frame();
+	if( WG_TEST_SEES_DEVICE )
+	{
+		g_bSkipDevice = true;
+		int drawAllocations = allocationsIn( [&]{ frame(); } );
+		g_bSkipDevice = false;
+		TEST_ASSERT( drawAllocations == 0 );
+	}
+
+	// Caret and hit-testing.
+
+	int caretAllocations = allocationsIn( [&]
+	{
+		spx wanted = -1;
+		CaretSide side = CaretSide::Auto;
+		int ofs = 0;
+		for( int i = 0 ; i < 40 ; i++ )
+			ofs = pLayout->caretRight( &text, ofs, wanted, side );
+		pLayout->charAtPos( &text, CoordSPX(100*64, 30*64) );
+		pLayout->rectForRange( &text, 5, 60 );
+		pLayout->charRect( &text, 20 );
+	});
+	TEST_ASSERT( caretAllocations == 0 );
+
+	// Shaping into a buffer on the stack.
+
+	int shapingAllocations = allocationsIn( [&]
+	{
+		ShapeSpec spec;
+		spec.text = str;
+		spec.end = int(str.find('\n'));
+		spec.size = 16*64;
+
+		ShapedGlyph glyphs[16];
+		ShapeCursor cursor;
+		GlyphChunk chunk;
+		while( pFont->shapeWithFallback( spec, cursor, glyphs, 16, chunk ) );
+	});
+	TEST_ASSERT( shapingAllocations == 0 );
 
 	return true;
 }

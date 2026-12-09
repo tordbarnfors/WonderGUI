@@ -2,12 +2,14 @@
 #include "testframework.h"
 
 #include <wondergui.h>
+#include <wax_unicodetext.h>
 
 using namespace wg;
 
 int main( int argc, char * argv[] )
 {
 	Base::init(nullptr);
+	wax::Unicode::setRules( wax::unicodeTextRules() );		// Bidi, graphemes and line breaks by the rules of Unicode.
 
 
 	TestFramework	t(std::cout);

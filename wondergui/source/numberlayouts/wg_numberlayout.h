@@ -58,15 +58,18 @@ namespace wg
 	protected:
 		~NumberLayout() {}
 		
+		// Parts of a number in styles of their own, like a prefix, the integers and the decimals.
+		// The text is in a buffer of the caller, so drawing a number allocates nothing.
+
 		struct Segment
 		{
-			std::string			text;						// UTF-8 encoded.
+			std::string_view	text;						// UTF-8 encoded.
 			const TextStyle *	pStyle = nullptr;			// Added to base style, nullptr for base style only.
 		};
 
-		void	_renderSegments(GfxDevice * pDevice, const std::vector<Segment>& segments, const TextStyle * pBaseStyle, CoordSPX pos, int scale, State state ) const;
-		std::tuple<SizeSPX, spx> _segmentsSizeBaseline(const std::vector<Segment>& segments, const TextStyle * pBaseStyle, int scale, State state) const;
-		void	_shape( const std::string& text, const TextAttr& attr, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs ) const;
+		void	_renderSegments(GfxDevice * pDevice, const Segment * pSegments, int nbSegments, const TextStyle * pBaseStyle, CoordSPX pos, int scale, State state ) const;
+		std::tuple<SizeSPX, spx> _segmentsSizeBaseline(const Segment * pSegments, int nbSegments, const TextStyle * pBaseStyle, int scale, State state) const;
+		void	_shapeSpec( std::string_view text, const TextAttr& attr, FontFeature * pFeatures, ShapeSpec& spec ) const;
 
 	};
 

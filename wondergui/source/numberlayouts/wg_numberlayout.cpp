@@ -43,18 +43,17 @@ namespace wg
 
 	//____ _renderSegments() ____________________________________________________
 
-	void NumberLayout::_renderSegments(GfxDevice* pDevice, const std::vector<Segment>& segments, const TextStyle * pBaseStyle, CoordSPX pos, int scale, State state) const
+	void NumberLayout::_renderSegments(GfxDevice* pDevice, const Segment * pSegments, int nbSegments, const TextStyle * pBaseStyle, CoordSPX pos, int scale, State state) const
 	{
 		TextAttr		baseAttr;
 		pBaseStyle->exportAttr(state, &baseAttr, scale);
 
 		Color	baseTint = pDevice->tintColor();
 
-		std::vector<ShapedGlyph>	glyphs;
-		std::vector<GlyphRun>		runs;
-
-		for( auto& segment : segments )
+		for( int seg = 0 ; seg < nbSegments ; seg++ )
 		{
+			const Segment& segment = pSegments[seg];
+
 			TextAttr attr = baseAttr;
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
@@ -67,18 +66,22 @@ namespace wg
 			pDevice->setTintColor(textTint);
 			bool bColorTint = false;
 
-			glyphs.clear();
-			runs.clear();
-			_shape( segment.text, attr, glyphs, runs );
+			FontFeature	features[TextAttr::c_maxFeatures + 1];
+			ShapeSpec	spec;
+			_shapeSpec( segment.text, attr, features, spec );
 
-			for( auto& run : runs )
+			ShapedGlyph	glyphs[32];
+			ShapeCursor	cursor;
+			GlyphChunk	chunk;
+
+			while( attr.pFont->shapeWithFallback( spec, cursor, glyphs, 32, chunk ) )
 			{
-				for( int i = run.begin ; i < run.end ; i++ )
+				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
 				{
 					const ShapedGlyph& glyph = glyphs[i];
 
 					GlyphBitmap bitmap;
-					if( !Unicode::isSpace( Utf8::codepointAt(segment.text, glyph.cluster) ) && run.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
+					if( !Unicode::isSpace( Utf8::codepointAt(segment.text, glyph.cluster) ) && chunk.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
 					{
 						if( bitmap.bColor != bColorTint )				// Glyphs with colors of their own only take the alpha of the text.
 						{
@@ -99,20 +102,19 @@ namespace wg
 
 	//____ _segmentsSizeBaseline() ____________________________________________
 
-	std::tuple<SizeSPX, spx> NumberLayout::_segmentsSizeBaseline(const std::vector<Segment>& segments, const TextStyle * pBaseStyle, int scale, State state) const
+	std::tuple<SizeSPX, spx> NumberLayout::_segmentsSizeBaseline(const Segment * pSegments, int nbSegments, const TextStyle * pBaseStyle, int scale, State state) const
 	{
 		TextAttr		baseAttr;
 		pBaseStyle->exportAttr(state, &baseAttr, scale);
-
-		std::vector<ShapedGlyph>	glyphs;
-		std::vector<GlyphRun>		runs;
 
 		spx maxAscend = 0;
 		spx maxDescend = 0;
 		spx width = 0;
 
-		for( auto& segment : segments )
+		for( int seg = 0 ; seg < nbSegments ; seg++ )
 		{
+			const Segment& segment = pSegments[seg];
+
 			TextAttr attr = baseAttr;
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
@@ -121,47 +123,51 @@ namespace wg
 			maxAscend = std::max(maxAscend, metrics.ascend);
 			maxDescend = std::max(maxDescend, metrics.descend);
 
-			glyphs.clear();
-			runs.clear();
-			_shape( segment.text, attr, glyphs, runs );
+			FontFeature	features[TextAttr::c_maxFeatures + 1];
+			ShapeSpec	spec;
+			_shapeSpec( segment.text, attr, features, spec );
 
-			for( auto& glyph : glyphs )
-				width += glyph.advance;
+			ShapedGlyph	glyphs[32];
+			ShapeCursor	cursor;
+			GlyphChunk	chunk;
+
+			while( attr.pFont->shapeWithFallback( spec, cursor, glyphs, 32, chunk ) )
+			{
+				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
+					width += glyphs[i].advance;
+			}
 		}
 
 		SizeSPX size( width, maxAscend + maxDescend );
 		return  std::make_tuple(Util::alignUp(size),maxAscend);
 	}
 
-	//____ _shape() ___________________________________________________________
+	//____ _shapeSpec() _______________________________________________________
 
-	void NumberLayout::_shape( const std::string& text, const TextAttr& attr, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs ) const
+	// Numbers are shaped with tabular figures, of the same width, so that a changing value
+	// doesn't move around, unless the style says otherwise. pFeatures has room for
+	// TextAttr::c_maxFeatures + 1.
+
+	void NumberLayout::_shapeSpec( std::string_view text, const TextAttr& attr, FontFeature * pFeatures, ShapeSpec& spec ) const
 	{
-		// Numbers are shaped with tabular figures, of the same width, so that a changing value
-		// doesn't move around, unless the style says otherwise.
-
-		FontFeature features[TextAttr::c_maxFeatures + 1];
 		int nbFeatures = 0;
 		bool bHasTnum = false;
 		for( int i = 0 ; i < attr.nbFeatures ; i++ )
 		{
-			features[nbFeatures++] = attr.features[i];
+			pFeatures[nbFeatures++] = attr.features[i];
 			if( attr.features[i].tag == fontTag("tnum") )
 				bHasTnum = true;
 		}
 		if( !bHasTnum )
-			features[nbFeatures++] = { fontTag("tnum"), 1 };
+			pFeatures[nbFeatures++] = { fontTag("tnum"), 1 };
 
-		ShapeSpec spec;
 		spec.text = text;
 		spec.begin = 0;
 		spec.end = int(text.size());
 		spec.size = attr.size;
 		spec.nbFeatures = nbFeatures;
-		spec.pFeatures = features;
+		spec.pFeatures = pFeatures;
 		spec.language = attr.language.empty() ? nullptr : attr.language.c_str();
-
-		attr.pFont->shapeWithFallback( spec, glyphs, runs );
 	}
 
 } // namespace wg

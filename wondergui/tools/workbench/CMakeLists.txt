@@ -24,6 +24,7 @@ target_include_directories(workbench PRIVATE
 	${WONDERGUI_INCDIRS}
 	${WAXSOFTGFX_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGDEBUGGER_INCDIRS}
 	${STB_INCDIR}
 )
@@ -32,6 +33,7 @@ target_link_libraries(workbench PRIVATE
 	wgdebugger
 	waxsoftgfx
 	waxfreetypefont
+	waxunicodetext
 	wondergui
 	${SDL3_LIBS}
 )

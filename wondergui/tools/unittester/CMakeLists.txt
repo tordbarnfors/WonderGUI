@@ -57,12 +57,14 @@ target_include_directories(unittester PRIVATE
 	${WAXSOFTGFX_INCDIRS}
 	${WAXGFXSTREAM_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGPLUGIN_INCDIRS}
 	"${CMAKE_CURRENT_BINARY_DIR}"  # For generated header
 )
 
 target_link_libraries(unittester PRIVATE
 	waxfreetypefont
+	waxunicodetext
 	wondergui
 	waxsoftgfx
 	waxgfxstream
@@ -70,3 +72,9 @@ target_link_libraries(unittester PRIVATE
 	wgpluginhost
 )
 
+# Symbol names in backtraces, so that the allocation test can tell allocations of the device
+# from those of text (see allocationTest in tests/textsystem.cpp).
+
+if(UNIX AND NOT APPLE)
+	set_target_properties(unittester PROPERTIES ENABLE_EXPORTS ON)
+endif()

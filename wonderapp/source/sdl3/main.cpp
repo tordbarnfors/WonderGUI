@@ -23,6 +23,7 @@
 #include <wondergui.h>
 #include <wg_debugger.h>
 #include <wax_freetypefont.h>
+#include <wax_unicodetext.h>
 #include <widgetkits/wg_oldskool.h>
 #include <wappimageloader.h>
 
@@ -325,6 +326,7 @@ bool init_wondergui()
 	g_pHostBridge = new MyHostBridge();
 
 	wg::Base::init(g_pHostBridge);
+	wax::Unicode::setRules( wax::unicodeTextRules() );		// Bidi, graphemes and line breaks by the rules of Unicode.
 
 	wg::Base::setErrorHandler([](Error& e)
 	{

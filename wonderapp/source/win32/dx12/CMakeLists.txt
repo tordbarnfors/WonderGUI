@@ -31,6 +31,7 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}
 	${WONDERGUI_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGDEBUGGER_INCDIRS}
 	${PROJECT_SOURCE_DIR}/wonderapp/source
 	${PROJECT_SOURCE_DIR}/wonderapp/source/win32
@@ -57,6 +58,7 @@ target_link_directories(wappwin32dx12 PUBLIC
 target_link_libraries(wappwin32dx12 PRIVATE
     waxdx12gfx
     waxfreetypefont
+    waxunicodetext
     wondergui
     wgdebugger
     ${FREETYPE2_LIB}

@@ -30,6 +30,7 @@
 #include <wg_debugger.h>
 
 #include <vector>
+#include <wax_unicodetext.h>
 
 using namespace wg;
 using namespace wapp;
@@ -492,6 +493,7 @@ int main(int arch, char * argv[] ) {
 	Win32HostBridge hostBridge;
 
 	Base::init(&hostBridge);
+	wax::Unicode::setRules( wax::unicodeTextRules() );		// Bidi, graphemes and line breaks by the rules of Unicode.
 
 	initInputDevices();
 

@@ -93,7 +93,10 @@ namespace wg
 		BasicNumberLayout( const Blueprint& descriptor );
 		~BasicNumberLayout();
 
-		std::vector<Segment>	_valueToSegments(double value ) const;
+		static const int c_maxSegments = 4;				// Prefix, integers, decimals and suffix.
+		static const int c_bufferSize = 512;			// Room for the digits of any value.
+
+		int						_valueToSegments(double value, char * pBuffer, Segment * pSegments ) const;
 
 
 		Blueprint	m_blueprint;

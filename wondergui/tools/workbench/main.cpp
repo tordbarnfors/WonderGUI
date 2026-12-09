@@ -30,6 +30,7 @@
 #include <wax_softbackend.h>
 #include <wax_softkernels_default.h>
 #include <wax_freetypefont.h>
+#include <wax_unicodetext.h>
 
 #include <widgetkits/wg_oldskool.h>
 #include <wg_debugger.h>
@@ -131,6 +132,7 @@ namespace workbench
 
 		m_pHostBridge = new SDLHostBridge();
 		wg::Base::init(m_pHostBridge);
+		wax::Unicode::setRules( wax::unicodeTextRules() );		// Bidi, graphemes and line breaks by the rules of Unicode.
 
 		auto pBackend = SoftBackend::create();
 		addDefaultSoftKernels(pBackend);

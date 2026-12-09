@@ -47,6 +47,8 @@ Then, on v4:
 
 - [ ] CMake: add the repository root instead of `src/`, link `wax` instead of `wondergfx` and
       `wondergear`, and `wax*` instead of `wg*` for the graphics extensions.
+- [ ] Outside WonderApp: link `waxunicodetext` and call `Unicode::setRules( unicodeTextRules() )`
+      after `Base::init()`, or right-to-left text is shown left to right.
 - [ ] Includes: `wg_X.h` → `wax_X.h` for everything in the graphics library; `wondergfx.h` →
       `wax.h`; `wg_gfxdevice.h` → `wax_device.h` and the other `gfx` headers.
 - [ ] Namespaces: graphics extension classes (`SoftBackend`, `GlBackend`, `FreeTypeFont`, the
@@ -125,7 +127,7 @@ Includes that went through `src/`, such as `<widgetkits/wg_oldskool.h>`, now go 
 | `wondergear` + `wondergfx` | `wax` |
 | `wgsoftgfx`, `wggfxstream`, `wgfreetypefont` | `waxsoftgfx`, `waxgfxstream`, `waxfreetypefont` |
 | `wgopenglgfx`, `wgmetalgfx`, `wgdx12gfx` | `waxopenglgfx`, `waxmetalgfx`, `waxdx12gfx` |
-| | new: `waxvulkangfx` (needs the Vulkan SDK), `waxsdlgpugfx` (needs SDL3) |
+| | new: `waxvulkangfx` (needs the Vulkan SDK), `waxsdlgpugfx` (needs SDL3), `waxunicodetext` |
 | `wondergui`, `wgdebugger`, `wglegacygui`, `wgplugin`, `wglegacyplugin`, `wgpluginhost` | the same |
 
 `wondergui` links `wax` publicly.
@@ -148,7 +150,7 @@ then doesn't find the headers.
 | `WONDERGEAR_INCDIRS`, `WONDERGFX_INCDIRS` (and `_SOURCES`) | `WAX_INCDIRS`, `WAX_SOURCES` |
 | `WGSOFTGFX_*`, `WGGFXSTREAM_*`, `WGFREETYPEFONT_*` | `WAXSOFTGFX_*`, `WAXGFXSTREAM_*`, `WAXFREETYPEFONT_*` |
 | `WGOPENGLGFX_*`, `WGMETALGFX_*` | `WAXOPENGLGFX_*`, `WAXMETALGFX_*` |
-| | new: `WAXVULKANGFX_*`, `WAXSDLGPUGFX_*` |
+| | new: `WAXVULKANGFX_*`, `WAXSDLGPUGFX_*`, `WAXUNICODETEXT_*` |
 | `DX12GFX_*`, `WONDERGUI_*`, `WGDEBUGGER_*`, `WGLEGACYGUI_*`, `WGPLUGIN_*`, `WAPP_INCDIRS`, `WAPP_SOURCES` | the same |
 
 `WONDERGUI_INCDIRS` contains `WAX_INCDIRS`. It no longer has a `c-api` folder: code that
@@ -177,6 +179,7 @@ set(WONDERGUI_FETCH_DEPS ON)            # or provide Freetype::Freetype
 add_subdirectory(<wg>/wax)
 add_subdirectory(<wg>/wax/extensions/softgfx)
 add_subdirectory(<wg>/wax/extensions/freetypefont)
+add_subdirectory(<wg>/wax/extensions/unicodetext)
 add_subdirectory(<wg>/wondergui)
 ```
 
@@ -189,10 +192,22 @@ neither. `wgdebugger` needs `WG_ROOT` set to the repository root, where it used 
 fetches like FreeType. A target that compiles `WAXFREETYPEFONT_SOURCES` itself, as a plugin does,
 links `harfbuzz::harfbuzz` beside `Freetype::Freetype`.
 
-Wax compiles SheenBidi and libunibreak from `thirdparty/` in. They are in `WAX_SOURCES` and
-`WAX_INCDIRS`, so a target that compiles the Wax sources itself gets them, and must have C
-enabled. `-DWAX_UNICODE_TEXT=OFF` leaves them out, for the smallest targets: text is then segmented
-by codepoint.
+The rules of Unicode for text (bidi, grapheme clusters, words, line breaks) come from SheenBidi
+and libunibreak, vendored in `thirdparty/`, in the `unicodetext` extension (`waxunicodetext`,
+`WAXUNICODETEXT_SOURCES`, about 230 KB). Wax itself only has simple rules: a character with its
+combining marks, lines broken after spaces, everything left to right. An application installs the
+rules once after `Base::init()`:
+
+```cpp
+#include <wax_unicodetext.h>
+
+Unicode::setRules( unicodeTextRules() );
+```
+
+The WonderApp frameworks, and `wax_useUnicodeText()` in the C API, do so. Without it Arabic and
+Hebrew are shown left to right and lines only break at spaces. A plugin gets the rules of its host
+through the plugin interface, so it doesn't compile the extension in. A target that compiles
+`WAXUNICODETEXT_SOURCES` itself must have C enabled.
 
 ### SDL3, and no SDL_image
 
@@ -682,11 +697,27 @@ if( pGlyphFont )
 ```
 
 Text that may need shaping goes through `shapeWithFallback()` instead, which picks a font for
-each grapheme cluster and gives positioned glyphs in runs of one font. `NumberLayout` does so.
+each grapheme cluster and writes positioned glyphs to a buffer of the caller, one font at a time.
+It allocates nothing: what doesn't fit is had in more calls, so a buffer on the stack does for any
+text. `NumberLayout` does so.
+
+```cpp
+ShapedGlyph	glyphs[64];
+ShapeCursor	cursor;
+GlyphChunk	chunk;
+while( pFont->shapeWithFallback( spec, cursor, glyphs, 64, chunk ) )
+{
+	// chunk.nbGlyphs glyphs of chunk.pFont, left to right.
+}
+```
 
 A `Font` subclass of your own implements `metrics()`, `glyphId()`, `advance()`, `kerning()`,
-`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. `shape()` has a default that maps characters
-to glyphs one to one.
+`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. `shape( spec, firstGlyph, pGlyphs, maxGlyphs,
+totalGlyphs )` has a default that maps characters to glyphs one to one. An implementation of its
+own writes glyphs from `firstGlyph` on, whole clusters that fit in `maxGlyphs`, and tells the total.
+
+`NumberLayout` subclasses: `Segment::text` is a `std::string_view` into a buffer of the caller,
+and `_renderSegments()` and `_segmentsSizeBaseline()` take an array of segments and their number.
 
 `Printer` has a font size of its own, `setFontSize()`, 10 pixels unless set. It printed at the size
 last set on the font.
@@ -1199,7 +1230,10 @@ The font functions follow the C++ API (see [Fonts](#fonts)):
 | `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getGlyphId()`, `wax_nbGlyphs()` |
 | `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
 
-New: `wax_shapeText()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`, `wax_getCacheSlotOfFormat()`.
+New: `wax_shapeText()`, `wax_shapeWithFallback()` with `wax_shapeCursor` and `wax_glyphChunk`,
+`wax_initShapeCursor()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`,
+`wax_getCacheSlotOfFormat()`, and `wax_useUnicodeText()` (`wax_c_unicodetext.h`, in the
+`unicodetext` extension).
 
 Functions that create objects return NULL on failure, where they crashed: creating a FreeType
 font without a blob, a surface from a missing glyph, reading a surface from bad data, and creating
@@ -1225,6 +1259,9 @@ The font calls of the plugin interface have the calls of the new Font API at the
 calls keep their places and still work for plugins built with them: the host keeps the size such
 a plugin sets on a font, and looks in the backup fonts as before. A `PluginFreeTypeFont` now wraps
 the backup fonts of its font as well, since fallback is done on the side that lays out the text.
+
+The plugin interface has `pUnicode` at its end, the rules of Unicode of the host, which a plugin
+installs in `PluginBase::init()`. Plugins don't need the `unicodetext` extension compiled in.
 
 ### C# wrapper
 

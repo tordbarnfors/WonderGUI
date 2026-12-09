@@ -18,12 +18,25 @@
   closed source projects under a separate license. Interested parties
   should contact Bärnfors Technology AB [www.barnfors.com] for details.
 =========================================================================*/
+#ifndef	WAX_UNICODETEXT_DOT_H
+#define WAX_UNICODETEXT_DOT_H
+#pragma once
 
-/*
-	Builds SheenBidi (thirdparty/sheenbidi) as a single unit, as its own build
-	does by default. Compiled as C, only when WAX_UNICODE_TEXT is on.
-*/
+#include <wax_unicode.h>
 
-#define SB_CONFIG_UNITY
+namespace wax
+{
+	/**
+		The rules of Unicode for text: grapheme clusters, words and line breaks by
+		libunibreak, bidi and scripts by SheenBidi. Install them before text is laid out:
 
-#include "../../thirdparty/sheenbidi/Source/SheenBidi.c"
+			Unicode::setRules( unicodeTextRules() );
+
+		The WonderApp frameworks do so. The two libraries add about 230 KB of code and
+		tables, so Wax itself only has simple rules, see Unicode.
+	*/
+
+	const Unicode::Rules *	unicodeTextRules();
+
+} // namespace wax
+#endif //WAX_UNICODETEXT_DOT_H

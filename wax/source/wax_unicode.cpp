@@ -21,19 +21,6 @@
 #include <wax_unicode.h>
 #include <wax_utf8.h>
 
-// The libraries are only in the include path when built with WAX_UNICODE_TEXT,
-// see wax/CMakeLists.txt.
-
-#if __has_include(<graphemebreak.h>)
-#	define WAX_HAS_UNIBREAK 1
-#	include <graphemebreak.h>
-#	include <wordbreak.h>
-#	include <linebreak.h>
-#	include <SheenBidi/SheenBidi.h>
-#else
-#	define WAX_HAS_UNIBREAK 0
-#endif
-
 #include <cstring>
 #include <algorithm>
 
@@ -42,11 +29,27 @@ namespace wax
 	namespace Unicode
 	{
 
+		static const Rules *	s_pRules = nullptr;
+
+		//____ setRules() _____________________________________________________
+
+		void setRules( const Rules * pRules )
+		{
+			s_pRules = pRules;
+		}
+
+		//____ rules() ________________________________________________________
+
+		const Rules * rules()
+		{
+			return s_pRules;
+		}
+
 		//____ hasUnicodeRules() ______________________________________________
 
 		bool hasUnicodeRules()
 		{
-			return WAX_HAS_UNIBREAK;
+			return s_pRules != nullptr;
 		}
 
 		//____ isDefaultIgnorable() ___________________________________________
@@ -77,8 +80,6 @@ namespace wax
 					(c >= 0xE0000 && c <= 0xE0FFF);
 		}
 
-#if !WAX_HAS_UNIBREAK
-
 		//____ _extendsCluster() ______________________________________________
 
 		// Codepoints that never begin a grapheme cluster, for the most used blocks only.
@@ -95,7 +96,6 @@ namespace wax
 					(c >= 0xE0020 && c <= 0xE007F) ||	// Tags
 					c == 0x200C || c == 0x200D;			// Zero width non-joiner and joiner
 		}
-#endif
 
 		//____ graphemeBoundaries() ___________________________________________
 
@@ -105,17 +105,12 @@ namespace wax
 			if( len == 0 )
 				return;
 
-#if WAX_HAS_UNIBREAK
+			if( s_pRules )
+			{
+				s_pRules->graphemeBoundaries( text, pBoundaries );
+				return;
+			}
 
-			// libunibreak tells for each byte if there is a break after it.
-
-			auto pBreaks = reinterpret_cast<char*>(pBoundaries);
-			set_graphemebreaks_utf8( reinterpret_cast<const utf8_t*>(text.data()), text.size(), nullptr, pBreaks );
-
-			for( int i = len-1 ; i > 0 ; i-- )
-				pBoundaries[i] = pBreaks[i-1] == GRAPHEMEBREAK_BREAK ? 1 : 0;
-			pBoundaries[0] = 1;
-#else
 			std::memset( pBoundaries, 0, len );
 
 			bool bAfterJoiner = false;
@@ -130,7 +125,37 @@ namespace wax
 
 				bAfterJoiner = (c == 0x200D);
 			}
-#endif
+		}
+
+		//____ mayBeRightToLeft() ___________________________________________
+
+		// Characters of the right-to-left scripts, which are in a few blocks, and the
+		// directional controls. Text without them has only left-to-right and neutral
+		// characters, so all of it is at level 0 of a left-to-right paragraph.
+
+		bool mayBeRightToLeft( std::string_view text )
+		{
+			const uint8_t * p = reinterpret_cast<const uint8_t*>(text.data());
+			int len = int(text.size());
+
+			int ofs = 0;
+			while( ofs < len )
+			{
+				if( p[ofs] < 0xD6 )			// ASCII and the two byte codepoints below U+0590.
+				{
+					ofs++;
+					continue;
+				}
+
+				char32_t c = Utf8::decode(text, ofs);
+
+				if( (c >= 0x0590 && c <= 0x08FF) ||						// Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic
+					c == 0x200F || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) ||	// Directional marks and controls
+					(c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF) ||		// Presentation forms
+					(c >= 0x10800 && c <= 0x10FFF) || (c >= 0x1E800 && c <= 0x1EFFF) )
+					return true;
+			}
+			return false;
 		}
 
 		//____ bidiLevels() _________________________________________________
@@ -139,99 +164,46 @@ namespace wax
 		{
 			int len = int(paragraph.size());
 
-#if WAX_HAS_UNIBREAK
-			if( len == 0 )
-				return baseLevel < 0 ? 0 : baseLevel;
-
-			SBCodepointSequence sequence = { SBStringEncodingUTF8, paragraph.data(), SBUInteger(len) };
-			SBAlgorithmRef pAlgorithm = SBAlgorithmCreate(&sequence);
-
-			SBLevel level = baseLevel < 0 ? SBLevelDefaultLTR : SBLevel(baseLevel);
-			int paragraphLevel = -1;
-
-			// SheenBidi ends a paragraph at any paragraph separator. We only split at newlines,
-			// so take the next ones on at the level of the first.
-
-			int ofs = 0;
-			while( ofs < len )
+			if( !s_pRules || (baseLevel != 1 && !mayBeRightToLeft(paragraph)) )
 			{
-				SBParagraphRef pParagraph = SBAlgorithmCreateParagraph(pAlgorithm, ofs, len - ofs, level);
-				if( !pParagraph )
-					break;
-
-				int length = int(SBParagraphGetLength(pParagraph));
-				const SBLevel * pParagraphLevels = SBParagraphGetLevelsPtr(pParagraph);
-				for( int i = 0 ; i < length ; i++ )
-					pLevels[ofs + i] = pParagraphLevels[i];
-
-				if( paragraphLevel < 0 )
-				{
-					paragraphLevel = SBParagraphGetBaseLevel(pParagraph);
-					level = SBLevel(paragraphLevel);
-				}
-
-				SBParagraphRelease(pParagraph);
-				ofs += std::max(length, 1);
+				int level = baseLevel < 0 ? 0 : baseLevel;
+				std::memset( pLevels, level, len );
+				return level;
 			}
 
-			SBAlgorithmRelease(pAlgorithm);
-			return paragraphLevel < 0 ? 0 : paragraphLevel;
-#else
-			int level = baseLevel < 0 ? 0 : baseLevel;
-			std::memset( pLevels, level, len );
-			return level;
-#endif
+			return s_pRules->bidiLevels( paragraph, baseLevel, pLevels );
 		}
 
 		//____ firstStrongDirection() _______________________________________
 
 		int firstStrongDirection( std::string_view text )
 		{
-#if WAX_HAS_UNIBREAK
+			if( !s_pRules )
+				return -1;
+
 			int ofs = 0;
 			while( ofs < int(text.size()) )
 			{
-				SBBidiType type = SBCodepointGetBidiType( Utf8::decode(text, ofs) );
-				if( type == SBBidiTypeL )
-					return 0;
-				if( type == SBBidiTypeR || type == SBBidiTypeAL )
-					return 1;
+				int direction = s_pRules->strongDirection( Utf8::decode(text, ofs) );
+				if( direction >= 0 )
+					return direction;
 			}
-#endif
 			return -1;
 		}
 
 		//____ scriptRuns() ___________________________________________________
 
-		void scriptRuns( std::string_view text, std::vector<ScriptRun>& runs )
+		int scriptRuns( std::string_view text, int begin, ScriptRun * pRuns, int maxRuns )
 		{
-			runs.clear();
 			int len = int(text.size());
-			if( len == 0 )
-				return;
+			if( begin >= len || maxRuns <= 0 )
+				return 0;
 
-#if WAX_HAS_UNIBREAK
-			SBCodepointSequence sequence = { SBStringEncodingUTF8, text.data(), SBUInteger(len) };
-			SBScriptLocatorRef pLocator = SBScriptLocatorCreate();
-			SBScriptLocatorLoadCodepoints(pLocator, &sequence);
+			if( s_pRules )
+				return s_pRules->scriptRuns( text, begin, pRuns, maxRuns );
 
-			const SBScriptAgent * pAgent = SBScriptLocatorGetAgent(pLocator);
-			while( SBScriptLocatorMoveNext(pLocator) )
-			{
-				int begin = int(pAgent->offset);
-				int end = begin + int(pAgent->length);
-				uint32_t tag = SBScriptGetUnicodeTag(pAgent->script);
-
-				if( !runs.empty() && runs.back().script == tag )
-					runs.back().end = end;
-				else
-					runs.push_back( { begin, end, tag } );
-			}
-
-			SBScriptLocatorRelease(pLocator);
-#else
-			runs.push_back( { 0, len, 0 } );
-#endif
+			pRuns[0] = { begin, len, 0 };
+			return 1;
 		}
 
 		//____ isWordChar() _________________________________________________
@@ -241,18 +213,16 @@ namespace wax
 			if( c < 0x80 )
 				return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 
-#if WAX_HAS_UNIBREAK
-			SBGeneralCategory gc = SBCodepointGetGeneralCategory(c);
-			return SBGeneralCategoryIsLetter(gc) || SBGeneralCategoryIsMark(gc) || SBGeneralCategoryIsNumber(gc) || gc == SBGeneralCategoryPC;
-#else
+			if( s_pRules )
+				return s_pRules->isWordChar(c);
+
 			return c != 0xA0 && c != 0x3000 && !(c >= 0x2000 && c <= 0x206F) && !(c >= 0x3000 && c <= 0x303F);
-#endif
 		}
 
 		//____ isWrittenWithoutSpaces() _____________________________________
 
 		// By the blocks of the scripts, leaving out their punctuation and digits. The same
-		// with and without WAX_UNICODE_TEXT.
+		// with and without the rules.
 
 		bool isWrittenWithoutSpaces( char32_t c )
 		{
@@ -284,14 +254,12 @@ namespace wax
 			if( len == 0 )
 				return;
 
-#if WAX_HAS_UNIBREAK
-			auto pBreaks = reinterpret_cast<char*>(pBoundaries);
-			set_wordbreaks_utf8( reinterpret_cast<const utf8_t*>(text.data()), text.size(), nullptr, pBreaks );
+			if( s_pRules )
+			{
+				s_pRules->wordBoundaries( text, pBoundaries );
+				return;
+			}
 
-			for( int i = len-1 ; i > 0 ; i-- )
-				pBoundaries[i] = pBreaks[i-1] == WORDBREAK_BREAK ? 1 : 0;
-			pBoundaries[0] = 1;
-#else
 			std::memset( pBoundaries, 0, len );
 
 			// Runs of word characters and of whitespace are words, other characters are words of their own.
@@ -308,7 +276,6 @@ namespace wax
 					pBoundaries[beg] = 1;
 				prevKind = kind;
 			}
-#endif
 		}
 
 		//____ lineBreaks() ___________________________________________________
@@ -319,19 +286,12 @@ namespace wax
 			if( len == 0 )
 				return;
 
-#if WAX_HAS_UNIBREAK
-			static_assert( sizeof(LineBreak) == 1, "LineBreak must be one byte" );
-
-			auto pRaw = reinterpret_cast<char*>(pBreaks);
-			set_linebreaks_utf8( reinterpret_cast<const utf8_t*>(text.data()), text.size(), pLanguage, pRaw );
-
-			for( int i = len-1 ; i > 0 ; i-- )
+			if( s_pRules )
 			{
-				char brk = pRaw[i-1];
-				pBreaks[i] = brk == LINEBREAK_ALLOWBREAK ? LineBreak::Allowed : brk == LINEBREAK_MUSTBREAK ? LineBreak::Mandatory : LineBreak::None;
+				s_pRules->lineBreaks( text, pBreaks, pLanguage );
+				return;
 			}
-			pBreaks[0] = LineBreak::None;
-#else
+
 			std::memset( pBreaks, 0, len );
 
 			for( int i = 1 ; i < len ; i++ )
@@ -342,7 +302,6 @@ namespace wax
 				else if( (prev == ' ' || prev == '\t') && text[i] != ' ' && text[i] != '\t' && text[i] != '\n' )
 					pBreaks[i] = LineBreak::Allowed;
 			}
-#endif
 		}
 
 	}

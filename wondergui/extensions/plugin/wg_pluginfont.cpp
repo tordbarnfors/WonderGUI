@@ -93,10 +93,11 @@ namespace wg
 
 	//____ shape() ____________________________________________________________
 
-	void PluginFont::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
+	int PluginFont::shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
 	{
+		totalGlyphs = 0;
 		if( spec.end <= spec.begin )
-			return;
+			return 0;
 
 		wax_shapeSpec cSpec;
 		cSpec.begin			= spec.begin;
@@ -110,21 +111,7 @@ namespace wg
 		cSpec.text			= spec.text.data();
 		cSpec.textLength	= int(spec.text.size());
 
-		// A glyph per byte is enough unless shaping adds glyphs, then we ask again.
-
-		size_t	first = glyphs.size();
-		int		maxGlyphs = spec.end - spec.begin;
-
-		glyphs.resize( first + maxGlyphs );
-		int nbGlyphs = PluginCalls::font->shapeText(m_cFont, &cSpec, (wax_shapedGlyph*) (glyphs.data() + first), maxGlyphs);
-
-		if( nbGlyphs > maxGlyphs )
-		{
-			glyphs.resize( first + nbGlyphs );
-			nbGlyphs = PluginCalls::font->shapeText(m_cFont, &cSpec, (wax_shapedGlyph*) (glyphs.data() + first), nbGlyphs);
-		}
-
-		glyphs.resize( first + nbGlyphs );
+		return PluginCalls::font->shapeText(m_cFont, &cSpec, firstGlyph, reinterpret_cast<wax_shapedGlyph*>(pGlyphs), maxGlyphs, &totalGlyphs);
 	}
 
 	//____ nbGlyphs() __________________________________________________________

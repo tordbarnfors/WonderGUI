@@ -116,7 +116,7 @@ namespace wax
 
 		//.____ Shaping _______________________________________________________
 
-		void		shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs ) override;
+		int			shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 
@@ -205,6 +205,27 @@ namespace wax
 
 		hb_font_t *			m_pHbFont = nullptr;
 		hb_buffer_t *		m_pHbBuffer = nullptr;
+
+		// What the glyphs in m_pHbBuffer were shaped from, for calls that go on from the previous one.
+
+		struct ShapedFrom
+		{
+			const char *	pText = nullptr;
+			size_t			textLength = 0;
+			int				begin = 0;
+			int				end = 0;
+			spx				size = 0;
+			bool			bRightToLeft = false;
+			uint32_t		script = 0;
+			char			language[16] = {};
+			int				nbFeatures = 0;
+			FontFeature		features[16];
+		};
+
+		bool				_isShapedFrom( const ShapeSpec& spec ) const;
+
+		ShapedFrom			m_shapedFrom;
+		bool				m_bShaped = false;			// m_pHbBuffer has the glyphs of m_shapedFrom.
 
 		int					m_renderFlags;
 		RenderMode			m_renderMode;

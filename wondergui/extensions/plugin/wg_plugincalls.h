@@ -42,6 +42,7 @@ namespace wg
 		static wg_font_calls*			font;
 		static wg_object_calls*			object;
 		static wg_gfxdevice_calls*		gfxDevice;
+		static wg_unicode_calls*		unicode;
 //		static wg_streambuffer_calls*	streamBuffer;
 //		static wg_streamplayer_calls*	streamPlayer;
 //		static wg_streampump_calls*		streamPump;

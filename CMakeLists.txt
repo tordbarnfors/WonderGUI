@@ -200,6 +200,7 @@ add_subdirectory(wax/extensions/gfxstream)
 add_subdirectory(wax/extensions/softgfx)
 
 add_subdirectory(wax/extensions/freetypefont)
+add_subdirectory(wax/extensions/unicodetext)
 
 set(CMAKE_FOLDER wax/tools)
 add_subdirectory(wax/tools)

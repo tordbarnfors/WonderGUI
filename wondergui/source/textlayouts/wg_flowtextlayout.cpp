@@ -487,18 +487,44 @@ namespace wg
 			return it == begin ? uint8_t(0) : (it-1)->second;
 		};
 
-		std::vector<Unicode::ScriptRun> scripts;
-		Unicode::scriptRuns( region, scripts );
-		for( auto& run : scripts )
+		// Runs of one script, fetched a few at a time as the text is shaped in order.
+
+		Unicode::ScriptRun	scripts[16];
+		int					nbScripts = 0;
+		int					scriptIdx = 0;
+
+		auto scriptAt = [&]( int ofs, int& runEnd ) -> uint32_t
 		{
-			run.begin += regionBegin;
-			run.end += regionBegin;
-		}
+			while( true )
+			{
+				while( scriptIdx < nbScripts && scripts[scriptIdx].end + regionBegin <= ofs )
+					scriptIdx++;
+
+				if( scriptIdx < nbScripts )
+					break;
+
+				int from = nbScripts > 0 ? scripts[nbScripts-1].end : 0;
+				nbScripts = Unicode::scriptRuns( region, from, scripts, 16 );
+				scriptIdx = 0;
+				if( nbScripts == 0 )
+				{
+					runEnd = regionEnd;
+					return 0;
+				}
+			}
+
+			const Unicode::ScriptRun& run = scripts[scriptIdx];
+			if( run.begin + regionBegin > ofs )
+			{
+				runEnd = run.begin + regionBegin;
+				return 0;
+			}
+			runEnd = run.end + regionBegin;
+			return run.script;
+		};
 
 		TextAttr baseAttr;
 		_baseStyle(pText)->exportAttr( state, &baseAttr, scale );
-
-		std::vector<GlyphRun>	glyphRuns;
 
 		auto addSegment = [&]( int begin, int end, int firstGlyph, int endGlyph, Font * pFont, const TextAttr& attr, const FontMetrics& metrics, uint8_t level )
 		{
@@ -539,49 +565,72 @@ namespace wg
 			spec.pFeatures = attr.features;
 			spec.language = attr.language.empty() ? nullptr : attr.language.c_str();
 
-			glyphRuns.clear();
-			int first = int(shaping.glyphs.size());
-			attr.pFont->shapeWithFallback( spec, shaping.glyphs, glyphRuns );
+			// The glyphs go straight into the shaping, a segment for each font. Room for a glyph
+			// per byte is usually enough, else more is had in more calls.
 
-			int nbRuns = int(glyphRuns.size());
+			int		first = int(shaping.glyphs.size());
+			size_t	firstSegment = shaping.segments.size();
+			int		room = std::max( 16, end - begin );
 
-			if( spec.bRightToLeft )
+			ShapeCursor	cursor;
+			GlyphChunk	chunk;
+
+			while( true )
 			{
-				int last = int(shaping.glyphs.size()) - 1;
-				std::reverse( shaping.glyphs.begin() + first, shaping.glyphs.end() );
-				std::reverse( glyphRuns.begin(), glyphRuns.end() );
-				for( auto& run : glyphRuns )
+				size_t at = shaping.glyphs.size();
+				shaping.glyphs.resize( at + room );
+				bool bMore = attr.pFont->shapeWithFallback( spec, cursor, shaping.glyphs.data() + at, room, chunk );
+				shaping.glyphs.resize( at + chunk.nbGlyphs );
+				if( !bMore )
+					break;
+
+				// More glyphs of the same characters go on with their segment.
+
+				if( shaping.segments.size() > firstSegment )
 				{
-					int newBegin = first + (last - (run.end - 1));
-					int newEnd = first + (last - run.begin) + 1;
-					run.begin = newBegin;
-					run.end = newEnd;
+					Segment& last = shaping.segments.back();
+					if( last.pFont == chunk.pFont && last.begin == chunk.begin + clusterBase && last.end == chunk.end + clusterBase )
+					{
+						last.endGlyph += chunk.nbGlyphs;
+						continue;
+					}
 				}
-			}
-
-			for( int i = 0 ; i < nbRuns ; i++ )
-			{
-				const GlyphRun& run = glyphRuns[i];
-				if( run.end <= run.begin )
-					continue;
-
-				int segBegin = i == 0 ? begin : shaping.glyphs[run.begin].cluster;
-				int segEnd = i + 1 < nbRuns ? shaping.glyphs[glyphRuns[i+1].begin].cluster : end;
 
 				// Glyphs of a fallback font make room for themselves in the line by the ascend and
 				// descend of their font, like the deep letters of Arabic in English text. The gap
 				// between lines stays that of the style.
 
-				if( run.pFont && run.pFont != attr.pFont )
+				int glyphBegin = int(at);
+				int glyphEnd = glyphBegin + chunk.nbGlyphs;
+
+				if( chunk.pFont && chunk.pFont != attr.pFont )
 				{
 					FontMetrics runMetrics = metrics;
-					FontMetrics fallback = run.pFont->metrics(attr.size);
+					FontMetrics fallback = chunk.pFont->metrics(attr.size);
 					runMetrics.ascend = fallback.ascend;
 					runMetrics.descend = fallback.descend;
-					addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, runMetrics, level );
+					addSegment( chunk.begin + clusterBase, chunk.end + clusterBase, glyphBegin, glyphEnd, chunk.pFont, attr, runMetrics, level );
 				}
 				else
-					addSegment( segBegin + clusterBase, segEnd + clusterBase, run.begin, run.end, run.pFont, attr, metrics, level );
+					addSegment( chunk.begin + clusterBase, chunk.end + clusterBase, glyphBegin, glyphEnd, chunk.pFont, attr, metrics, level );
+			}
+
+			// Glyphs of right-to-left text came last first, as displayed. Store them, and their
+			// segments, in the order of the text.
+
+			if( spec.bRightToLeft )
+			{
+				int last = int(shaping.glyphs.size()) - 1;
+				std::reverse( shaping.glyphs.begin() + first, shaping.glyphs.end() );
+				std::reverse( shaping.segments.begin() + firstSegment, shaping.segments.end() );
+				for( size_t i = firstSegment ; i < shaping.segments.size() ; i++ )
+				{
+					Segment& seg = shaping.segments[i];
+					int newBegin = first + (last - (seg.endGlyph - 1));
+					int newEnd = first + (last - seg.firstGlyph) + 1;
+					seg.firstGlyph = newBegin;
+					seg.endGlyph = newEnd;
+				}
 			}
 
 			if( clusterBase != 0 )
@@ -596,20 +645,12 @@ namespace wg
 
 		auto shapeText = [&]( int begin, int end, const TextAttr& attr, const FontMetrics& metrics )
 		{
-			auto scriptIt = scripts.begin();
 			int pos = begin;
 			while( pos < end )
 			{
-				while( scriptIt != scripts.end() && scriptIt->end <= pos )
-					scriptIt++;
-
-				uint32_t script = 0;
-				int subEnd = end;
-				if( scriptIt != scripts.end() && scriptIt->begin <= pos )
-				{
-					script = scriptIt->script;
-					subEnd = std::min( subEnd, scriptIt->end );
-				}
+				int scriptEnd;
+				uint32_t script = scriptAt( pos, scriptEnd );
+				int subEnd = std::min( end, scriptEnd );
 
 				uint8_t level = levels(pos);
 				int i = pos + 1;
@@ -897,14 +938,14 @@ namespace wg
 	{
 		const LineInfo * pLine = &_data(pText)->lines[line];
 
-		std::vector<VisualCluster> clusters;
+		ClusterBuffer clusters;
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
 		return _locateIn( pText, pLine, clusters, lineX, charOfs, side, caretX, cellX, cellWidth, bRightToLeft );
 	}
 
-	bool FlowTextLayout::_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
+	bool FlowTextLayout::_locateIn( const TextItem * pText, const LineInfo * pLine, const ClusterBuffer& clusters, spx lineX,
 									int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const
 	{
 		const TextData * pData = _data(pText);
@@ -1059,7 +1100,7 @@ namespace wg
 		const LineInfo * pLine = &pData->lines[line];
 		int lastCaretPos = _lastCaretPos( pData, pLine );
 
-		std::vector<VisualCluster> clusters;
+		ClusterBuffer clusters;
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
@@ -1080,7 +1121,7 @@ namespace wg
 				bool		bCharLeft;
 			};
 
-			std::vector<Stop> stops;
+			LocalVector<Stop,256> stops;
 
 			auto addStops = [&]( int ofs )
 			{
@@ -1190,7 +1231,7 @@ namespace wg
 
 	// Rectangles covering the characters from begin to end, one or more per line.
 
-	void FlowTextLayout::_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const
+	void FlowTextLayout::_rangeRects( const TextItem * pText, int begin, int end, RectBuffer& rects ) const
 	{
 		rects.clear();
 
@@ -1202,7 +1243,7 @@ namespace wg
 			return;
 
 		SizeSPX canvas = _size(pText);
-		std::vector<VisualCluster> clusters;
+		ClusterBuffer clusters;
 
 		spx lineY = _linePosY( pData, begLine, canvas.h );
 
@@ -1361,7 +1402,7 @@ namespace wg
 			bColorTint = false;
 		};
 
-		std::vector<VisualCluster>	clusters;
+		ClusterBuffer	clusters;
 		bool			bRecalcColor = true;
 
 		const std::string&	text = _text(pText);
@@ -1376,7 +1417,7 @@ namespace wg
 			Color	color;
 		};
 
-		std::vector<DecorationLine> decorationLines;
+		LocalVector<DecorationLine,16> decorationLines;
 
 		int nbLines = int(pData->lines.size());
 		for( int i = 0 ; i < nbLines ; i++ )
@@ -1623,7 +1664,7 @@ namespace wg
 		std::tie(compositionBegin, compositionEnd) = _composition(pText);
 		if( compositionEnd > compositionBegin )
 		{
-			std::vector<RectSPX> rects;
+			RectBuffer rects;
 			_rangeRects( pText, compositionBegin, compositionEnd, rects );
 
 			spx thickness = baseAttr.pFont->metrics(baseAttr.size).underlineThickness;
@@ -1704,7 +1745,7 @@ namespace wg
 	void FlowTextLayout::_renderBackSection( TextItem * pText, GfxDevice * pDevice, const RectSPX& canvas,
 											int begChar, int endChar, Color color )
 	{
-		std::vector<RectSPX> rects;
+		RectBuffer rects;
 		_rangeRects( pText, begChar, endChar, rects );
 
 		for( auto& r : rects )
@@ -2407,7 +2448,7 @@ namespace wg
 		lines without spaces. Returns the width of the line, as stretched.
 	*/
 
-	spx FlowTextLayout::_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters, bool bJustify ) const
+	spx FlowTextLayout::_visualClusters( const TextItem * pText, const LineInfo * pLine, ClusterBuffer& clusters, bool bJustify ) const
 	{
 		clusters.clear();
 
@@ -2416,7 +2457,7 @@ namespace wg
 		const Shaping&		shaping = pData->shaping;
 		int				textLen = int(shaping.charFlags.size());
 
-		std::vector<uint8_t>	levels;
+		LocalVector<uint8_t,256>	levels;
 
 		ClusterWalker walker( shaping );
 		for( walker.seek(pLine->begin) ; walker.valid() && walker.begin < pLine->end && walker.begin < textLen ; walker.next() )
@@ -2446,7 +2487,7 @@ namespace wg
 		// and after letters of scripts written without spaces followed by another. Marked in the
 		// order of the text, as a gap is after a letter in the text.
 
-		std::vector<uint8_t>	stretch;
+		LocalVector<uint8_t,256>	stretch;
 		int nbStretch = 0;
 
 		bJustify = bJustify && m_alignX == Alignment::Justify && pLine->bSoftBreak;
@@ -2750,7 +2791,7 @@ namespace wg
 
 	RectSPX FlowTextLayout::rectForRange( const TextItem * pText, int ofs, int length ) const
 	{
-		std::vector<RectSPX> rects;
+		RectBuffer rects;
 		_rangeRects( pText, ofs, ofs + length, rects );
 
 		if( rects.empty() )
@@ -2927,7 +2968,7 @@ namespace wg
 		const TextData * pData = _data(pText);
 		const LineInfo * pLine = &pData->lines[line];
 
-		std::vector<VisualCluster> clusters;
+		ClusterBuffer clusters;
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 
@@ -3332,7 +3373,7 @@ namespace wg
 
 		int lastCaretPos = _lastCaretPos( pData, pLine );
 
-		std::vector<VisualCluster> clusters;
+		ClusterBuffer clusters;
 		spx visualWidth = _visualClusters( pText, pLine, clusters );
 		spx lineX = _visualLineX( pLine, _size(pText).w, visualWidth );
 

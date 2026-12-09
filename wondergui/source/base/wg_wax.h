@@ -274,7 +274,8 @@ namespace wg
 	using wax::GlyphBitmap;
 	using wax::ShapeSpec;
 	using wax::ShapedGlyph;
-	using wax::GlyphRun;
+	using wax::ShapeCursor;
+	using wax::GlyphChunk;
 	using wax::Font_p;
 	using wax::Font_wp;
 	using wax::Font;

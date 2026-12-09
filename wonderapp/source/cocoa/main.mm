@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <iostream>
 #include <vector>
+#include <wax_unicodetext.h>
 
 using namespace wg;
 using namespace wapp;
@@ -305,6 +306,7 @@ void init_wondergui()
 	g_pHostBridge = new CocoaHostBridge();
 
 	Base::init(g_pHostBridge);
+	wax::Unicode::setRules( wax::unicodeTextRules() );		// Bidi, graphemes and line breaks by the rules of Unicode.
 
 	Base::setErrorHandler([](Error& e)
 	{

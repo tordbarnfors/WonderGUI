@@ -283,6 +283,64 @@ namespace wg
 			uint8_t				level;				// Bidi level, after whitespace at the end of the line got the level of the paragraph.
 		};
 
+		//____ LocalVector ___________________________________________________
+
+		// A vector with room for N elements of its own, on the stack where it is a local
+		// variable, so the clusters of a line and the like are had without allocating. Only
+		// more than N elements go on the heap. For trivially copyable types.
+
+		template<class T, int N>
+		class LocalVector
+		{
+		public:
+			LocalVector() = default;
+			LocalVector( const LocalVector& ) = delete;
+			LocalVector& operator=( const LocalVector& ) = delete;
+
+			int			size() const { return m_size; }
+			bool		empty() const { return m_size == 0; }
+
+			T *			data() { return m_pData; }
+			const T *	data() const { return m_pData; }
+			T *			begin() { return m_pData; }
+			T *			end() { return m_pData + m_size; }
+			const T *	begin() const { return m_pData; }
+			const T *	end() const { return m_pData + m_size; }
+
+			T&			operator[]( int i ) { return m_pData[i]; }
+			const T&	operator[]( int i ) const { return m_pData[i]; }
+			T&			front() { return m_pData[0]; }
+			const T&	front() const { return m_pData[0]; }
+			T&			back() { return m_pData[m_size-1]; }
+			const T&	back() const { return m_pData[m_size-1]; }
+
+			void		clear() { m_size = 0; }
+			void		push_back( const T& value ) { if( m_size == m_capacity ) _grow(m_size + 1); m_pData[m_size++] = value; }
+			void		resize( int size ) { if( size > m_capacity ) _grow(size); m_size = size; }
+			void		assign( int size, const T& value ) { resize(size); for( int i = 0 ; i < size ; i++ ) m_pData[i] = value; }
+
+		private:
+			void		_grow( int size )
+			{
+				int capacity = std::max( size, m_capacity * 2 );
+				bool bInline = m_pData == m_inline;
+				m_heap.resize( capacity );
+				if( bInline )
+					std::copy( m_inline, m_inline + m_size, m_heap.data() );
+				m_pData = m_heap.data();
+				m_capacity = capacity;
+			}
+
+			T				m_inline[N];
+			std::vector<T>	m_heap;
+			T *				m_pData = m_inline;
+			int				m_size = 0;
+			int				m_capacity = N;
+		};
+
+		typedef LocalVector<VisualCluster,128>	ClusterBuffer;
+		typedef LocalVector<RectSPX,16>			RectBuffer;
+
 		struct TextData
 		{
 			Markup					markup;
@@ -329,14 +387,14 @@ namespace wg
 		spx				_charPosX( const TextItem * pText, int charOfs, CaretSide side = CaretSide::Auto ) const;
 		static int		_clusterCells( const Shaping& shaping, int begin, int end, int * pCellStarts, int maxCells );
 		int				_nextGrapheme( const TextData * pData, int ofs ) const;
-		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, std::vector<VisualCluster>& clusters, bool bJustify = true ) const;
+		spx				_visualClusters( const TextItem * pText, const LineInfo * pLine, ClusterBuffer& clusters, bool bJustify = true ) const;
 		spx				_visualLineX( const LineInfo * pLine, spx canvasWidth, spx visualWidth ) const;
 		bool			_locate( const TextItem * pText, int line, int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
-		bool			_locateIn( const TextItem * pText, const LineInfo * pLine, const std::vector<VisualCluster>& clusters, spx lineX,
+		bool			_locateIn( const TextItem * pText, const LineInfo * pLine, const ClusterBuffer& clusters, spx lineX,
 								   int charOfs, CaretSide side, spx& caretX, spx& cellX, spx& cellWidth, bool& bRightToLeft ) const;
 		RectSPX			_caretRect( const TextItem * pText, int charOfs ) const;
 		int				_caretStep( const TextItem * pText, int charOfs, CaretSide& side, bool bRight, bool bSides ) const;
-		void			_rangeRects( const TextItem * pText, int begin, int end, std::vector<RectSPX>& rects ) const;
+		void			_rangeRects( const TextItem * pText, int begin, int end, RectBuffer& rects ) const;
 		int				_lastCaretPos( const TextData * pData, const LineInfo * pLine ) const;
 		int				_prevGrapheme( const TextData * pData, int ofs ) const;
 		bool			_isWordAt( const std::string& text, int ofs ) const;

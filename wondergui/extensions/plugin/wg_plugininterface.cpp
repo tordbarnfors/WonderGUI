@@ -46,6 +46,7 @@
 #include <wax_c_tint.h>
 
 #include <wax_font.h>
+#include <wax_unicode.h>
 
 #include <mutex>
 #include <unordered_map>
@@ -178,7 +179,58 @@ struct wg_c_calls_body
 	wg_warpmapfactory_calls		warpmapFactory;
 	wg_edgemap_calls			edgemap;
 	wg_edgemapfactory_calls	edgemapFactory;
+	wg_unicode_calls			unicode;
 };
+
+// The rules of Unicode of the host. They touch nothing shared, so they don't take the lock.
+
+namespace unicode
+{
+	using namespace wax;
+
+	static int hasRules(void)
+	{
+		return Unicode::hasUnicodeRules();
+	}
+
+	static void graphemeBoundaries(const char * pText, int length, uint8_t * pBoundaries)
+	{
+		Unicode::graphemeBoundaries( std::string_view(pText, length), pBoundaries );
+	}
+
+	static void wordBoundaries(const char * pText, int length, uint8_t * pBoundaries)
+	{
+		Unicode::wordBoundaries( std::string_view(pText, length), pBoundaries );
+	}
+
+	static void lineBreaks(const char * pText, int length, uint8_t * pBreaks, const char * pLanguage)
+	{
+		Unicode::lineBreaks( std::string_view(pText, length), reinterpret_cast<Unicode::LineBreak*>(pBreaks), pLanguage );
+	}
+
+	static int bidiLevels(const char * pText, int length, int baseLevel, uint8_t * pLevels)
+	{
+		return Unicode::bidiLevels( std::string_view(pText, length), baseLevel, pLevels );
+	}
+
+	static_assert( sizeof(wg_scriptRun) == sizeof(Unicode::ScriptRun), "wg_scriptRun must match Unicode::ScriptRun" );
+
+	static int scriptRuns(const char * pText, int length, int begin, wg_scriptRun * pRuns, int maxRuns)
+	{
+		return Unicode::scriptRuns( std::string_view(pText, length), begin, reinterpret_cast<Unicode::ScriptRun*>(pRuns), maxRuns );
+	}
+
+	static int strongDirection(uint32_t codepoint)
+	{
+		const Unicode::Rules * pRules = Unicode::rules();
+		return pRules ? pRules->strongDirection(codepoint) : -1;
+	}
+
+	static int isWordChar(uint32_t codepoint)
+	{
+		return Unicode::isWordChar(codepoint);
+	}
+}
 
 static wg_c_calls_body	body;
 static std::once_flag	bodyPopulated;
@@ -192,6 +244,16 @@ static std::once_flag	bodyPopulated;
 
 static void populateBody(wg_c_calls_body * pBody)
 {
+	pBody->unicode.structSize				= sizeof(wg_unicode_calls);
+	pBody->unicode.hasRules					= unicode::hasRules;
+	pBody->unicode.graphemeBoundaries		= unicode::graphemeBoundaries;
+	pBody->unicode.wordBoundaries			= unicode::wordBoundaries;
+	pBody->unicode.lineBreaks				= unicode::lineBreaks;
+	pBody->unicode.bidiLevels				= unicode::bidiLevels;
+	pBody->unicode.scriptRuns				= unicode::scriptRuns;
+	pBody->unicode.strongDirection			= unicode::strongDirection;
+	pBody->unicode.isWordChar				= unicode::isWordChar;
+
 	pBody->bitmapCache.structSize			= sizeof(wg_bitmapcache_calls);
 	pBody->bitmapCache.createBitmapCache	= LOCKED(wax_createBitmapCache);
 	pBody->bitmapCache.setCacheLimit		= LOCKED(wax_setCacheLimit);
@@ -551,6 +613,7 @@ void wg_populatePluginInterface(wg_plugin_interface * pHeader)
 	pHeader->pBlurbrush			= &pBody->blurbrush;
 
 	pHeader->pTint				= &pBody->tint;
+	pHeader->pUnicode			= &pBody->unicode;
 
 }
 

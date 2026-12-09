@@ -25,6 +25,7 @@ set(INCDIRS
 	${CMAKE_CURRENT_LIST_DIR}
 	${WONDERGUI_INCDIRS}
 	${WAXFREETYPEFONT_INCDIRS}
+	${WAXUNICODETEXT_INCDIRS}
 	${WGDEBUGGER_INCDIRS}
 	${PROJECT_SOURCE_DIR}/wonderapp/source
 	${STB_INCDIR}
@@ -53,6 +54,7 @@ if(WAPPLIB STREQUAL "wappsdl3sw")
 		wgdebugger
 		waxsoftgfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		${SDL3_LIBS}
 	)
@@ -76,6 +78,7 @@ if(WAPPLIB STREQUAL "wappsdl3gl")
 	target_link_libraries(wappsdl3gl PRIVATE
 		waxopenglgfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		wgdebugger
 		${SDL3_LIBS}
@@ -100,6 +103,7 @@ if(WAPPLIB STREQUAL "wappsdl3vk")
 	target_link_libraries(wappsdl3vk PRIVATE
 		waxvulkangfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		wgdebugger
 		${SDL3_LIBS}
@@ -133,6 +137,7 @@ if(WAPPLIB STREQUAL "wappsdl3dx12")
 	target_link_libraries(wappsdl3dx12 PRIVATE
 		waxdx12gfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		wgdebugger
 		${SDL3_LIBS}
@@ -161,6 +166,7 @@ if(WAPPLIB STREQUAL "wappsdl3metal")
 	target_link_libraries(wappsdl3metal PRIVATE
 		waxmetalgfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		wgdebugger
 		${SDL3_LIBS}
@@ -188,6 +194,7 @@ if(WAPPLIB STREQUAL "wappsdl3gpu")
 	target_link_libraries(wappsdl3gpu PRIVATE
 		waxsdlgpugfx
 		waxfreetypefont
+		waxunicodetext
 		wondergui
 		wgdebugger
 		${SDL3_LIBS}

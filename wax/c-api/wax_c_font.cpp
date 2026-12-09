@@ -83,7 +83,7 @@ int wax_getGlyphBitmap(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphB
 }
 
 
-int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * pGlyphs, int maxGlyphs)
+static ShapeSpec toShapeSpec( const wax_shapeSpec * pSpec )
 {
 	ShapeSpec spec;
 	spec.begin			= pSpec->begin;
@@ -95,16 +95,42 @@ int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapedGlyph * p
 	spec.script			= pSpec->script;
 	spec.size			= pSpec->size;
 	spec.text			= std::string_view( pSpec->text, pSpec->textLength );
+	return spec;
+}
 
-	std::vector<ShapedGlyph> glyphs;
-	getPtr(font)->shape( spec, glyphs );
+static_assert( sizeof(wax_shapedGlyph) == sizeof(ShapedGlyph), "wax_shapedGlyph must match ShapedGlyph" );
+static_assert( sizeof(wax_shapeCursor) == sizeof(ShapeCursor), "wax_shapeCursor must match ShapeCursor" );
 
-	int nbGlyphs = int(glyphs.size());
-	int nbCopy = std::min( nbGlyphs, maxGlyphs );
-	if( nbCopy > 0 )
-		std::memcpy( pGlyphs, glyphs.data(), nbCopy * sizeof(wax_shapedGlyph) );
-
+int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs)
+{
+	int total = 0;
+	int nbGlyphs = getPtr(font)->shape( toShapeSpec(pSpec), firstGlyph, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, total );
+	if( pTotalGlyphs )
+		* pTotalGlyphs = total;
 	return nbGlyphs;
+}
+
+
+void wax_initShapeCursor(wax_shapeCursor * pCursor)
+{
+	* reinterpret_cast<ShapeCursor*>(pCursor) = ShapeCursor();
+}
+
+
+int wax_shapeWithFallback(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk)
+{
+	ShapeCursor& cursor = * reinterpret_cast<ShapeCursor*>(pCursor);
+	if( cursor.segmentBegin == 0 && cursor.segmentEnd == 0 && cursor.pFont == nullptr && cursor.segmentGlyphs == 0 )
+		cursor = ShapeCursor();									// Zeroed by C code.
+
+	GlyphChunk chunk;
+	bool bMore = getPtr(font)->shapeWithFallback( toShapeSpec(pSpec), cursor, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, chunk );
+
+	pChunk->font		= static_cast<Object*>(chunk.pFont);
+	pChunk->begin		= chunk.begin;
+	pChunk->end			= chunk.end;
+	pChunk->nbGlyphs	= chunk.nbGlyphs;
+	return bMore;
 }
 
 

@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <algorithm>
+#include <cstring>
 #include <assert.h>
 
 #include <wax_freetypefont.h>
@@ -243,72 +244,143 @@ namespace wax
 
 	//____ shape() ____________________________________________________________
 
-	void FreeTypeFont::shape( const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs )
+	// Shapes with HarfBuzz into the buffer of the font and copies glyphs from there. A call
+	// going on from the previous one copies from what is still in the buffer, if nothing
+	// else was shaped with the font since.
+
+	int FreeTypeFont::shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
 	{
+		totalGlyphs = 0;
 		if( spec.end <= spec.begin )
-			return;
+			return 0;
 
 		SizeData * pSize = _sizeData(spec.size);
 		if( !pSize )
-			return;
+			return 0;
 
-		hb_buffer_clear_contents( m_pHbBuffer );
-		hb_buffer_add_utf8( m_pHbBuffer, spec.text.data(), int(spec.text.size()), spec.begin, spec.end - spec.begin );
-
-		hb_buffer_set_direction( m_pHbBuffer, spec.bRightToLeft ? HB_DIRECTION_RTL : HB_DIRECTION_LTR );
-		if( spec.script != 0 )
-			hb_buffer_set_script( m_pHbBuffer, hb_script_t(spec.script) );
-		if( spec.language )
-			hb_buffer_set_language( m_pHbBuffer, hb_language_from_string(spec.language, -1) );
-		hb_buffer_guess_segment_properties( m_pHbBuffer );
-
-		// Positions in spx at the scale of the size.
-
-		hb_font_set_scale( m_pHbFont, pSize->size, pSize->size );
-		hb_font_set_ppem( m_pHbFont, pSize->size / 64, pSize->size / 64 );
-
-		hb_feature_t	features[16];
-		int				nbFeatures = std::min( spec.nbFeatures, 16 );
-		for( int i = 0 ; i < nbFeatures ; i++ )
+		if( firstGlyph == 0 || !m_bShaped || !_isShapedFrom(spec) )
 		{
-			features[i].tag = spec.pFeatures[i].tag;
-			features[i].value = uint32_t(spec.pFeatures[i].value);
-			features[i].start = HB_FEATURE_GLOBAL_START;
-			features[i].end = HB_FEATURE_GLOBAL_END;
+			hb_buffer_clear_contents( m_pHbBuffer );
+			hb_buffer_add_utf8( m_pHbBuffer, spec.text.data(), int(spec.text.size()), spec.begin, spec.end - spec.begin );
+
+			hb_buffer_set_direction( m_pHbBuffer, spec.bRightToLeft ? HB_DIRECTION_RTL : HB_DIRECTION_LTR );
+			if( spec.script != 0 )
+				hb_buffer_set_script( m_pHbBuffer, hb_script_t(spec.script) );
+			if( spec.language )
+				hb_buffer_set_language( m_pHbBuffer, hb_language_from_string(spec.language, -1) );
+			hb_buffer_guess_segment_properties( m_pHbBuffer );
+
+			// Positions in spx at the scale of the size.
+
+			hb_font_set_scale( m_pHbFont, pSize->size, pSize->size );
+			hb_font_set_ppem( m_pHbFont, pSize->size / 64, pSize->size / 64 );
+
+			hb_feature_t	features[16];
+			int				nbFeatures = std::min( spec.nbFeatures, 16 );
+			for( int i = 0 ; i < nbFeatures ; i++ )
+			{
+				features[i].tag = spec.pFeatures[i].tag;
+				features[i].value = uint32_t(spec.pFeatures[i].value);
+				features[i].start = HB_FEATURE_GLOBAL_START;
+				features[i].end = HB_FEATURE_GLOBAL_END;
+			}
+
+			m_pShapingSize = pSize;
+			hb_shape( m_pHbFont, m_pHbBuffer, features, nbFeatures );
+			m_pShapingSize = nullptr;
+
+			// Remember what it was, unless the language is too long to.
+
+			ShapedFrom& from = m_shapedFrom;
+			from.pText			= spec.text.data();
+			from.textLength		= spec.text.size();
+			from.begin			= spec.begin;
+			from.end			= spec.end;
+			from.size			= spec.size;
+			from.bRightToLeft	= spec.bRightToLeft;
+			from.script			= spec.script;
+			from.nbFeatures		= nbFeatures;
+			for( int i = 0 ; i < nbFeatures ; i++ )
+				from.features[i] = spec.pFeatures[i];
+
+			size_t langLen = spec.language ? std::strlen(spec.language) : 0;
+			m_bShaped = langLen < sizeof(from.language) && spec.nbFeatures <= 16;
+			if( m_bShaped )
+			{
+				std::memcpy( from.language, spec.language ? spec.language : "", langLen );
+				from.language[langLen] = 0;
+			}
 		}
 
-		m_pShapingSize = pSize;
-		hb_shape( m_pHbFont, m_pHbBuffer, features, nbFeatures );
-		m_pShapingSize = nullptr;
+		unsigned int nbShaped;
+		const hb_glyph_info_t * pInfo = hb_buffer_get_glyph_infos( m_pHbBuffer, &nbShaped );
+		const hb_glyph_position_t * pPos = hb_buffer_get_glyph_positions( m_pHbBuffer, &nbShaped );
 
-		unsigned int nbGlyphs;
-		const hb_glyph_info_t * pInfo = hb_buffer_get_glyph_infos( m_pHbBuffer, &nbGlyphs );
-		const hb_glyph_position_t * pPos = hb_buffer_get_glyph_positions( m_pHbBuffer, &nbGlyphs );
+		int total = int(nbShaped);
+		totalGlyphs = total;
+
+		// Whole clusters that fit, or part of one that doesn't.
+
+		int nbGlyphs = std::min( total - firstGlyph, maxGlyphs );
+		if( nbGlyphs <= 0 )
+			return 0;
+
+		int end = firstGlyph + nbGlyphs;
+		if( end < total )
+		{
+			int fit = nbGlyphs;
+			while( fit > 0 && pInfo[firstGlyph + fit - 1].cluster == pInfo[end].cluster )
+				fit--;
+			if( fit > 0 )
+				nbGlyphs = fit;
+		}
 
 		// Glyphs are placed on whole pixels, as their bitmaps are rendered for that.
 
-		size_t first = glyphs.size();
-		glyphs.resize( first + nbGlyphs );
-		ShapedGlyph * pOut = glyphs.data() + first;
-
-		for( unsigned int i = 0 ; i < nbGlyphs ; i++ )
+		for( int i = 0 ; i < nbGlyphs ; i++ )
 		{
-			pOut[i].id		= pInfo[i].codepoint;
-			pOut[i].cluster	= int(pInfo[i].cluster);
-			pOut[i].advance	= align( pPos[i].x_advance );
-			pOut[i].offsetX	= align( pPos[i].x_offset );
-			pOut[i].offsetY	= align( -pPos[i].y_offset );
+			const hb_glyph_info_t& info = pInfo[firstGlyph + i];
+			const hb_glyph_position_t& pos = pPos[firstGlyph + i];
+			ShapedGlyph& out = pGlyphs[i];
+
+			out.id		= info.codepoint;
+			out.cluster	= int(info.cluster);
+			out.advance	= align( pos.x_advance );
+			out.offsetX	= align( pos.x_offset );
+			out.offsetY	= align( -pos.y_offset );
 
 			// A space the font has no glyph for, not even through HarfBuzz's fallback for
 			// spaces, gets the advance of a space instead of the missing glyph.
 
-			if( pOut[i].id == 0 && Unicode::isSpace( Utf8::codepointAt(spec.text, pOut[i].cluster) ) )
+			if( out.id == 0 && Unicode::isSpace( Utf8::codepointAt(spec.text, out.cluster) ) )
 			{
-				pOut[i].advance = pSize->metrics.whitespaceAdvance;
-				pOut[i].offsetX = 0;
-				pOut[i].offsetY = 0;
+				out.advance = pSize->metrics.whitespaceAdvance;
+				out.offsetX = 0;
+				out.offsetY = 0;
 			}
 		}
+		return nbGlyphs;
+	}
+
+	//____ _isShapedFrom() _____________________________________________________
+
+	bool FreeTypeFont::_isShapedFrom( const ShapeSpec& spec ) const
+	{
+		const ShapedFrom& from = m_shapedFrom;
+
+		if( from.pText != spec.text.data() || from.textLength != spec.text.size() || from.begin != spec.begin ||
+			from.end != spec.end || from.size != spec.size || from.bRightToLeft != spec.bRightToLeft ||
+			from.script != spec.script || from.nbFeatures != spec.nbFeatures )
+			return false;
+
+		if( std::strcmp( from.language, spec.language ? spec.language : "" ) != 0 )
+			return false;
+
+		for( int i = 0 ; i < from.nbFeatures ; i++ )
+			if( from.features[i].tag != spec.pFeatures[i].tag || from.features[i].value != spec.pFeatures[i].value )
+				return false;
+
+		return true;
 	}
 
 	//____ nbGlyphs() __________________________________________________________

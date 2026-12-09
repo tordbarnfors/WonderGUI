@@ -74,11 +74,26 @@ Steps:
    - **The plugin interface keeps the old font calls** in their places, implemented by the
      host on the new API, and has the new ones at the end, as its compatibility rules ask.
      A `PluginFreeTypeFont` wraps the backup fonts of its font too.
-   - **Unicode segmentation is in Wax** (`Unicode::`, `wax_unicode.h`), with libunibreak, or
-     codepoints and the common combining marks without `WAX_UNICODE_TEXT`. A full build with
-     `-DWAX_UNICODE_TEXT=OFF` was made and tested on 2026-12-07: everything builds without
-     warnings, and all tests pass. Tests of bidi are skipped or check that paragraphs are left
-     to right.
+   - **Unicode segmentation is in Wax, its rules in an extension** (`Unicode::`, `wax_unicode.h`;
+     Tord, 2026-12-09, to keep Wax lean). Wax has simple rules: codepoints and the common
+     combining marks, breaks after spaces, all left to right. SheenBidi and libunibreak are in
+     the `unicodetext` extension, about 230 KB of code and tables, a quarter of what Wax was with
+     them, and an application installs them with `Unicode::setRules( unicodeTextRules() )`. The
+     WonderApp frameworks do. A plugin gets those of its host through the plugin interface, so
+     plugins don't carry the libraries. This replaces the build option `WAX_UNICODE_TEXT`.
+     `Unicode::bidiLevels()` gives text without right-to-left characters or directional controls
+     level 0 at once, without SheenBidi, which allocates.
+   - **Shaping writes to a buffer of the caller** (Tord, 2026-12-09), so that drawing text
+     allocates nothing, which a vector in the API would have built in. `Font::shape()` writes the
+     glyphs from a given glyph number on, as many whole clusters as fit, and tells the total;
+     `shapeWithFallback()` goes on from a `ShapeCursor`, one font per call, and says which in a
+     `GlyphChunk`. Going on by glyph number rather than by text position needs no safe places to
+     break the text, and `FreeTypeFont` keeps its last shaping in its HarfBuzz buffer, so a text
+     is shaped once however small the buffer is. Shaping another text with the same font in
+     between costs shaping again, not correctness. `Unicode::scriptRuns()` writes to an array the
+     same way. Drawing text and numbers, moving the caret and hit-testing allocate nothing once
+     glyphs are in the cache (allocationTest), apart from lines of more than 128 clusters, whose
+     clusters go on the heap.
 2. **Done:** `FlowTextLayout` shaping runs and keeping the glyphs, caret within ligatures by
    grapheme. What was decided on the way:
    - **The text is shaped into segments**, each of one font at one size, or a tab. A text
@@ -117,7 +132,7 @@ Steps:
      there, which they didn't do before.
    - **Lines break where UAX #14 allows,** before the cluster or in the hidden text before it,
      so also after hyphens and between ideographs, and not before closing punctuation.
-     Without `WAX_UNICODE_TEXT` only after spaces and tabs, as before.
+     Without the rules of the unicodetext extension only after spaces and tabs, as before.
    - The flags made an edit about a quarter slower: 0.7 ms for 1 KB, 5.6 ms for 10 KB and
      54 ms for 100 KB with the Debug build.
 4. **Done:** bidi: lines reordered for display, caret and selection in mixed text, alignment to
