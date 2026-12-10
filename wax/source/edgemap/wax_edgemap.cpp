@@ -331,7 +331,7 @@ namespace wax
 
 	bool Edgemap::setEdgeColor(int edge, int color)
 	{
-		if (edge < 0 || edge >= m_simpleEdges || color < 0 || color > c_maxColors)
+		if (edge < 0 || edge >= m_simpleEdges || color < 0 || color > int(m_colors.size()))
 			return false;
 
 		m_edgeColors[edge] = uint8_t(color);
@@ -379,6 +379,18 @@ namespace wax
 			pError = "Content imported into an Edgemap is to have a row for each of its rows, and its lists.";
 		else if (in.nBands > c_maxKeptBands || in.nEdgeColors > c_maxColorEntries)
 			pError = "Content imported into an Edgemap has more bands or entries of color than an Edgemap can keep.";
+		else
+		{
+			// What is drawn looks up the colors of the edgemap by these.
+
+			const int nColors = int(m_colors.size());
+
+			for (int i = 0; i < in.nEdgeColors && !pError; i++)
+			{
+				if (in.pEdgeColors[i] > nColors)
+					pError = "Content imported into an Edgemap has a color right of an edge that the Edgemap doesn't have.";
+			}
+		}
 
 		int nbBands = 0, nbEdges = 0, maxBands = 0, maxEdges = 0;
 

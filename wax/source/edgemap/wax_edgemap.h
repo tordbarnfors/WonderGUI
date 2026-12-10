@@ -223,6 +223,7 @@ namespace wax
 		// INT_MIN.
 		//
 		// Edge i has color i + 1 right of it to begin with, none if there is no such color.
+		// setEdgeColor() takes 0 for none or 1 + index of a color the edgemap has.
 		// These return false, and exportBounds() does nothing, with another layout.
 
 		int			rowEdges() const { return m_simpleEdges; }							// 0 unless Layout::Simple.
@@ -286,8 +287,8 @@ namespace wax
 		//
 		// content() is valid until the content is next written. importContent() takes that of
 		// an edgemap of the same size, for one with Layout::Complex: it is checked, so that
-		// nothing points outside the lists and nothing is beyond what an edgemap can keep,
-		// and positions are kept within the edgemap. If it does not hold, an error is
+		// nothing points outside the lists, nothing is beyond what an edgemap can keep and no
+		// edge has a color the edgemap doesn't have, and positions are kept within the edgemap. If it does not hold, an error is
 		// reported, the edgemap is left empty and false returned. The lists are copied.
 
 		struct Content
