@@ -168,27 +168,27 @@ namespace wax
 		return m;
 	}
 
-	//____ glyphId() __________________________________________________________
+	//____ _nominalGlyph() _______________________________________________
 
 	// Glyphs are identified by their character.
 
-	GlyphId BitmapFont::glyphId( char32_t character )
+	GlyphId BitmapFont::_nominalGlyph( char32_t character )
 	{
 		const MyGlyph * pGlyph = _findGlyph(character);
 		return (pGlyph && pGlyph->pSurface) ? GlyphId(character) : 0;
 	}
 
-	//____ advance() __________________________________________________________
+	//____ _advance() ____________________________________________________
 
-	spx BitmapFont::advance( GlyphId glyph, spx size )
+	spx BitmapFont::_advance( GlyphId glyph, spx size )
 	{
 		const MyGlyph * pGlyph = glyph != 0 ? _findGlyph(glyph) : nullptr;
 		return pGlyph ? pGlyph->advance : 0;
 	}
 
-	//____ glyphBitmap() ______________________________________________________
+	//____ _glyphBitmap() ________________________________________________
 
-	bool BitmapFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	bool BitmapFont::_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		const MyGlyph * pGlyph = glyph != 0 ? _findGlyph(glyph) : nullptr;
 
@@ -237,9 +237,9 @@ namespace wax
 	}
 
 
-	//____ kerning() _________________________________________________________
+	//____ _kerning() ____________________________________________________
 
-	spx BitmapFont::kerning( GlyphId left, GlyphId right, spx size )
+	spx BitmapFont::_kerning( GlyphId left, GlyphId right, spx size )
 	{
 		if( !m_pKerningTable || left == 0 || right == 0 )
 			return 0;

@@ -172,7 +172,7 @@ namespace wax
 
 	void Printer::tab()
 	{
-		spx tablen = m_pFont->metrics(m_fontSize).whitespaceAdvance * m_tabSize;
+		spx tablen = m_pFont->lineMetrics(m_fontSize).whitespaceAdvance * m_tabSize;
 		if( tablen <= 0 )
 			return;
 		m_cursorPos.x = m_cursorPos.x - (m_cursorPos.x % tablen) + tablen;
@@ -207,9 +207,9 @@ namespace wax
 		{
 			m_cursorPos.x = m_cursorOrigo.x;
 
-			FontMetrics thisLine = m_pFont->metrics(maxFontSizeThisLine);
+			FontMetrics thisLine = m_pFont->lineMetrics(maxFontSizeThisLine);
 			m_cursorPos.y += thisLine.descend + thisLine.lineGap;
-			m_cursorPos.y += m_pFont->metrics(maxFontSizeNextLine).ascend;
+			m_cursorPos.y += m_pFont->lineMetrics(maxFontSizeNextLine).ascend;
 		}
 	}
 
@@ -377,7 +377,7 @@ namespace wax
 
 		CoordSPX pos = box.pos();
 		pos.y += (box.h - wholeTextSize.h) * yMul / 2;
-		pos.y += m_pFont->metrics(m_fontSize).ascend;
+		pos.y += m_pFont->lineMetrics(m_fontSize).ascend;
 		
 		return _printAligned(pos, box.w, alignment, pText);
 	}
@@ -389,7 +389,7 @@ namespace wax
 		if( !m_pGfxDevice || !m_pFont )
 			return pos;
 
-		FontMetrics metrics = m_pFont->metrics(m_fontSize);
+		FontMetrics metrics = m_pFont->lineMetrics(m_fontSize);
 		spx			lineHeight = metrics.ascend + metrics.descend + metrics.lineGap;
 
 		Font *		pPrevFont = nullptr;
@@ -424,9 +424,12 @@ namespace wax
 			}
 			 else
 			{
-				GlyphId glyph;
-				Font * pFont = m_pFont->fontFor(chr, glyph);
-				if( !pFont )
+				// The glyph from the font or one of its backup fonts. Kerning is 0 between
+				// glyphs of different fonts.
+
+				Font * pFont = m_pFont;
+				GlyphId glyph = pFont->nominalGlyph(chr);
+				if( glyph == 0 )
 				{
 					pPrevFont = nullptr;
 					continue;
@@ -493,7 +496,7 @@ namespace wax
 			
 			_print(printPos, pBegin, pEnd, printPos.x );
 			pos.y += lineSize.h;
-			pos.y += m_pFont->metrics(m_fontSize).lineGap;
+			pos.y += m_pFont->lineMetrics(m_fontSize).lineGap;
 			
 			pBegin = pEnd;
 
@@ -567,7 +570,7 @@ namespace wax
 		if( !m_pGfxDevice || !m_pFont )
 			return SizeSPX();
 
-		FontMetrics metrics = m_pFont->metrics(m_fontSize);
+		FontMetrics metrics = m_pFont->lineMetrics(m_fontSize);
 
 		Font *		pPrevFont = nullptr;
 		GlyphId		prevGlyph = 0;
@@ -602,9 +605,9 @@ namespace wax
 			}
 			 else
 			{
-				GlyphId glyph;
-				Font * pFont = m_pFont->fontFor(chr, glyph);
-				if( !pFont )
+				Font * pFont = m_pFont;
+				GlyphId glyph = pFont->nominalGlyph(chr);
+				if( glyph == 0 )
 				{
 					pPrevFont = nullptr;
 					continue;
@@ -643,7 +646,7 @@ namespace wax
 
 	spx Printer::_lineHeight( spx fontSize )
 	{
-		FontMetrics metrics = m_pFont->metrics(fontSize);
+		FontMetrics metrics = m_pFont->lineMetrics(fontSize);
 		return metrics.ascend + metrics.descend + metrics.lineGap;
 	}
 

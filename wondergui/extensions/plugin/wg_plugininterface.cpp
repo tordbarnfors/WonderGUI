@@ -102,8 +102,10 @@ namespace legacy
 	{
 		spx sz = size(obj);
 
-		GlyphId id;
-		Font * pFont = font(obj)->fontFor(chr, id);
+		Font * pFont = font(obj);
+		GlyphId id = pFont->nominalGlyph(chr);
+		if( id == 0 )
+			pFont = nullptr;
 
 		pGlyph->fontRef = pFont;
 		pGlyph->kerningIndex = id;
@@ -141,16 +143,15 @@ namespace legacy
 	static wax_spx maxAscend( wax_obj obj ) { return font(obj)->metrics(size(obj)).ascend; }
 	static wax_spx maxDescend( wax_obj obj ) { return font(obj)->metrics(size(obj)).descend; }
 	static int hasGlyphs( wax_obj obj ) { return font(obj)->nbGlyphs() > 0; }
-	static int hasGlyph( wax_obj obj, uint32_t chr ) { return font(obj)->glyphId(chr) != 0; }
+	static int hasGlyph( wax_obj obj, uint32_t chr ) { return FontInternals::nominalGlyph( font(obj), chr ) != 0; }
 
 	static wax_obj createSurfaceFromChar( wax_obj obj, uint32_t chr, const wax_surfaceBP * blueprint, wax_obj surfaceFactory )
 	{
-		GlyphId id;
-		Font * pFont = font(obj)->fontFor(chr, id);
-		if( !pFont )
+		GlyphId id = font(obj)->nominalGlyph(chr);
+		if( id == 0 )
 			return nullptr;
 
-		return wax_createSurfaceFromGlyph( static_cast<Object*>(pFont), id, size(obj), blueprint, surfaceFactory );
+		return wax_createSurfaceFromGlyph( obj, id, size(obj), blueprint, surfaceFactory );
 	}
 }
 
@@ -182,13 +183,18 @@ struct wg_c_calls_body
 	wg_unicode_calls			unicode;
 };
 
-// Shaping with a font of the host without its backup fonts, as plugins do the fallback.
+// A font of the host without its backup fonts, as plugins do the fallback.
 
-namespace fontshaping
+namespace fontinternals
 {
 	using namespace wax;
 
-	static int shapeGlyphs(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs)
+	static wax_glyphId nominalGlyph(wax_obj font, uint32_t chr)
+	{
+		return FontInternals::nominalGlyph( static_cast<Font*>(reinterpret_cast<Object*>(font)), chr );
+	}
+
+	static int shapeGlyphs(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int bSplitCluster, int * pTotalGlyphs)
 	{
 		ShapeSpec spec;
 		spec.begin			= pSpec->begin;
@@ -202,8 +208,8 @@ namespace fontshaping
 		spec.text			= std::string_view( pSpec->text, pSpec->textLength );
 
 		int total = 0;
-		int nbGlyphs = FontShaping::shapeGlyphs( static_cast<Font*>(reinterpret_cast<Object*>(font)), spec, firstGlyph,
-												 reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, total );
+		int nbGlyphs = FontInternals::shapeGlyphs( static_cast<Font*>(reinterpret_cast<Object*>(font)), spec, firstGlyph,
+												   reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, bSplitCluster != 0, total );
 		if( pTotalGlyphs )
 			* pTotalGlyphs = total;
 		return nbGlyphs;
@@ -327,11 +333,11 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->font.createSurfaceFromChar		= LOCKED(legacy::createSurfaceFromChar);
 
 	pBody->font.getFontMetrics				= LOCKED(wax_getFontMetrics);
-	pBody->font.getGlyphId					= LOCKED(wax_getGlyphId);
+	pBody->font.getNominalGlyph				= LOCKED(fontinternals::nominalGlyph);
 	pBody->font.getGlyphAdvance				= LOCKED(wax_getGlyphAdvance);
 	pBody->font.getKerning					= LOCKED(wax_getKerning);
 	pBody->font.getGlyphBitmap				= LOCKED(wax_getGlyphBitmap);
-	pBody->font.shapeGlyphs					= LOCKED(fontshaping::shapeGlyphs);
+	pBody->font.shapeGlyphs					= LOCKED(fontinternals::shapeGlyphs);
 	pBody->font.createSurfaceFromGlyph		= LOCKED(wax_createSurfaceFromGlyph);
 
 

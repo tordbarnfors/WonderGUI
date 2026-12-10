@@ -52,13 +52,6 @@ namespace wax
 
 		FontMetrics		metrics( spx size ) override;
 
-		//.____ Glyphs ________________________________________________________
-
-		GlyphId			glyphId( char32_t character ) override;
-		spx				advance( GlyphId glyph, spx size ) override;
-		spx				kerning( GlyphId left, GlyphId right, spx size ) override;
-		bool			glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
 		//.____ Misc ___________________________________________________________
 
 		inline int		nbGlyphs() override { return 32*3; }
@@ -66,13 +59,16 @@ namespace wax
 		inline bool		isMonochrome() override { return true; }
 
 	protected:
+		GlyphId			_nominalGlyph( char32_t character ) override;
+		spx				_advance( GlyphId glyph, spx size ) override;
+		spx				_kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool			_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
+
 		SysFont(SurfaceFactory * pFactory, Font * pBackupFont);
 		~SysFont();
 
 		Surface_p		m_pSurface;
 	};
-
-
 
 } // namespace wax
 #endif // WAX_SYSFONT_DOT_H

@@ -81,30 +81,30 @@ namespace wax
 		return m;
 	}
 
-	//____ glyphId() __________________________________________________________
+	//____ _nominalGlyph() _______________________________________________
 
-	GlyphId DummyFont::glyphId( char32_t character )
+	GlyphId DummyFont::_nominalGlyph( char32_t character )
 	{
 		return 0;
 	}
 
-	//____ advance() __________________________________________________________
+	//____ _advance() ____________________________________________________
 
-	spx DummyFont::advance( GlyphId glyph, spx size )
+	spx DummyFont::_advance( GlyphId glyph, spx size )
 	{
 		return 0;
 	}
 
-	//____ kerning() __________________________________________________________
+	//____ _kerning() ____________________________________________________
 
-	spx DummyFont::kerning( GlyphId left, GlyphId right, spx size )
+	spx DummyFont::_kerning( GlyphId left, GlyphId right, spx size )
 	{
 		return 0;
 	}
 
-	//____ glyphBitmap() ______________________________________________________
+	//____ _glyphBitmap() ________________________________________________
 
-	bool DummyFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	bool DummyFont::_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		bitmap.pSurface = nullptr;
 		return false;

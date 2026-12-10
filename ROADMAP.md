@@ -65,7 +65,17 @@ Steps:
    - **Fallback:** `shape()` picks the first font of the chain with glyphs for all
      characters of a grapheme cluster, default ignorable ones aside. Whitespace stays with the
      font before it, and a cluster no font has gets the missing glyph (U+25A1, else `?`).
-     `fontFor()` does the same for single characters, for code that doesn't shape.
+     `nominalGlyph()` does the same for single characters, for code that doesn't shape.
+   - **Glyphs of the backup fonts are glyphs of the font** (Tord, 2026-12-10): a `GlyphId` has
+     the glyph in its own font in the low 24 bits and which of the font and its backup fonts in
+     the high 8 (OpenType glyphs are 16 bits, 24 with the extension beyond 64K glyphs; bitmap
+     fonts use the character, 21 bits). `advance()`, `kerning()`, `glyphBitmap()` and
+     `nominalGlyph()` are calls of `Font` that find the font of the glyph and ask it through
+     protected calls each font implements, `_advance()` and so on. So `shape()` doesn't split
+     text by font, nothing outside `Font` handles fallback, and text is drawn with the font it
+     was shaped with. Kerning is 0 between glyphs of different fonts. `glyphId()` became
+     `nominalGlyph()`, as it gives what the character map gives one character, not what text
+     shows; `fontFor()` is gone.
    - **`Printer` doesn't shape;** it prints character by character with fallback and kerning.
    - **Underlines and strikethroughs are where the font puts them** (2026-12-07): text layouts
      take their place and thickness from `FontMetrics` of the font of the style, which
@@ -85,11 +95,11 @@ Steps:
      level 0 at once, without SheenBidi, which allocates.
    - **Shaping writes to a buffer of the caller** (Tord, 2026-12-09), so that drawing text
      allocates nothing, which a vector in the API would have built in. `Font::shape()` goes on
-     from a `ShapeCursor`, writes the glyphs of one font per call, as many whole clusters as fit,
-     and says which font in a `GlyphChunk`. It always uses the backup fonts (Tord, 2026-12-10):
-     a font without them has none to use, so a second call without fallback isn't needed. What
-     a font implements is the protected `_shapeGlyphs()`, for its own glyphs from a glyph number
-     on; `FontShaping` reaches it for the plugin interface, as plugins do fallback themselves. Going on by glyph number rather than by text position needs no safe places to
+     from a `ShapeCursor` and writes as many whole clusters as fit. It always uses the backup
+     fonts (Tord, 2026-12-10): a font without them has none to use, so a second call without
+     fallback isn't needed. What a font implements is the protected `_shapeGlyphs()`, for its own
+     glyphs from a glyph number on; `FontInternals` reaches it for the plugin interface, as
+     plugins do fallback themselves. Going on by glyph number rather than by text position needs no safe places to
      break the text, and `FreeTypeFont` keeps its last shaping in its HarfBuzz buffer, so a text
      is shaped once however small the buffer is. Shaping another text with the same font in
      between costs shaping again, not correctness. `Unicode::scriptRuns()` writes to an array the
@@ -161,11 +171,15 @@ Steps:
      (`Unicode::isWrittenWithoutSpaces()`), sharing the width with any spaces, as CSS does with
      `text-justify: auto`. Latin letters among them aren't spread. No kashida for Arabic (Tord):
      it is justified by its spaces, as browsers do.
-   - **Lines make room for fallback fonts** (Tord, 2026-12-07): glyphs from a fallback font take
-     the ascend and descend of their font, not of the style, so the deep letters of Noto Naskh
-     Arabic (0.63 em against 0.29 of Noto Sans) don't hang into the next line. Lines with them
-     are taller, as in browsers. The gap between lines stays that of the style. Glyphs reaching
-     beyond the metrics of their own font, like some marks of Devanagari, still can.
+   - **Lines make room for the backup fonts** (Tord, 2026-12-07, and as a rule of `Font`
+     2026-12-10): `Font::lineMetrics()` has the largest ascend and descend of the font and all
+     its backup fonts, and layouts and `Printer` use it for every line, with or without glyphs
+     of the backup fonts. So the deep letters of Noto Naskh Arabic (0.63 em against 0.29 of Noto
+     Sans) don't hang into the next line, and lines stay evenly spaced, but a deep backup font
+     makes all lines taller. Fonts are not left out of it, as glyphs drawn beyond their line
+     would make every redraw and clip allow for them. `metrics()` stays the font's own, with
+     its underline. Glyphs reaching beyond the metrics of their own font, like some marks of
+     Devanagari, still can.
    - **Long words break between clusters** (Tord: only Latin needs to, for URLs): ligatures stay
      whole, and the last letter of the line is measured without its kerning against the letter
      after, so lines aligned right or centered end where the letters end.

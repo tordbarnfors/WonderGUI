@@ -172,16 +172,16 @@ namespace wax
 		return pSize ? pSize->metrics : FontMetrics();
 	}
 
-	//____ glyphId() __________________________________________________________
+	//____ _nominalGlyph() _______________________________________________
 
-	GlyphId FreeTypeFont::glyphId( char32_t character )
+	GlyphId FreeTypeFont::_nominalGlyph( char32_t character )
 	{
 		return FT_Get_Char_Index( m_ftFace, character );
 	}
 
-	//____ advance() __________________________________________________________
+	//____ _advance() ____________________________________________________
 
-	spx FreeTypeFont::advance( GlyphId glyph, spx size )
+	spx FreeTypeFont::_advance( GlyphId glyph, spx size )
 	{
 		SizeData * pSize = _sizeData(size);
 		if( !pSize )
@@ -191,12 +191,12 @@ namespace wax
 		return pGlyph ? pGlyph->advance : 0;
 	}
 
-	//____ kerning() ___________________________________________________________
+	//____ _kerning() ____________________________________________________
 
 	// Kerning of the kern table, for text that isn't shaped. Shaping applies the
 	// kerning of both the kern table and GPOS.
 
-	spx FreeTypeFont::kerning( GlyphId left, GlyphId right, spx size )
+	spx FreeTypeFont::_kerning( GlyphId left, GlyphId right, spx size )
 	{
 		if( left == 0 || right == 0 || !FT_HAS_KERNING(m_ftFace) )
 			return 0;
@@ -214,9 +214,9 @@ namespace wax
 		return int(delta.x);
 	}
 
-	//____ glyphBitmap() ______________________________________________________
+	//____ _glyphBitmap() ________________________________________________
 
-	bool FreeTypeFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	bool FreeTypeFont::_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		bitmap.pSurface = nullptr;
 
@@ -248,7 +248,7 @@ namespace wax
 	// going on from the previous one copies from what is still in the buffer, if nothing
 	// else was shaped with the font since.
 
-	int FreeTypeFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int FreeTypeFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs )
 	{
 		totalGlyphs = 0;
 		if( spec.end <= spec.begin )
@@ -319,7 +319,7 @@ namespace wax
 		int total = int(nbShaped);
 		totalGlyphs = total;
 
-		// Whole clusters that fit, or part of one that doesn't.
+		// Whole clusters that fit, or part of one that doesn't if asked to.
 
 		int nbGlyphs = std::min( total - firstGlyph, maxGlyphs );
 		if( nbGlyphs <= 0 )
@@ -331,8 +331,10 @@ namespace wax
 			int fit = nbGlyphs;
 			while( fit > 0 && pInfo[firstGlyph + fit - 1].cluster == pInfo[end].cluster )
 				fit--;
-			if( fit > 0 )
+			if( fit > 0 || !bSplitCluster )
 				nbGlyphs = fit;
+			if( nbGlyphs == 0 )
+				return 0;
 		}
 
 		// Glyphs are placed on whole pixels, as their bitmaps are rendered for that.

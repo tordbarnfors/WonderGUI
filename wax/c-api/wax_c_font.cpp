@@ -35,10 +35,8 @@ inline Font* getPtr(wax_obj obj) {
 static_assert( sizeof(wax_shapedGlyph) == sizeof(ShapedGlyph), "wax_shapedGlyph must match ShapedGlyph" );
 static_assert( sizeof(wax_fontFeature) == sizeof(FontFeature), "wax_fontFeature must match FontFeature" );
 
-void wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
+static void toCMetrics( const FontMetrics& m, wax_fontMetrics * pMetrics )
 {
-	FontMetrics m = getPtr(font)->metrics(size);
-
 	pMetrics->ascend				= m.ascend;
 	pMetrics->descend				= m.descend;
 	pMetrics->lineGap				= m.lineGap;
@@ -50,10 +48,20 @@ void wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
 	pMetrics->whitespaceAdvance		= m.whitespaceAdvance;
 }
 
-
-wax_glyphId wax_getGlyphId(wax_obj font, uint32_t chr)
+void wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
 {
-	return getPtr(font)->glyphId(chr);
+	toCMetrics( getPtr(font)->metrics(size), pMetrics );
+}
+
+void wax_getLineMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics)
+{
+	toCMetrics( getPtr(font)->lineMetrics(size), pMetrics );
+}
+
+
+wax_glyphId wax_getNominalGlyph(wax_obj font, uint32_t chr)
+{
+	return getPtr(font)->nominalGlyph(chr);
 }
 
 
@@ -107,20 +115,13 @@ void wax_initShapeCursor(wax_shapeCursor * pCursor)
 }
 
 
-int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk)
+int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs)
 {
 	ShapeCursor& cursor = * reinterpret_cast<ShapeCursor*>(pCursor);
 	if( cursor.segmentBegin == 0 && cursor.segmentEnd == 0 && cursor.pFont == nullptr && cursor.segmentGlyphs == 0 )
 		cursor = ShapeCursor();									// Zeroed by C code.
 
-	GlyphChunk chunk;
-	bool bMore = getPtr(font)->shape( toShapeSpec(pSpec), cursor, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, chunk );
-
-	pChunk->font		= static_cast<Object*>(chunk.pFont);
-	pChunk->begin		= chunk.begin;
-	pChunk->end			= chunk.end;
-	pChunk->nbGlyphs	= chunk.nbGlyphs;
-	return bMore;
+	return getPtr(font)->shape( toShapeSpec(pSpec), cursor, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs );
 }
 
 

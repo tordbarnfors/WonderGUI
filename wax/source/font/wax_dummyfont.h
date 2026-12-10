@@ -26,8 +26,6 @@
 #include <wax_geo.h>
 #include <wax_font.h>
 
-
-
 namespace wax
 {
 	class DummyFont;
@@ -50,13 +48,6 @@ namespace wax
 
 		FontMetrics		metrics( spx size ) override;
 
-		//.____ Glyphs ________________________________________________________
-
-		GlyphId			glyphId( char32_t character ) override;
-		spx				advance( GlyphId glyph, spx size ) override;
-		spx				kerning( GlyphId left, GlyphId right, spx size ) override;
-		bool			glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
 		//.____ Misc ___________________________________________________________
 
 		int				nbGlyphs() override;
@@ -64,6 +55,11 @@ namespace wax
 		bool			isMonochrome() override;
 
 	protected:
+		GlyphId			_nominalGlyph( char32_t character ) override;
+		spx				_advance( GlyphId glyph, spx size ) override;
+		spx				_kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool			_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
+
 		DummyFont();
 		~DummyFont();
 

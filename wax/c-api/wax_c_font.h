@@ -33,7 +33,7 @@ extern "C" {
 
 	//____ wax_glyphId __________________________________________________________
 
-	typedef uint32_t wax_glyphId;					// Index of a glyph in its font, 0 for missing.
+	typedef uint32_t wax_glyphId;					// Glyph in its font in the low 24 bits, which of the font and its backup fonts in the high 8. See wax::GlyphId.
 
 	//____ wax_fontMetrics ______________________________________________________
 
@@ -108,24 +108,16 @@ extern "C" {
 		int			segmentGlyphs;
 	} wax_shapeCursor;
 
-	//____ wax_glyphChunk _______________________________________________________
-
-	typedef struct wax_glyphChunk_struct			// NOT BINARY EQUIVALENT!!!
-	{
-		wax_obj		font;							// Not retained.
-		int			begin;
-		int			end;
-		int			nbGlyphs;
-	} wax_glyphChunk;
 
 
 	//____ Metrics ______________________________________________________________
 
 	WAX_EXPORT void			wax_getFontMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics);
+	WAX_EXPORT void			wax_getLineMetrics(wax_obj font, wax_spx size, wax_fontMetrics * pMetrics);	// With the largest ascend and descend of its backup fonts.
 
 	//____ Glyphs _______________________________________________________________
 
-	WAX_EXPORT wax_glyphId	wax_getGlyphId(wax_obj font, uint32_t chr);
+	WAX_EXPORT wax_glyphId	wax_getNominalGlyph(wax_obj font, uint32_t chr);	// From the font or its backup fonts, 0 if none has it.
 	WAX_EXPORT wax_spx		wax_getGlyphAdvance(wax_obj font, wax_glyphId glyph, wax_spx size);
 	WAX_EXPORT wax_spx		wax_getKerning(wax_obj font, wax_glyphId left, wax_glyphId right, wax_spx size);
 	WAX_EXPORT int			wax_getGlyphBitmap(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap);
@@ -134,11 +126,11 @@ extern "C" {
 
 	//____ Shaping ______________________________________________________________
 
-	// Shapes with the font and its backup fonts, the next glyphs of one font that fit in
-	// maxGlyphs at a time. Returns 0 when all are written. See Font::shape().
+	// Shapes with the font and its backup fonts, the next glyphs that fit in maxGlyphs at a
+	// time. Returns how many, 0 when all are written. See Font::shape().
 
 	WAX_EXPORT void			wax_initShapeCursor(wax_shapeCursor * pCursor);
-	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk);
+	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs);
 
 	//____ Misc _________________________________________________________________
 

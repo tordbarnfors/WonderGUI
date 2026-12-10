@@ -280,12 +280,12 @@ bool MyApp::generateFontSpec( FreeTypeFont * pFont, spx fontSize, const std::u32
 	for( int i = 0 ; i < int(charmap.length()) ; i++ )
 	{
 		char32_t code1 = charmap[i];
-		GlyphId glyph1 = pFont->glyphId(code1);
+		GlyphId glyph1 = pFont->nominalGlyph(code1);
 		
 		for( int j = 0 ; j < int(charmap.length()) ; j++ )
 		{
 			char32_t code2 = charmap[j];
-			GlyphId glyph2 = pFont->glyphId(code2);
+			GlyphId glyph2 = pFont->nominalGlyph(code2);
 			
 			spx kerningSPX = pFont->kerning(glyph1, glyph2, fontSize);
 
@@ -326,7 +326,7 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, spx fontSize, const std::
 
 	for( int i = 0 ; i < int(chars.length()) ; i++ )
 	{
-		GlyphId id = pFont->glyphId(chars[i]);
+		GlyphId id = pFont->nominalGlyph(chars[i]);
 
 		GlyphBitmap glyph;
 		if( pFont->glyphBitmap(id, fontSize, glyph) )
@@ -380,7 +380,7 @@ bool MyApp::generateFontSurface( FreeTypeFont * pFont, spx fontSize, const std::
 	
 	for( int i = 0 ; i < int(chars.length()) ; i++ )
 	{
-		GlyphId id = pFont->glyphId(chars[i]);
+		GlyphId id = pFont->nominalGlyph(chars[i]);
 
 		GlyphBitmap glyph;
 		pFont->glyphBitmap(id, fontSize, glyph);

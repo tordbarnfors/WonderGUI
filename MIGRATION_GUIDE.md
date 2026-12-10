@@ -650,24 +650,30 @@ with `prefixStyle` and `suffixStyle` in its Blueprint.
 ### Fonts
 
 Fonts have no size of their own any more: each call takes the size, in spx, so a font can be
-shared without one user changing it for another. Glyphs are looked up by `GlyphId`, their index in
-the font, since shaping gives glyphs that have no character, like ligatures and the forms of
-Arabic letters. `Glyph` is gone.
+shared without one user changing it for another. Glyphs are looked up by `GlyphId`, since shaping
+gives glyphs that have no character, like ligatures and the forms of Arabic letters. `Glyph` is
+gone.
+
+Glyphs of the backup fonts are glyphs of the font: a `GlyphId` has the glyph in its own font in the
+low 24 bits and which font in the high 8, 0 for the font itself, 1 for its backup font and so on.
+`advance()`, `kerning()` and `glyphBitmap()` of the font find the backup font, so text is drawn
+with the font it was shaped with. `glyphFont(id)` tells which font a glyph is from.
 
 | breaking-changes | v4 |
 |---|---|
 | `pFont->setSize(size)` and `pFont->size()` | gone; pass the size to each call |
-| `maxAscend()`, `maxDescend()`, `lineGap()`, `whitespaceAdvance()`, `maxAdvance()` | `metrics(size)`, a `FontMetrics` with `ascend`, `descend`, `lineGap`, `whitespaceAdvance`, `maxAdvance`, and the place of underline and strikethrough |
-| `getGlyphWithoutBitmap(chr, glyph)` | `glyphId(chr)` and `advance(glyphId, size)` |
+| `maxAscend()`, `maxDescend()`, `lineGap()`, `whitespaceAdvance()`, `maxAdvance()` | `metrics(size)`, a `FontMetrics` with `ascend`, `descend`, `lineGap`, `whitespaceAdvance`, `maxAdvance`, and the place of underline and strikethrough; `lineMetrics(size)` for the height of lines, with the largest ascend and descend of the backup fonts |
+| `getGlyphWithoutBitmap(chr, glyph)` | `nominalGlyph(chr)` and `advance(glyphId, size)` |
 | `getGlyphWithBitmap(chr, glyph)` | `glyphBitmap(glyphId, size, bitmap)`, false if the glyph draws nothing |
 | `kerning(leftGlyph, rightGlyph)` | `kerning(leftId, rightId, size)` |
-| `hasGlyph(chr)`, `hasGlyphs()` | `glyphId(chr) != 0`, `nbGlyphs() > 0` |
+| `hasGlyph(chr)`, `hasGlyphs()` | `nominalGlyph(chr) != 0` (in the font or a backup font), `nbGlyphs() > 0` |
 | `getGlyphAsSurface(chr, bp, factory)` | `glyphAsSurface(glyphId, size, bp, factory)` |
 | `setBackupFont()` (deprecated) | gone; give `backupFont` when creating the font |
 | `BitmapFont::size()` | still there: the size its glyphs were drawn for |
 
-The old calls looked in the backup fonts when the font had no glyph. `glyphId()` and the others
-don't: `fontFor(chr, glyphId)` gives the first of the font and its backup fonts with a glyph.
+`nominalGlyph(chr)` is the glyph the character map of the font, or of the first backup font that
+has the character, gives it. That is what the font covers, one glyph per character; text to
+display goes through `shape()`.
 
 ```cpp
 // before
@@ -682,41 +688,40 @@ if( glyph.pSurface )
 pos.x += glyph.advance;
 
 // after
-GlyphId id;
-Font * pGlyphFont = pFont->fontFor(chr, id);
-if( pGlyphFont )
+GlyphId id = pFont->nominalGlyph(chr);
+if( id != 0 )
 {
 	GlyphBitmap bitmap;
-	if( pGlyphFont->glyphBitmap(id, size, bitmap) )
+	if( pFont->glyphBitmap(id, size, bitmap) )
 	{
 		pDevice->setBlitSource(bitmap.pSurface);
 		pDevice->blit(pos + CoordSPX(bitmap.bearingX, bitmap.bearingY), bitmap.rect);
 	}
-	pos.x += pGlyphFont->advance(id, size);
+	pos.x += pFont->advance(id, size);
 }
 ```
 
 Text that may need shaping goes through `shape()` instead, which picks a font for each grapheme
 cluster among the font and its backup fonts and writes positioned glyphs to a buffer of the
-caller, one font at a time.
-It allocates nothing: what doesn't fit is had in more calls, so a buffer on the stack does for any
-text. `NumberLayout` does so.
+caller. It allocates nothing: what doesn't fit is had in more calls, so a buffer on the stack does
+for any text. `NumberLayout` does so.
 
 ```cpp
 ShapedGlyph	glyphs[64];
 ShapeCursor	cursor;
-GlyphChunk	chunk;
-while( pFont->shape( spec, cursor, glyphs, 64, chunk ) )
+int			nbGlyphs;
+while( (nbGlyphs = pFont->shape( spec, cursor, glyphs, 64 )) > 0 )
 {
-	// chunk.nbGlyphs glyphs of chunk.pFont, left to right.
+	// nbGlyphs glyphs, left to right, drawn with pFont.
 }
 ```
 
-A `Font` subclass of your own implements `metrics()`, `glyphId()`, `advance()`, `kerning()`,
-`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. The protected `_shapeGlyphs( spec, firstGlyph,
-pGlyphs, maxGlyphs, totalGlyphs )`, which `shape()` calls for each font, has a default that maps
-characters to glyphs one to one. An implementation of its own shapes with its font only and writes
-glyphs from `firstGlyph` on, whole clusters that fit in `maxGlyphs`, and tells the total.
+A `Font` subclass of your own implements `metrics()`, `nbGlyphs()`, `isMonospace()` and the
+protected calls for its own glyphs, which the public ones call: `_nominalGlyph()`, `_advance()`,
+`_kerning()` and `_glyphBitmap()`, with glyphs below 2^24. `_shapeGlyphs( spec, firstGlyph,
+pGlyphs, maxGlyphs, bSplitCluster, totalGlyphs )` has a default that maps characters to glyphs one
+to one. An implementation of its own shapes with its font only and writes glyphs from `firstGlyph`
+on, whole clusters that fit in `maxGlyphs`, and tells the total.
 
 `NumberLayout` subclasses: `Segment::text` is a `std::string_view` into a buffer of the caller,
 and `_renderSegments()` and `_segmentsSizeBaseline()` take an array of segments and their number.
@@ -770,9 +775,10 @@ differently:
   and `insertionOffset()`. A TextLayout of your own gets them from the calls without the side.
 - With `autoEllipsis`, a right-to-left line that doesn't fit keeps its beginning, at the right,
   and gets the ellipsis at the left.
-- A line with glyphs from a fallback font that reach higher or deeper than the font of its
-  style, like Arabic of Noto Naskh in English text, is taller, where they overlapped the lines
-  next to it.
+- Lines are as tall as the largest ascend and descend of the font and all its backup fonts
+  (`Font::lineMetrics()`), with or without their glyphs, so lines are evenly spaced and glyphs of
+  backup fonts don't overlap the lines next to them. A deep backup font, like Noto Naskh Arabic
+  behind Noto Sans, makes all lines taller. `Printer` does the same.
 - Underlines and strikethroughs are placed and as thick as the font says (`FontMetrics`), so
   they can move or thicken by a pixel. They were at fixed fractions of the size of the text.
 - An overwrite caret (`CaretMode::Overwrite`) covers the character it overwrites also in
@@ -1226,13 +1232,13 @@ The font functions follow the C++ API (see [Fonts](#fonts)):
 | breaking-changes | v4 |
 |---|---|
 | `wax_glyph`, `wax_setFontSize()`, `wax_fontSize()` | gone |
-| `wax_getGlyphWithoutBitmap()`, `wax_getGlyphWithBitmap()` | `wax_getGlyphId()`, `wax_getGlyphAdvance()`, `wax_getGlyphBitmap()` |
+| `wax_getGlyphWithoutBitmap()`, `wax_getGlyphWithBitmap()` | `wax_getNominalGlyph()`, `wax_getGlyphAdvance()`, `wax_getGlyphBitmap()` |
 | `wax_getKerning(font, glyph, glyph)` | `wax_getKerning(font, leftId, rightId, size)` |
 | `wax_lineGap()`, `wax_whitespaceAdvance()`, `wax_maxAdvance()`, `wax_maxAscend()`, `wax_maxDescend()` | `wax_getFontMetrics(font, size, &metrics)` |
-| `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getGlyphId()`, `wax_nbGlyphs()` |
+| `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getNominalGlyph()`, `wax_nbGlyphs()` |
 | `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
 
-New: `wax_shapeText()`, which shapes with backup fonts like `Font::shape()`, with
+New: `wax_getLineMetrics()`, `wax_shapeText()`, which shapes with backup fonts like `Font::shape()`, with
 `wax_shapeCursor`, `wax_glyphChunk` and `wax_initShapeCursor()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`,
 `wax_getCacheSlotOfFormat()`, and `wax_useUnicodeText()` (`wax_c_unicodetext.h`, in the
 `unicodetext` extension).
@@ -1271,7 +1277,7 @@ It is in `wax/wrappers/c-sharp/Wax/Wax.csproj`, `namespace Wax`. `GfxBase` is `B
 is `Backend`, `GfxDevice` is `Device`, `Printer.SetGfxDevice()` is `SetDevice()` and
 `SetDefaultGfxDevice()` is `SetDefaultDevice()`. `Surface.IsContentLost()` and
 `Surface.DropRestorer()` are new. `Font.SetSize()` and `Glyph` are gone; `Font.Metrics()`,
-`GlyphId()`, `Advance()`, `Kerning()` and `Printer.SetFontSize()` are new. It doesn't build on v4, nor on breaking-changes (see
+`LineMetrics()`, `NominalGlyph()`, `Advance()`, `Kerning()` and `Printer.SetFontSize()` are new. It doesn't build on v4, nor on breaking-changes (see
 KNOWN_ISSUES.md).
 
 ## Changes that compile but behave differently
@@ -1289,7 +1295,7 @@ The compiler finds none of these. Go through them after your code compiles.
 | Text is shaped: ligatures, kerning of the GPOS table, marks placed by the font | text a little narrower or wider, lines wrap elsewhere | [Text](#text-layouts-shape-their-text) |
 | The caret moves, and Backspace and Delete erase, a grapheme at a time | an emoji or a letter with its accents is one step | [Text](#text-layouts-shape-their-text) |
 | Words and line breaks by the rules of Unicode | next/previous word skips punctuation, lines break after hyphens and between ideographs | [Text](#text-layouts-shape-their-text) |
-| Lines with glyphs of deeper or taller fallback fonts are taller | text in mixed scripts takes more room | [Text](#text-layouts-shape-their-text) |
+| Lines are as tall as the tallest and deepest of the font and its backup fonts | text takes more room with a deep backup font, like Arabic Naskh | [Text](#text-layouts-shape-their-text) |
 | Underlines and strikethroughs placed by the font | a pixel up, down or thicker | [Text](#text-layouts-shape-their-text) |
 | Right-to-left paragraphs: `alignX` `Begin` aligns right | Hebrew and Arabic text on the other side | [Text](#placement-of-text-layouts-is-alignx-and-aligny) |
 | `TextStyle` fix for an undefined `backColor` | text color can change | [Text](#textstyle) |

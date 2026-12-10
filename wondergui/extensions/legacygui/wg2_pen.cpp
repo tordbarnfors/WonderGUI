@@ -47,10 +47,14 @@ void WgGetGlyph( wg::Font * pFont, wg::spx size, Uint32 chr, WgGlyph& glyph, boo
 {
 	glyph = WgGlyph();
 
-	wg::GlyphId id;
-	wg::Font * pGlyphFont = pFont->fontFor( chr, id );
-	if( !pGlyphFont )
+	// From the font or one of its backup fonts. The font knows which, and gives no kerning
+	// between glyphs of different fonts.
+
+	wg::GlyphId id = pFont->nominalGlyph( chr );
+	if( id == 0 )
 		return;
+
+	wg::Font * pGlyphFont = pFont;
 
 	glyph.fontRef = pGlyphFont;
 	glyph.id = id;

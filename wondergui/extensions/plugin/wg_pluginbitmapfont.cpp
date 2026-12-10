@@ -56,9 +56,9 @@ namespace wg
 		return TYPEINFO;
 	}
 
-	//____ glyphBitmap() ____________________________________________________
+	//____ _glyphBitmap() ________________________________________________
 
-	bool PluginBitmapFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	bool PluginBitmapFont::_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		wax_glyphBitmap	cBitmap;
 		if( !PluginCalls::font->getGlyphBitmap(m_cFont, glyph, size, &cBitmap) )

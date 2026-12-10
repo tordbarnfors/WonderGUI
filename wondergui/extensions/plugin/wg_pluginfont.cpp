@@ -70,30 +70,30 @@ namespace wg
 		return metrics;
 	}
 
-	//____ glyphId() __________________________________________________________
+	//____ _nominalGlyph() ____________________________________________________
 
-	GlyphId PluginFont::glyphId( char32_t character )
+	GlyphId PluginFont::_nominalGlyph( char32_t character )
 	{
-		return PluginCalls::font->getGlyphId(m_cFont, character);
+		return PluginCalls::font->getNominalGlyph(m_cFont, character);
 	}
 
-	//____ advance() __________________________________________________________
+	//____ _advance() __________________________________________________________
 
-	spx PluginFont::advance( GlyphId glyph, spx size )
+	spx PluginFont::_advance( GlyphId glyph, spx size )
 	{
 		return PluginCalls::font->getGlyphAdvance(m_cFont, glyph, size);
 	}
 
-	//____ kerning() ___________________________________________________________
+	//____ _kerning() __________________________________________________________
 
-	spx PluginFont::kerning( GlyphId left, GlyphId right, spx size )
+	spx PluginFont::_kerning( GlyphId left, GlyphId right, spx size )
 	{
 		return PluginCalls::font->getKerning(m_cFont, left, right, size);
 	}
 
 	//____ _shapeGlyphs() ____________________________________________________
 
-	int PluginFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int PluginFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs )
 	{
 		totalGlyphs = 0;
 		if( spec.end <= spec.begin )
@@ -111,7 +111,7 @@ namespace wg
 		cSpec.text			= spec.text.data();
 		cSpec.textLength	= int(spec.text.size());
 
-		return PluginCalls::font->shapeGlyphs(m_cFont, &cSpec, firstGlyph, reinterpret_cast<wax_shapedGlyph*>(pGlyphs), maxGlyphs, &totalGlyphs);
+		return PluginCalls::font->shapeGlyphs(m_cFont, &cSpec, firstGlyph, reinterpret_cast<wax_shapedGlyph*>(pGlyphs), maxGlyphs, bSplitCluster, &totalGlyphs);
 	}
 
 	//____ nbGlyphs() __________________________________________________________

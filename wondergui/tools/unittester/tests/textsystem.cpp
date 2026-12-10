@@ -108,7 +108,8 @@ static int allocationsIn( F&& f )
 
 // The tests look at all glyphs of a text at once, so they shape into vectors, a few
 // glyphs at a time to also try the shaping that goes on in more calls. shapeAll() shapes
-// with the font and its backup fonts, shapeGlyphsAll() with the font alone.
+// with the font and its backup fonts and makes runs of the glyphs of each font,
+// shapeGlyphsAll() shapes with the font alone.
 
 struct GlyphRun
 {
@@ -125,7 +126,7 @@ static void shapeGlyphsAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGl
 	int total = 0;
 	do
 	{
-		int n = FontShaping::shapeGlyphs( &*pFont, spec, done, buffer.data(), bufferSize, total );
+		int n = FontInternals::shapeGlyphs( &*pFont, spec, done, buffer.data(), bufferSize, true, total );
 		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + n );
 		done += n;
 		if( n == 0 )
@@ -138,16 +139,20 @@ static void shapeAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& 
 {
 	std::vector<ShapedGlyph> buffer( bufferSize );
 	ShapeCursor	cursor;
-	GlyphChunk	chunk;
-	while( pFont->shape( spec, cursor, buffer.data(), bufferSize, chunk ) )
+	int			nbGlyphs;
+	while( (nbGlyphs = pFont->shape( spec, cursor, buffer.data(), bufferSize )) > 0 )
 	{
-		int first = int(glyphs.size());
-		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + chunk.nbGlyphs );
+		for( int i = 0 ; i < nbGlyphs ; i++ )
+		{
+			Font * pGlyphFont = pFont->glyphFont( buffer[i].id );
+			int index = int(glyphs.size());
+			glyphs.push_back( buffer[i] );
 
-		if( !runs.empty() && runs.back().pFont == chunk.pFont && runs.back().end == first )
-			runs.back().end += chunk.nbGlyphs;
-		else
-			runs.push_back( { chunk.pFont, first, first + chunk.nbGlyphs } );
+			if( !runs.empty() && runs.back().pFont == pGlyphFont && runs.back().end == index )
+				runs.back().end++;
+			else
+				runs.push_back( { pGlyphFont, index, index + 1 } );
+		}
 	}
 }
 
@@ -1244,7 +1249,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 	shape( pLatin, "AV", false, 64*64 );
 	TEST_ASSERT( glyphs.size() == 2 );
 	spx kerned = glyphs[0].advance + glyphs[1].advance;
-	spx unkerned = pLatin->advance(pLatin->glyphId('A'), 64*64) + pLatin->advance(pLatin->glyphId('V'), 64*64);
+	spx unkerned = pLatin->advance(pLatin->nominalGlyph('A'), 64*64) + pLatin->advance(pLatin->nominalGlyph('V'), 64*64);
 	TEST_ASSERT( kerned < unkerned );
 
 	// Clusters are byte offsets, in order for left-to-right text.
@@ -1269,7 +1274,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 	TEST_ASSERT( glyphs.size() >= 3 );
 	TEST_ASSERT( glyphs.back().cluster == 0 );
 	TEST_ASSERT( glyphs.front().cluster == 6 );
-	TEST_ASSERT( glyphs.back().id != pArabic->glyphId(0x0633) );
+	TEST_ASSERT( glyphs.back().id != pArabic->nominalGlyph(0x0633) );
 
 	// Only the range is shaped, but with the text around it as context: the last letter
 	// of bayt alone is in its final form, as it joins the letter before it.
@@ -1283,7 +1288,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 	spec.bRightToLeft = true;
 	shapeGlyphsAll( pArabic, spec, glyphs );
 	TEST_ASSERT( glyphs.size() == 1 && glyphs[0].cluster == 4 );
-	TEST_ASSERT( glyphs[0].id != pArabic->glyphId(0x062A) );
+	TEST_ASSERT( glyphs[0].id != pArabic->nominalGlyph(0x062A) );
 
 	return true;
 }
@@ -1338,21 +1343,57 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 
 	// A character that no font has is shown as the missing glyph of the first font with one.
 
-	GlyphId missing;
-	Font * pMissingFont = pLatin->fontFor(Font::c_missingGlyphChar, missing);
-	if( !pMissingFont )
-		pMissingFont = pLatin->fontFor('?', missing);
+	GlyphId missing = pLatin->nominalGlyph(Font::c_missingGlyphChar);
+	if( missing == 0 )
+		missing = pLatin->nominalGlyph('?');
+	Font * pMissingFont = pLatin->glyphFont(missing);
 
 	shape( "x\xE0\xB8\x81", false );		// x and Thai ko kai
 	TEST_ASSERT( glyphs.size() == 2 );
 	TEST_ASSERT( runs.back().pFont == pMissingFont );
 	TEST_ASSERT( glyphs[1].id == missing && glyphs[1].cluster == 1 );
 
-	// fontFor() looks in the backup fonts.
+	// nominalGlyph() looks in the backup fonts, and the glyph tells which.
 
-	GlyphId id;
-	TEST_ASSERT( pLatin->fontFor(0x05E9, id) == pHebrew && id != 0 );
-	TEST_ASSERT( pLatin->fontFor(0x0E01, id) == nullptr && id == 0 );
+	GlyphId id = pLatin->nominalGlyph(0x05E9);
+	TEST_ASSERT( pLatin->glyphFont(id) == pHebrew && Font::backupIndex(id) == 1 && Font::ownGlyph(id) == FontInternals::nominalGlyph(pHebrew, 0x05E9) );
+	TEST_ASSERT( pLatin->nominalGlyph(0x0E01) == 0 );
+
+	// Glyphs of the backup fonts are glyphs of the font: shaped together, drawn and measured
+	// by it, with kerning only within a font, and lines with room for all of them.
+
+	{
+		std::string mixed = "AV \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D AV";
+		ShapeSpec spec;
+		spec.text = mixed;
+		spec.end = int(mixed.size());
+		spec.size = 32*64;
+
+		ShapedGlyph buffer[64];
+		ShapeCursor cursor;
+		int n = pLatin->shape( spec, cursor, buffer, 64 );
+		TEST_ASSERT( n == 10 );											// All in one call, not a call per font.
+		TEST_ASSERT( pLatin->shape( spec, cursor, buffer + n, 64 - n ) == 0 );
+
+		GlyphId hebrew = buffer[3].id;
+		TEST_ASSERT( pLatin->glyphFont(hebrew) == pHebrew );
+		TEST_ASSERT( pLatin->advance(hebrew, 32*64) == pHebrew->advance(Font::ownGlyph(hebrew), 32*64) );
+
+		GlyphBitmap viaLatin, viaHebrew;
+		TEST_ASSERT( pLatin->glyphBitmap(hebrew, 32*64, viaLatin) && pHebrew->glyphBitmap(Font::ownGlyph(hebrew), 32*64, viaHebrew) );
+		TEST_ASSERT( viaLatin.pSurface == viaHebrew.pSurface && viaLatin.rect == viaHebrew.rect );
+
+		GlyphId a = pLatin->nominalGlyph('A');
+		TEST_ASSERT( pLatin->kerning(a, hebrew, 64*64) == 0 );			// Not between fonts.
+
+		FontMetrics own = pLatin->metrics(20*64);
+		FontMetrics line = pLatin->lineMetrics(20*64);
+		FontMetrics emoji = pEmoji->metrics(20*64);
+		FontMetrics hebrewMetrics = pHebrew->metrics(20*64);
+		TEST_ASSERT( line.ascend == std::max( { own.ascend, emoji.ascend, hebrewMetrics.ascend } ) );
+		TEST_ASSERT( line.descend == std::max( { own.descend, emoji.descend, hebrewMetrics.descend } ) );
+		TEST_ASSERT( line.lineGap == own.lineGap && line.underlinePos == own.underlinePos );
+	}
 
 	return true;
 }
@@ -1403,7 +1444,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 
 		spx isolatedWidth = 0;
 		for( char32_t c : { 0x0628, 0x064A, 0x062A, 0x0643 } )
-			isolatedWidth += pArabic->advance( pArabic->glyphId(c), size );
+			isolatedWidth += pArabic->advance( pArabic->nominalGlyph(c), size );
 		TEST_ASSERT( lineWidth != isolatedWidth );
 	}
 
@@ -1782,7 +1823,7 @@ bool TextSystemTest::colorGlyphTest(std::ostream& output)
 	// Glyphs of an sbix font are color bitmaps of fixed sizes, scaled to the size asked for.
 	// They are one em wide in this font.
 
-	GlyphId heart = pEmoji->glyphId(0x2665);
+	GlyphId heart = pEmoji->nominalGlyph(0x2665);
 	for( int size : { 14, 24, 40 } )
 	{
 		GlyphBitmap bitmap;
@@ -1990,8 +2031,8 @@ bool TextSystemTest::variableFontTest(std::ostream& output)
 	// Bold is wider and has more ink.
 
 	spx size = 40*64;
-	GlyphId m = pThin->glyphId('m');
-	TEST_ASSERT( m != 0 && pBold->glyphId('m') == m );
+	GlyphId m = pThin->nominalGlyph('m');
+	TEST_ASSERT( m != 0 && pBold->nominalGlyph('m') == m );
 	TEST_ASSERT( pBold->advance(m, size) > pThin->advance(m, size) );
 
 	auto ink = [&]( Font * pFont )
@@ -2132,7 +2173,7 @@ bool TextSystemTest::spaceTest(std::ostream& output)
 
 	auto pNoto = _loadFont("resources/NotoSans-Regular.ttf");
 	auto pSys = SysFont::create( pFactory, pNoto );
-	TEST_ASSERT( pSys->glyphId(' ') == 0 );
+	TEST_ASSERT( FontInternals::nominalGlyph(pSys, ' ') == 0 );			// Of its own.
 
 	spx whitespace = pSys->metrics(14*64).whitespaceAdvance;
 
@@ -2733,8 +2774,9 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
 	spx size = 20*64;
 
-	// Arabic of Noto Naskh goes much deeper than Latin of Noto Sans, and the line with it
-	// gets deeper. The line gap stays that of the style.
+	// Arabic of Noto Naskh goes much deeper than Latin of Noto Sans, and as it is a backup
+	// font of the style, all lines are that deep, with or without Arabic, so their spacing
+	// stays even. The line gap stays that of the style.
 
 	{
 		FontMetrics latin = pFont->metrics(size);
@@ -2748,10 +2790,12 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 		RectSPX second = pLayout->charRect(&text, 4);
 		RectSPX third = pLayout->charRect(&text, int(text.text().rfind('a')));
 
-		TEST_ASSERT( first.h == latin.ascend + latin.descend );
-		TEST_ASSERT( second.h == std::max(latin.ascend, arabic.ascend) + std::max(latin.descend, arabic.descend) );
-		TEST_ASSERT( third.h == first.h );
-		TEST_ASSERT( third.y - second.y > second.y - first.y );						// The line below is pushed down.
+		FontMetrics line = pFont->lineMetrics(size);
+		TEST_ASSERT( line.ascend == std::max(latin.ascend, arabic.ascend) && line.descend == arabic.descend );
+
+		TEST_ASSERT( first.h == line.ascend + line.descend );
+		TEST_ASSERT( second.h == first.h && third.h == first.h );
+		TEST_ASSERT( third.y - second.y == second.y - first.y );						// Even spacing.
 	}
 
 	// A long word broken where its letters are kerned: the line ends with the advance of
@@ -2892,12 +2936,12 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 		wax_shapeCursor cursor;
 		std::memset( &cursor, 0, sizeof(cursor) );
 		wax_shapedGlyph buffer[3];
-		wax_glyphChunk chunk;
 		std::vector<ShapedGlyph> glyphs;
-		while( wax_shapeText( static_cast<Object*>(pFont.rawPtr()), &cSpec, &cursor, buffer, 3, &chunk ) )
+		int n;
+		while( (n = wax_shapeText( static_cast<Object*>(pFont.rawPtr()), &cSpec, &cursor, buffer, 3 )) > 0 )
 		{
 			auto p = reinterpret_cast<const ShapedGlyph*>(buffer);
-			glyphs.insert( glyphs.end(), p, p + chunk.nbGlyphs );
+			glyphs.insert( glyphs.end(), p, p + n );
 		}
 		TEST_ASSERT( same(glyphs, whole) );
 	}
@@ -2914,14 +2958,14 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 
 		int total = -1;
 		ShapedGlyph glyphs[3];
-		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 0, glyphs, 0, total ) == 0 );			// How many, without glyphs.
+		TEST_ASSERT( FontInternals::shapeGlyphs( pFont, spec, 0, glyphs, 0, true, total ) == 0 );			// How many, without glyphs.
 		TEST_ASSERT( total == 3 );
 
-		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 0, glyphs, 2, total ) == 1 );			// The x, not the q without its mark.
-		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 1, glyphs, 2, total ) == 2 );
+		TEST_ASSERT( FontInternals::shapeGlyphs( pFont, spec, 0, glyphs, 2, true, total ) == 1 );			// The x, not the q without its mark.
+		TEST_ASSERT( FontInternals::shapeGlyphs( pFont, spec, 1, glyphs, 2, true, total ) == 2 );
 		TEST_ASSERT( glyphs[0].cluster == 1 && glyphs[1].cluster == 1 );
 
-		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 1, glyphs, 1, total ) == 1 );			// A cluster that doesn't fit is split.
+		TEST_ASSERT( FontInternals::shapeGlyphs( pFont, spec, 1, glyphs, 1, true, total ) == 1 );			// A cluster that doesn't fit is split.
 	}
 
 	// Shaping another text with the same font between calls doesn't change what comes.
@@ -2945,9 +2989,9 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 
 		ShapedGlyph buffer[64];
 		int total;
-		int n = FontShaping::shapeGlyphs( pFont, specA, 0, buffer, 4, total );
-		FontShaping::shapeGlyphs( pFont, specB, 0, buffer + 32, 32, total );
-		int n2 = FontShaping::shapeGlyphs( pFont, specA, n, buffer + n, 64 - n, total );
+		int n = FontInternals::shapeGlyphs( pFont, specA, 0, buffer, 4, true, total );
+		FontInternals::shapeGlyphs( pFont, specB, 0, buffer + 32, 32, true, total );
+		int n2 = FontInternals::shapeGlyphs( pFont, specA, n, buffer + n, 64 - n, true, total );
 
 		std::vector<ShapedGlyph> parts( buffer, buffer + n + n2 );
 		TEST_ASSERT( same(parts, whole) );
@@ -3175,8 +3219,7 @@ bool TextSystemTest::allocationTest(std::ostream& output)
 
 		ShapedGlyph glyphs[16];
 		ShapeCursor cursor;
-		GlyphChunk chunk;
-		while( pFont->shape( spec, cursor, glyphs, 16, chunk ) );
+		while( pFont->shape( spec, cursor, glyphs, 16 ) > 0 );
 	});
 	TEST_ASSERT( shapingAllocations == 0 );
 

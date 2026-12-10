@@ -53,13 +53,6 @@ namespace wax
 
 		FontMetrics			metrics( spx size ) override;
 
-		//.____ Glyphs ________________________________________________________
-
-		GlyphId				glyphId( char32_t character ) override;
-		spx					advance( GlyphId glyph, spx size ) override;
-		spx					kerning( GlyphId left, GlyphId right, spx size ) override;
-		bool				glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
 		//.____ Misc ___________________________________________________________
 
 		inline int			nbGlyphs() override { return m_nGlyphs; }
@@ -70,6 +63,11 @@ namespace wax
 		inline Surface_p	surface() { return m_pSurface;}
 
 	protected:
+		GlyphId				_nominalGlyph( char32_t character ) override;
+		spx					_advance( GlyphId glyph, spx size ) override;
+		spx					_kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool				_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
+
 		BitmapFont( Surface * pSurf, const char * pGlyphSpec, Font * pBackupFont );
 		~BitmapFont();
 
@@ -111,8 +109,6 @@ namespace wax
 		spx			m_maxDescend;
 		spx			m_size;						// Fontsize for this font.
 	};
-
-
 
 } // namespace wax
 #endif // WAX_BITMAPFONT_DOT_H

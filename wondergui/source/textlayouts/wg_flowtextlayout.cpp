@@ -117,7 +117,10 @@ namespace wg
 					}
 
 					if( attr.pFont != m_attr.pFont || attr.size != m_attr.size || !m_bInitialized )
+					{
 						m_metrics = attr.pFont->metrics(attr.size);
+						m_lineMetrics = attr.pFont->lineMetrics(attr.size);
+					}
 
 					m_attr = attr;
 					m_pRun = pRun;
@@ -130,7 +133,8 @@ namespace wg
 
 		int					pos() const { return m_pos; }
 		const TextAttr&		attr() const { return m_attr; }
-		const FontMetrics&	metrics() const { return m_metrics; }		// Metrics of the font in effect.
+		const FontMetrics&	metrics() const { return m_metrics; }		// Metrics of the font in effect, for decorations.
+		const FontMetrics&	lineMetrics() const { return m_lineMetrics; }	// With room for the glyphs of its backup fonts, for lines.
 
 	private:
 		const std::vector<Run>&	m_runs;
@@ -140,6 +144,7 @@ namespace wg
 		TextAttr				m_baseAttr;
 		TextAttr				m_attr;
 		FontMetrics				m_metrics;
+		FontMetrics				m_lineMetrics;
 		const Run *				m_pRun = nullptr;
 		bool					m_bInitialized = false;
 
@@ -565,73 +570,32 @@ namespace wg
 			spec.pFeatures = attr.features;
 			spec.language = attr.language.empty() ? nullptr : attr.language.c_str();
 
-			// The glyphs go straight into the shaping, a segment for each font. Room for a glyph
-			// per byte is usually enough, else more is had in more calls.
+			// The glyphs go straight into the shaping, as one segment. Glyphs of backup fonts are
+			// glyphs of the font too. Room for a glyph per byte is usually enough, else more is
+			// had in more calls.
 
 			int		first = int(shaping.glyphs.size());
-			size_t	firstSegment = shaping.segments.size();
 			int		room = std::max( 16, end - begin );
 
 			ShapeCursor	cursor;
-			GlyphChunk	chunk;
-
 			while( true )
 			{
 				size_t at = shaping.glyphs.size();
 				shaping.glyphs.resize( at + room );
-				bool bMore = attr.pFont->shape( spec, cursor, shaping.glyphs.data() + at, room, chunk );
-				shaping.glyphs.resize( at + chunk.nbGlyphs );
-				if( !bMore )
+				int nbGlyphs = attr.pFont->shape( spec, cursor, shaping.glyphs.data() + at, room );
+				shaping.glyphs.resize( at + nbGlyphs );
+				if( nbGlyphs == 0 )
 					break;
-
-				// More glyphs of the same characters go on with their segment.
-
-				if( shaping.segments.size() > firstSegment )
-				{
-					Segment& last = shaping.segments.back();
-					if( last.pFont == chunk.pFont && last.begin == chunk.begin + clusterBase && last.end == chunk.end + clusterBase )
-					{
-						last.endGlyph += chunk.nbGlyphs;
-						continue;
-					}
-				}
-
-				// Glyphs of a fallback font make room for themselves in the line by the ascend and
-				// descend of their font, like the deep letters of Arabic in English text. The gap
-				// between lines stays that of the style.
-
-				int glyphBegin = int(at);
-				int glyphEnd = glyphBegin + chunk.nbGlyphs;
-
-				if( chunk.pFont && chunk.pFont != attr.pFont )
-				{
-					FontMetrics runMetrics = metrics;
-					FontMetrics fallback = chunk.pFont->metrics(attr.size);
-					runMetrics.ascend = fallback.ascend;
-					runMetrics.descend = fallback.descend;
-					addSegment( chunk.begin + clusterBase, chunk.end + clusterBase, glyphBegin, glyphEnd, chunk.pFont, attr, runMetrics, level );
-				}
-				else
-					addSegment( chunk.begin + clusterBase, chunk.end + clusterBase, glyphBegin, glyphEnd, chunk.pFont, attr, metrics, level );
 			}
 
-			// Glyphs of right-to-left text came last first, as displayed. Store them, and their
-			// segments, in the order of the text.
+			// Glyphs of right-to-left text came last first, as displayed. Store them in the order
+			// of the text.
 
 			if( spec.bRightToLeft )
-			{
-				int last = int(shaping.glyphs.size()) - 1;
 				std::reverse( shaping.glyphs.begin() + first, shaping.glyphs.end() );
-				std::reverse( shaping.segments.begin() + firstSegment, shaping.segments.end() );
-				for( size_t i = firstSegment ; i < shaping.segments.size() ; i++ )
-				{
-					Segment& seg = shaping.segments[i];
-					int newBegin = first + (last - (seg.endGlyph - 1));
-					int newEnd = first + (last - seg.firstGlyph) + 1;
-					seg.firstGlyph = newBegin;
-					seg.endGlyph = newEnd;
-				}
-			}
+
+			if( int(shaping.glyphs.size()) > first )
+				addSegment( begin + clusterBase, end + clusterBase, first, int(shaping.glyphs.size()), attr.pFont, attr, metrics, level );
 
 			if( clusterBase != 0 )
 			{
@@ -669,7 +633,7 @@ namespace wg
 			if( end <= begin )
 				return;
 
-			FontMetrics metrics = attr.pFont->metrics(attr.size);
+			FontMetrics metrics = attr.pFont->lineMetrics(attr.size);
 
 			int partBegin = begin;
 			for( int i = begin ; i < end ; i++ )
@@ -738,7 +702,7 @@ namespace wg
 				std::string substitute = Utf8::fromCodepoint(pRun->substitute);
 
 				int first = int(shaping.glyphs.size());
-				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->metrics(attr.size), levels(pRun->begin), 0 );
+				shapeRange( substitute, 0, int(substitute.size()), pRun->begin, attr, attr.pFont->lineMetrics(attr.size), levels(pRun->begin), 0 );
 
 				for( int i = first ; i < int(shaping.glyphs.size()) ; i++ )
 					shaping.glyphs[i].cluster = pRun->begin;
@@ -1352,16 +1316,15 @@ namespace wg
 
 			Font * pFont = baseAttr.pFont.rawPtr();
 
-			if( (ellipsisGlyph = pFont->glyphId(c_ellipsisCode)) != 0 || (ellipsisGlyph = pFont->glyphId(c_legacyEllipsisCode)) != 0 )
+			// An ellipsis from the font or its backup fonts, or three periods.
+
+			nbEllipsisGlyphs = 1;
+			if( (ellipsisGlyph = pFont->nominalGlyph(c_ellipsisCode)) == 0 && (ellipsisGlyph = pFont->nominalGlyph(c_legacyEllipsisCode)) == 0 )
 			{
-				pEllipsisFont = pFont;
-				nbEllipsisGlyphs = 1;
-			}
-			else
-			{
-				pEllipsisFont = pFont->fontFor('.', ellipsisGlyph);
+				ellipsisGlyph = pFont->nominalGlyph('.');
 				nbEllipsisGlyphs = 3;
 			}
+			pEllipsisFont = ellipsisGlyph != 0 ? pFont : nullptr;
 
 			if( pEllipsisFont )
 				ellipsisAdvance = pEllipsisFont->advance(ellipsisGlyph, baseAttr.size);
@@ -2279,7 +2242,7 @@ namespace wg
 			cursor.moveTo(ofs);
 			cursor.sync();
 
-			const FontMetrics& metrics = cursor.metrics();
+			const FontMetrics& metrics = cursor.lineMetrics();
 			maxAscend = metrics.ascend;
 			maxDescend = metrics.descend;
 			maxDescendGap = maxDescend + metrics.lineGap;

@@ -23,7 +23,6 @@
 #define WG_PLUGINFREETYPEFONT_DOT_H
 #pragma once
 
-
 #include <wg_pluginfont.h>
 #include <wg_pluginbitmapcache.h>
 #include <wg_types.h>
@@ -38,7 +37,6 @@ namespace wg
 	{
 	public:
 
-
 		//.____ Creation __________________________________________
 
 		static PluginFreeTypeFont_p	create(wax_obj cFreeTypeFont, PluginBitmapCache* pCache);
@@ -48,10 +46,8 @@ namespace wg
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Glyphs ________________________________________________________
-
-		bool		glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
+	protected:
+		bool		_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 	private:
 		PluginFreeTypeFont( wax_obj cFont, PluginBitmapCache * pCache, Font * pBackupFont );
@@ -60,8 +56,6 @@ namespace wg
 		PluginBitmapCache_p m_pCache;
 		
 	};
-
-
 
 } // namespace wg
 

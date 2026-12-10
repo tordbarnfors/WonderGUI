@@ -72,16 +72,16 @@ namespace wg
 
 			ShapedGlyph	glyphs[32];
 			ShapeCursor	cursor;
-			GlyphChunk	chunk;
+			int			nbGlyphs;
 
-			while( attr.pFont->shape( spec, cursor, glyphs, 32, chunk ) )
+			while( (nbGlyphs = attr.pFont->shape( spec, cursor, glyphs, 32 )) > 0 )
 			{
-				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
+				for( int i = 0 ; i < nbGlyphs ; i++ )
 				{
 					const ShapedGlyph& glyph = glyphs[i];
 
 					GlyphBitmap bitmap;
-					if( !Unicode::isSpace( Utf8::codepointAt(segment.text, glyph.cluster) ) && chunk.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
+					if( !Unicode::isSpace( Utf8::codepointAt(segment.text, glyph.cluster) ) && attr.pFont->glyphBitmap(glyph.id, attr.size, bitmap) )
 					{
 						if( bitmap.bColor != bColorTint )				// Glyphs with colors of their own only take the alpha of the text.
 						{
@@ -119,7 +119,7 @@ namespace wg
 			if( segment.pStyle )
 				segment.pStyle->addToAttr(state, &attr, scale);
 
-			FontMetrics metrics = attr.pFont->metrics(attr.size);
+			FontMetrics metrics = attr.pFont->lineMetrics(attr.size);
 			maxAscend = std::max(maxAscend, metrics.ascend);
 			maxDescend = std::max(maxDescend, metrics.descend);
 
@@ -129,11 +129,11 @@ namespace wg
 
 			ShapedGlyph	glyphs[32];
 			ShapeCursor	cursor;
-			GlyphChunk	chunk;
+			int			nbGlyphs;
 
-			while( attr.pFont->shape( spec, cursor, glyphs, 32, chunk ) )
+			while( (nbGlyphs = attr.pFont->shape( spec, cursor, glyphs, 32 )) > 0 )
 			{
-				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
+				for( int i = 0 ; i < nbGlyphs ; i++ )
 					width += glyphs[i].advance;
 			}
 		}

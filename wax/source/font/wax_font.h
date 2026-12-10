@@ -39,7 +39,16 @@ namespace wax
 
 	//____ GlyphId ____________________________________________________________
 
-	typedef uint32_t	GlyphId;			///< Index of a glyph in its font. 0 is the glyph of missing characters, which may draw nothing.
+	/**
+		A glyph of a font or of one of its backup fonts. The low 24 bits are the glyph in its
+		own font, the high 8 bits which font: 0 for the font itself, 1 for its backup font,
+		2 for the backup font of that and so on. A glyph only means something to the font
+		that gave it, and the calls of that font find the backup font themselves.
+
+		The glyph 0 of a font, of any of them, is its missing glyph, which may draw nothing.
+	*/
+
+	typedef uint32_t	GlyphId;
 
 	//____ FontMetrics ________________________________________________________
 
@@ -159,35 +168,19 @@ namespace wax
 
 	//____ ShapeCursor ______________________________________________________
 	/**
-		Where Font::shape() goes on in its next call. Starts at the
-		beginning when default constructed. Only valid for the same ShapeSpec, with
-		its text unchanged, and the same font.
+		Where Font::shape() goes on in its next call. Starts at the beginning when
+		default constructed. Only valid for the same ShapeSpec, with its text unchanged,
+		and the same font.
 	*/
 
 	struct ShapeCursor
 	{
-		int			segmentBegin = -1;		///< Characters of the font being delivered, -1 before the first call.
+		int			segmentBegin = -1;		///< Characters of one font being shaped, -1 before the first call.
 		int			segmentEnd = -1;
 		Font *		pFont = nullptr;		///< Font of those characters, null for characters no font has.
 		Font *		pPrevFont = nullptr;	///< Font of the last character before them that has one.
-		int			glyphsDone = 0;			///< Glyphs of those characters delivered so far.
+		int			glyphsDone = 0;			///< Glyphs of those characters written so far.
 		int			segmentGlyphs = -1;		///< Glyphs of those characters, -1 if not known yet.
-	};
-
-	//____ GlyphChunk _________________________________________________________
-	/**
-		Glyphs of one font that Font::shape() wrote to the buffer of the caller.
-
-		The glyphs of the characters from begin to end can come in more than one chunk
-		if they don't fit in the buffer.
-	*/
-
-	struct GlyphChunk
-	{
-		Font *		pFont = nullptr;		///< The font of the glyphs, the shaped font or one of its backup fonts.
-		int			begin = 0;				///< Byte offsets in ShapeSpec::text of the characters shaped with pFont.
-		int			end = 0;
-		int			nbGlyphs = 0;			///< Glyphs written to the buffer.
 	};
 
 	//____ Font _____________________________________________________________
@@ -200,28 +193,34 @@ namespace wax
 	 * and given in each call, so a font can be shared freely and has no state of
 	 * its own apart from caches.
 	 *
-	 * Glyphs are found by their GlyphId. glyphId() gives the glyph of a character,
-	 * but text is meant to go through shape(), which also gives the glyphs that
-	 * have no character of their own: ligatures, the forms of Arabic letters and
-	 * emoji sequences. Fonts that don't shape, like BitmapFont, map characters to
-	 * glyphs one to one and add kerning.
-	 *
 	 * A font can have a backup font, which has a backup font of its own and so on.
-	 * shape() and fontFor() look for glyphs in the backup fonts when
-	 * the font itself has none for a character. The other methods only look in
-	 * the font itself.
+	 * Glyphs of the backup fonts are the glyphs of the font too, with the backup font
+	 * told in their GlyphId, so text is shaped and drawn with the one font: shape()
+	 * takes each character from the first font that has it, and advance(), kerning()
+	 * and glyphBitmap() ask the font the glyph is from. lineMetrics() makes room for
+	 * the glyphs of all of them.
+	 *
+	 * Text goes through shape(), which also gives the glyphs that have no character
+	 * of their own: ligatures, the forms of Arabic letters and emoji sequences. Fonts
+	 * that don't shape, like BitmapFont, map characters to glyphs one to one and add
+	 * kerning. nominalGlyph() gives the glyph the character map of a font gives a single
+	 * character, which is what it covers, not always what text shows.
 	 *
 	 * Shaping writes glyphs to a buffer of the caller and allocates nothing. What
 	 * doesn't fit is had in more calls, so a buffer on the stack does for any text:
 	 *
 	 *		ShapedGlyph	glyphs[64];
 	 *		ShapeCursor	cursor;
-	 *		GlyphChunk	chunk;
-	 *		while( pFont->shape( spec, cursor, glyphs, 64, chunk ) )
-	 *			...draw chunk.nbGlyphs glyphs with chunk.pFont, left to right...
+	 *		int			nbGlyphs;
+	 *		while( (nbGlyphs = pFont->shape( spec, cursor, glyphs, 64 )) > 0 )
+	 *			...draw nbGlyphs glyphs with pFont, left to right...
 	 *
 	 * The glyphs come in display order, left to right, also for right-to-left text.
 	 * They come in whole clusters, unless a single cluster has more glyphs than fit.
+	 *
+	 * A font of its own implements metrics() and the protected calls for its own
+	 * glyphs: _nominalGlyph(), _advance(), _kerning(), _glyphBitmap() and, if it
+	 * shapes, _shapeGlyphs(). Its glyphs must be below 2^24.
 	 */
 
 	class Font : public Object
@@ -234,25 +233,30 @@ namespace wax
 
 		//.____ Metrics ______________________________________________________
 
-		virtual FontMetrics		metrics( spx size ) = 0;
+		virtual FontMetrics		metrics( spx size ) = 0;			///< @brief Measures of this font itself, its underline among them.
+		FontMetrics				lineMetrics( spx size );			///< @brief Measures for lines: the largest ascend and descend of this font and its backup fonts.
 
 		//.____ Glyphs ________________________________________________________
 
-		virtual GlyphId			glyphId( char32_t character ) = 0;			///< @brief Glyph of a character, 0 if the font has none.
-		virtual spx				advance( GlyphId glyph, spx size ) = 0;
-		virtual spx				kerning( GlyphId left, GlyphId right, spx size ) = 0;
-		virtual bool			glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) = 0;	///< @brief False if the glyph draws nothing.
+		GlyphId					nominalGlyph( char32_t character );	///< @brief The glyph the character maps of the font and its backup fonts give a character, 0 if none.
+		spx						advance( GlyphId glyph, spx size );
+		spx						kerning( GlyphId left, GlyphId right, spx size );		///< @brief 0 between glyphs of different fonts.
+		bool					glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap );	///< @brief False if the glyph draws nothing.
+
+		Font *					glyphFont( GlyphId glyph );			///< @brief The font a glyph is from, this or one of its backup fonts.
 
 		Surface_p				glyphAsSurface( GlyphId glyph, spx size, const Surface::Blueprint& blueprint = Surface::Blueprint(), SurfaceFactory * pFactory = nullptr );
 
+		static GlyphId			ownGlyph( GlyphId glyph ) { return glyph & c_ownGlyphMask; }		///< @brief The glyph in the font it is from.
+		static int				backupIndex( GlyphId glyph ) { return int(glyph >> 24); }			///< @brief Which font a glyph is from: 0 this font, 1 its backup font and so on.
+		static bool				isMissing( GlyphId glyph ) { return ownGlyph(glyph) == 0; }		///< @brief The missing glyph of any of the fonts.
+
 		//.____ Shaping _______________________________________________________
 
-		// Shapes with this font and its backup fonts. Writes the next glyphs of one font that fit
-		// in maxGlyphs to pGlyphs and tells which in chunk. Returns false when all are written.
+		// Shapes with this font and its backup fonts. Writes the next glyphs that fit in maxGlyphs
+		// to pGlyphs and returns how many, 0 when all are written.
 
-		bool					shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk );
-
-		Font *					fontFor( char32_t character, GlyphId& glyph );	///< @brief First of the font and its backup fonts with a glyph for character, or null.
+		int						shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs );
 
 		//.____ Misc ___________________________________________________________
 
@@ -263,42 +267,52 @@ namespace wax
 		inline Font_p			backupFont() const { return m_pBackupFont; }	///< @brief Font used when a glyph can't be found in this font.
 
 		static const char32_t	c_missingGlyphChar = 0x25A1;	///< WHITE SQUARE, shown for characters that no font has.
+		static const GlyphId	c_ownGlyphMask = 0x00FFFFFF;
 
 	protected:
-		friend class FontShaping;
+		friend class FontInternals;
 
 		Font( Font * pBackupFont ) : m_pBackupFont(pBackupFont) {}
 		virtual ~Font() {}
 
-		// What a font of its own implements for shape(). Shapes the characters from spec.begin to
-		// spec.end with this font only, glyph 0 for those it has none for, and writes the glyphs from
-		// number firstGlyph on, as many whole clusters as fit in maxGlyphs, or part of a cluster if
-		// not even one fits. Returns the number written and sets totalGlyphs to the number of all.
-		// A call with firstGlyph above 0 goes on from the previous one, which the font may have
-		// kept, so the text has not changed. The default maps characters to glyphs one to one.
+		// What a font of its own implements, for its own glyphs only, below 2^24.
 
-		virtual int		_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs );
+		virtual GlyphId	_nominalGlyph( char32_t character ) = 0;	// 0 if the font has none.
+		virtual spx		_advance( GlyphId glyph, spx size ) = 0;
+		virtual spx		_kerning( GlyphId left, GlyphId right, spx size ) = 0;
+		virtual bool	_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) = 0;
+
+		// Shapes the characters from spec.begin to spec.end with this font only, glyph 0 for those it
+		// has none for, and writes the glyphs from number firstGlyph on, as many whole clusters as fit
+		// in maxGlyphs, or part of one if none fits and bSplitCluster is set. Returns the number
+		// written and sets totalGlyphs to the number of all. A call with firstGlyph above 0 goes on
+		// from the previous one, which the font may have kept, so the text has not changed. The
+		// default maps characters to glyphs one to one.
+
+		virtual int		_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs );
 
 		Font *			_clusterFont( std::string_view text, int begin, int end, Font * pPrevFont );
 		int				_segmentEnd( const ShapeSpec& spec, int begin, int limit, Font * pPrevFont, Font *& pFont );
-		Font *			_missingGlyph( GlyphId& glyph );
+		int				_backupIndex( Font * pFont );
 
 		Font_p			m_pBackupFont;
 	};
 
-	//____ FontShaping ________________________________________________________
+	//____ FontInternals ______________________________________________________
 	/**
-		Reaches the shaping of a font without its backup fonts, for code that passes it on,
-		like the plugin interface, whose plugins do the fallback on their side. Not for
-		applications, which use Font::shape().
+		Reaches a font without its backup fonts, for code that passes it on, like the
+		plugin interface, whose plugins do the fallback on their side. Not for
+		applications, which use the calls of Font.
 	*/
 
-	class FontShaping
+	class FontInternals
 	{
 	public:
-		static int	shapeGlyphs( Font * pFont, const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+		static GlyphId	nominalGlyph( Font * pFont, char32_t character ) { return pFont->_nominalGlyph(character); }
+
+		static int		shapeGlyphs( Font * pFont, const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs )
 		{
-			return pFont->_shapeGlyphs( spec, firstGlyph, pGlyphs, maxGlyphs, totalGlyphs );
+			return pFont->_shapeGlyphs( spec, firstGlyph, pGlyphs, maxGlyphs, bSplitCluster, totalGlyphs );
 		}
 	};
 

@@ -23,7 +23,6 @@
 #define WG_PLUGINBITMAPFONT_DOT_H
 #pragma once
 
-
 #include <wg_pluginfont.h>
 #include <wg_pluginsurface.h>
 #include <wg_types.h>
@@ -38,7 +37,6 @@ namespace wg
 	{
 	public:
 
-
 		//.____ Creation __________________________________________
 
 		static PluginBitmapFont_p	create( wax_obj cBitmapFont ) { return PluginBitmapFont_p(new PluginBitmapFont(cBitmapFont)); }
@@ -48,10 +46,8 @@ namespace wg
 		const TypeInfo&		typeInfo(void) const override;
 		const static TypeInfo	TYPEINFO;
 
-		//.____ Glyphs ________________________________________________________
-
-		bool		glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
+	protected:
+		bool		_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 	private:
 		PluginBitmapFont( wax_obj cFont );
@@ -59,8 +55,6 @@ namespace wg
 		
 		PluginSurface_p		m_pSurface;
 	};
-
-
 
 } // namespace wg
 

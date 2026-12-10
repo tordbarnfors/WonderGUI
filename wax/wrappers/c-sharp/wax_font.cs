@@ -46,11 +46,24 @@ public class Font : Objekt
         return metrics;
     }
 
-    //____ GlyphId() __________________________________________________________
+    //____ LineMetrics() ______________________________________________________
 
-    public uint GlyphId(uint character)
+    // With the largest ascend and descend of the font and its backup fonts.
+
+    public FontMetrics LineMetrics(int size)
     {
-        return wax_getGlyphId(_obj, character);
+        FontMetrics metrics = new FontMetrics();
+        wax_getLineMetrics(_obj, size, ref metrics);
+        return metrics;
+    }
+
+    //____ NominalGlyph() _____________________________________________________
+
+    // The glyph the font or one of its backup fonts maps a character to, 0 if none.
+
+    public uint NominalGlyph(uint character)
+    {
+        return wax_getNominalGlyph(_obj, character);
     }
 
     //____ Advance() __________________________________________________________
@@ -81,7 +94,10 @@ public class Font : Objekt
     private static extern void wax_getFontMetrics(IntPtr font, int size, ref FontMetrics metrics);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern uint wax_getGlyphId(IntPtr font, uint chr);
+    private static extern void wax_getLineMetrics(IntPtr font, int size, ref FontMetrics metrics);
+
+    [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern uint wax_getNominalGlyph(IntPtr font, uint chr);
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     private static extern int wax_getGlyphAdvance(IntPtr font, uint glyph, int size);

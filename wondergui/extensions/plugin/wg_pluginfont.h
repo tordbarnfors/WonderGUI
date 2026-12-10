@@ -49,15 +49,6 @@ namespace wg
 
 		FontMetrics	metrics( spx size ) override;
 
-		//.____ Glyphs ________________________________________________________
-
-		GlyphId		glyphId( char32_t character ) override;
-		spx			advance( GlyphId glyph, spx size ) override;
-		spx			kerning( GlyphId left, GlyphId right, spx size ) override;
-
-		//.____ Shaping _______________________________________________________
-
-
 		//.____ Misc ___________________________________________________________
 
 		int			nbGlyphs() override;
@@ -68,9 +59,12 @@ namespace wg
 
 	protected:
 		PluginFont( wax_obj cFont, Font * pBackupFont );
-
-		int			_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 		~PluginFont();
+
+		GlyphId		_nominalGlyph( char32_t character ) override;
+		spx			_advance( GlyphId glyph, spx size ) override;
+		spx			_kerning( GlyphId left, GlyphId right, spx size ) override;
+		int			_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs ) override;
 
 		wax_obj		m_cFont;
 	};

@@ -70,22 +70,84 @@ namespace wax
 		return pSurface;
 	}
 
-	//____ fontFor() __________________________________________________________
+	//____ lineMetrics() ______________________________________________________
 
-	Font * Font::fontFor( char32_t character, GlyphId& glyph )
+	// The metrics of this font with the largest ascend and descend of all its fonts, so that
+	// lines have room for the glyphs of the backup fonts.
+
+	FontMetrics Font::lineMetrics( spx size )
 	{
-		for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+		FontMetrics m = metrics(size);
+		for( Font * pFont = m_pBackupFont.rawPtr() ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
 		{
-			GlyphId id = pFont->glyphId(character);
-			if( id != 0 )
-			{
-				glyph = id;
-				return pFont;
-			}
+			FontMetrics backup = pFont->metrics(size);
+			m.ascend = std::max( m.ascend, backup.ascend );
+			m.descend = std::max( m.descend, backup.descend );
 		}
+		return m;
+	}
 
-		glyph = 0;
-		return nullptr;
+	//____ nominalGlyph() _____________________________________________________
+
+	GlyphId Font::nominalGlyph( char32_t character )
+	{
+		int index = 0;
+		for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr(), index++ )
+		{
+			GlyphId id = pFont->_nominalGlyph(character);
+			if( id != 0 )
+				return id | (GlyphId(index) << 24);
+		}
+		return 0;
+	}
+
+	//____ glyphFont() ________________________________________________________
+
+	Font * Font::glyphFont( GlyphId glyph )
+	{
+		Font * pFont = this;
+		for( int i = backupIndex(glyph) ; i > 0 && pFont ; i-- )
+			pFont = pFont->m_pBackupFont.rawPtr();
+		return pFont;
+	}
+
+	//____ advance() __________________________________________________________
+
+	spx Font::advance( GlyphId glyph, spx size )
+	{
+		Font * pFont = glyphFont(glyph);
+		return pFont ? pFont->_advance( ownGlyph(glyph), size ) : 0;
+	}
+
+	//____ kerning() __________________________________________________________
+
+	spx Font::kerning( GlyphId left, GlyphId right, spx size )
+	{
+		if( backupIndex(left) != backupIndex(right) )
+			return 0;
+
+		Font * pFont = glyphFont(left);
+		return pFont ? pFont->_kerning( ownGlyph(left), ownGlyph(right), size ) : 0;
+	}
+
+	//____ glyphBitmap() ______________________________________________________
+
+	bool Font::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	{
+		Font * pFont = glyphFont(glyph);
+		return pFont ? pFont->_glyphBitmap( ownGlyph(glyph), size, bitmap ) : false;
+	}
+
+	//____ _backupIndex() _____________________________________________________
+
+	// Where a font is in the chain of this font and its backup fonts.
+
+	int Font::_backupIndex( Font * pFont )
+	{
+		int index = 0;
+		for( Font * p = this ; p != nullptr && p != pFont ; p = p->m_pBackupFont.rawPtr() )
+			index++;
+		return index;
 	}
 
 	//____ _shapeGlyphs() ______________________________________________________
@@ -95,7 +157,7 @@ namespace wax
 	// as do other space characters the font has no glyph for. Each glyph is its own
 	// cluster, so any number of them fits, and nothing is kept between calls.
 
-	int Font::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int Font::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs )
 	{
 		int total = 0;
 		for( int ofs = spec.begin ; ofs < spec.end ; total++ )
@@ -120,8 +182,8 @@ namespace wax
 
 		auto glyphOf = [&]( char32_t c, bool& bSpace )
 		{
-			bSpace = Unicode::isSpace(c) && (c == ' ' || c == 0xA0 || glyphId(c) == 0);
-			return bSpace ? GlyphId(0) : glyphId(c);
+			bSpace = Unicode::isSpace(c) && (c == ' ' || c == 0xA0 || _nominalGlyph(c) == 0);
+			return bSpace ? GlyphId(0) : _nominalGlyph(c);
 		};
 
 		bool	bSpace;
@@ -141,7 +203,7 @@ namespace wax
 				glyph.advance = whitespaceAdvance;
 			}
 			else if( id != 0 )
-				glyph.advance = advance(id, spec.size);
+				glyph.advance = _advance(id, spec.size);
 
 			// The next character, for kerning and the next glyph.
 
@@ -152,7 +214,7 @@ namespace wax
 				nextId = glyphOf( Utf8::decode(spec.text, ofs), bNextSpace );
 
 			if( id != 0 && nextId != 0 && !bSpace && !bNextSpace )
-				glyph.advance += kerning(id, nextId, spec.size);
+				glyph.advance += _kerning(id, nextId, spec.size);
 
 			pGlyphs[spec.bRightToLeft ? nbGlyphs - 1 - i : i] = glyph;
 
@@ -199,7 +261,7 @@ namespace wax
 			for( int ofs = begin ; ofs < end ; )
 			{
 				char32_t c = Utf8::decode(text, ofs);
-				if( !Unicode::isDefaultIgnorable(c) && !Unicode::isSpace(c) && pFont->glyphId(c) == 0 )
+				if( !Unicode::isDefaultIgnorable(c) && !Unicode::isSpace(c) && pFont->_nominalGlyph(c) == 0 )
 					return false;
 			}
 			return true;
@@ -296,45 +358,31 @@ namespace wax
 		return end;
 	}
 
-	//____ _missingGlyph() ____________________________________________________
-
-	// The glyph for characters that no font has, and its font.
-
-	Font * Font::_missingGlyph( GlyphId& glyph )
-	{
-		Font * pFont = fontFor( c_missingGlyphChar, glyph );
-		if( !pFont )
-			pFont = fontFor( '?', glyph );
-		if( !pFont )
-		{
-			pFont = this;
-			glyph = 0;
-		}
-		return pFont;
-	}
-
 	//____ shape() ____________________________________________________________
 
 	/*
 		Shapes with this font and its backup fonts. The font is chosen for each grapheme
 		cluster (_clusterFont()), and clusters next to each other with the same font are
 		shaped together, as a segment. Clusters that no font has are shown as the missing
-		glyph of the first font that has one, a glyph per cluster.
+		glyph of the first font that has one, a glyph per cluster. The glyphs of a backup
+		font get its place in the chain in their GlyphId.
 
 		The glyphs come in display order, so for right-to-left text the segments of the
-		last characters come first. The cursor holds the segment being delivered. The next
+		last characters come first. The cursor holds the segment being written. The next
 		segment is found from it, after it in the text for left-to-right text, and before it
 		for right-to-left text, by going through the text from its beginning, as the font of
-		a cluster depends on those before it.
+		a cluster depends on those before it. Glyphs of as many segments as fit are written,
+		in whole clusters, unless not even one cluster fits in the whole buffer.
 	*/
 
-	bool Font::shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk )
+	int Font::shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs )
 	{
-		chunk.nbGlyphs = 0;
 		if( spec.end <= spec.begin || maxGlyphs <= 0 )
-			return false;
+			return 0;
 
-		while( true )
+		int written = 0;
+
+		while( written < maxGlyphs )
 		{
 			// To the next segment if this one is done.
 
@@ -344,7 +392,7 @@ namespace wax
 				{
 					int begin = cursor.segmentBegin < 0 ? spec.begin : cursor.segmentEnd;
 					if( begin >= spec.end )
-						return false;
+						break;
 
 					Font * pPrevFont = cursor.segmentBegin < 0 ? this : (cursor.pFont ? cursor.pFont : cursor.pPrevFont);
 
@@ -356,7 +404,7 @@ namespace wax
 				{
 					int limit = cursor.segmentBegin < 0 ? spec.end : cursor.segmentBegin;
 					if( limit <= spec.begin )
-						return false;
+						break;
 
 					// The last segment before limit.
 
@@ -392,18 +440,24 @@ namespace wax
 			sub.begin = cursor.segmentBegin;
 			sub.end = cursor.segmentEnd;
 
-			int nbGlyphs;
-			Font * pChunkFont = cursor.pFont;
+			ShapedGlyph *	pOut = pGlyphs + written;
+			int				room = maxGlyphs - written;
+			int				nbGlyphs;
+			GlyphId			fontBits;
 
 			if( cursor.pFont )
-				nbGlyphs = cursor.pFont->_shapeGlyphs( sub, cursor.glyphsDone, pGlyphs, maxGlyphs, cursor.segmentGlyphs );
+			{
+				nbGlyphs = cursor.pFont->_shapeGlyphs( sub, cursor.glyphsDone, pOut, room, written == 0, cursor.segmentGlyphs );
+				fontBits = GlyphId(_backupIndex(cursor.pFont)) << 24;
+			}
 			else
 			{
-				// A missing glyph for each cluster.
+				// A missing glyph for each cluster, from the first font that has one.
 
-				GlyphId id;
-				pChunkFont = _missingGlyph(id);
-				spx glyphAdvance = pChunkFont->advance(id, spec.size);
+				GlyphId id = nominalGlyph( c_missingGlyphChar );
+				if( id == 0 )
+					id = nominalGlyph( '?' );
+				spx glyphAdvance = advance(id, spec.size);
 
 				GraphemeWalker walker( spec.text, sub.end );
 
@@ -412,7 +466,7 @@ namespace wax
 					ofs = walker.clusterEnd(ofs);
 				cursor.segmentGlyphs = total;
 
-				nbGlyphs = std::min( total - cursor.glyphsDone, maxGlyphs );
+				nbGlyphs = std::min( total - cursor.glyphsDone, room );
 				int firstCluster = spec.bRightToLeft ? total - cursor.glyphsDone - nbGlyphs : cursor.glyphsDone;
 
 				int ofs = sub.begin;
@@ -421,28 +475,32 @@ namespace wax
 
 				for( int i = 0 ; i < nbGlyphs ; i++ )
 				{
-					ShapedGlyph& glyph = pGlyphs[spec.bRightToLeft ? nbGlyphs - 1 - i : i];
+					ShapedGlyph& glyph = pOut[spec.bRightToLeft ? nbGlyphs - 1 - i : i];
 					glyph = ShapedGlyph();
-					glyph.id = id;
+					glyph.id = ownGlyph(id);
 					glyph.cluster = ofs;
 					glyph.advance = glyphAdvance;
 					ofs = walker.clusterEnd(ofs);
 				}
+				fontBits = id & ~c_ownGlyphMask;
 			}
+
+			if( fontBits != 0 )
+				for( int i = 0 ; i < nbGlyphs ; i++ )
+					pOut[i].id |= fontBits;
 
 			cursor.glyphsDone += nbGlyphs;
+			written += nbGlyphs;
 
-			if( nbGlyphs > 0 )
-			{
-				chunk.pFont = pChunkFont;
-				chunk.begin = cursor.segmentBegin;
-				chunk.end = cursor.segmentEnd;
-				chunk.nbGlyphs = nbGlyphs;
-				return true;
-			}
+			// A cluster that doesn't fit in what is left of the buffer waits for the next call.
 
-			cursor.glyphsDone = cursor.segmentGlyphs;		// A segment without glyphs, on to the next.
+			if( cursor.glyphsDone < cursor.segmentGlyphs && nbGlyphs < room )
+				break;
+			if( nbGlyphs == 0 && cursor.segmentGlyphs > 0 )
+				break;
 		}
+
+		return written;
 	}
 
 } // namespace wax

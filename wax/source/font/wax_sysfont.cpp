@@ -146,32 +146,32 @@ namespace wax
 		return m;
 	}
 
-	//____ glyphId() __________________________________________________________
+	//____ _nominalGlyph() _______________________________________________
 
 	// Glyphs are identified by their character, printable ASCII only.
 
-	GlyphId SysFont::glyphId( char32_t character )
+	GlyphId SysFont::_nominalGlyph( char32_t character )
 	{
 		return (character > 32 && character < 127) ? GlyphId(character) : 0;
 	}
 
-	//____ advance() __________________________________________________________
+	//____ _advance() ____________________________________________________
 
-	spx SysFont::advance( GlyphId glyph, spx size )
+	spx SysFont::_advance( GlyphId glyph, spx size )
 	{
 		return (glyph > 32 && glyph < 127) ? 14*64 : 0;
 	}
 
-	//____ kerning() __________________________________________________________
+	//____ _kerning() ____________________________________________________
 
-	spx SysFont::kerning( GlyphId left, GlyphId right, spx size )
+	spx SysFont::_kerning( GlyphId left, GlyphId right, spx size )
 	{
 		return 0;
 	}
 
-	//____ glyphBitmap() ______________________________________________________
+	//____ _glyphBitmap() ________________________________________________
 
-	bool SysFont::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
+	bool SysFont::_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		if( glyph <= 32 || glyph >= 127 )
 		{

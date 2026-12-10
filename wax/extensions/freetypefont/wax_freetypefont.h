@@ -28,12 +28,10 @@
 #include <wax_types.h>
 #include <wax_chain.h>
 
-
 #include <wax_font.h>
 #include <wax_blob.h>
 #include <wax_bitmapcache.h>
 #include <wax_base.h>
-
 
 typedef struct FT_LibraryRec_  *FT_Library;
 
@@ -107,16 +105,6 @@ namespace wax
 
 		FontMetrics	metrics( spx size ) override;
 
-		//.____ Glyphs ________________________________________________________
-
-		GlyphId		glyphId( char32_t character ) override;
-		spx			advance( GlyphId glyph, spx size ) override;
-		spx			kerning( GlyphId left, GlyphId right, spx size ) override;
-		bool		glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
-
-		//.____ Shaping _______________________________________________________
-
-
 		//.____ Misc ___________________________________________________________
 
 		int			nbGlyphs() override;
@@ -129,6 +117,11 @@ namespace wax
 
 		inline RenderMode	renderMode() const { return m_renderMode; }
 
+	protected:
+		GlyphId		_nominalGlyph( char32_t character ) override;
+		spx			_advance( GlyphId glyph, spx size ) override;
+		spx			_kerning( GlyphId left, GlyphId right, spx size ) override;
+		bool		_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 	private:
 		FreeTypeFont( const Blueprint& bp );
@@ -221,7 +214,7 @@ namespace wax
 			FontFeature		features[16];
 		};
 
-		int					_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
+		int					_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, bool bSplitCluster, int& totalGlyphs ) override;
 		bool				_isShapedFrom( const ShapeSpec& spec ) const;
 
 		ShapedFrom			m_shapedFrom;
