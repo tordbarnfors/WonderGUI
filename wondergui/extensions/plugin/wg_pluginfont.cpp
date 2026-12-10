@@ -31,7 +31,7 @@ namespace wg
 
 	//____ constructor ____________________________________________________________
 
-	PluginFont::PluginFont( wax_obj cFont, Font * pBackupFont ) : Font(pBackupFont), m_cFont(cFont)
+	PluginFont::PluginFont( wax_obj cFont, const std::vector<Font_p>& backupFonts ) : Font(backupFonts), m_cFont(cFont)
 	{
 		PluginCalls::object->retain(cFont);
 	}

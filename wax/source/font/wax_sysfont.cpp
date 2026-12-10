@@ -77,15 +77,15 @@ namespace wax
 
 	//____ create _________________________________________________________________
 
-	SysFont_p SysFont::create( SurfaceFactory * pFactory, Font * pBackupFont )
+	SysFont_p SysFont::create( SurfaceFactory * pFactory, const std::vector<Font_p>& backupFonts )
 	{
-		return SysFont_p(new SysFont(pFactory, pBackupFont));
+		return SysFont_p(new SysFont(pFactory, backupFonts));
 	}
 
 
 	//____ constructor ____________________________________________________________
 
-	SysFont::SysFont(SurfaceFactory* pFactory, Font * pBackupFont ) : Font(pBackupFont)
+	SysFont::SysFont(SurfaceFactory* pFactory, const std::vector<Font_p>& backupFonts ) : Font(backupFonts)
 	{
 		m_pSurface = pFactory->createSurface( WAXBP(Surface, _.size = { 512,48 }, _.format = PixelFormat::Alpha_8) );
 

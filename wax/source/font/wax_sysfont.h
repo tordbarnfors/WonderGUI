@@ -41,7 +41,7 @@ namespace wax
 	public:
 		//.____ Creation __________________________________________
 
-		static SysFont_p	create( SurfaceFactory * pFactory, Font * pBackupFont = nullptr );
+		static SysFont_p	create( SurfaceFactory * pFactory, const std::vector<Font_p>& backupFonts = {} );
 
 		//.____ Identification __________________________________________
 
@@ -64,7 +64,7 @@ namespace wax
 		spx				_kerning( GlyphId left, GlyphId right, spx size ) override;
 		bool			_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
-		SysFont(SurfaceFactory * pFactory, Font * pBackupFont);
+		SysFont(SurfaceFactory * pFactory, const std::vector<Font_p>& backupFonts);
 		~SysFont();
 
 		Surface_p		m_pSurface;

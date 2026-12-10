@@ -19,7 +19,7 @@ public class FreeTypeFont : Font
 	{
 		public Blueprint() { }
 
-		public Font? BackupFont;
+		public Font[]? BackupFonts;			// Fonts for characters this one has no glyphs for, the first first.
 		public Blob? Blob;
 		public BitmapCache? Cache;
 		public int FaceIndex = 0;
@@ -36,7 +36,10 @@ public class FreeTypeFont : Font
 	{
 		wax_freeTypeFontBP cbp;
 
-		cbp.backupFont = bp.BackupFont == null ? 0 : bp.BackupFont.CHandle();
+		IntPtr[] backupHandles = bp.BackupFonts == null ? Array.Empty<IntPtr>() : Array.ConvertAll(bp.BackupFonts, font => font.CHandle());
+		GCHandle backupFonts = GCHandle.Alloc(backupHandles, GCHandleType.Pinned);
+		cbp.nbBackupFonts = backupHandles.Length;
+		cbp.pBackupFonts = backupFonts.AddrOfPinnedObject();
 		cbp.blob = bp.Blob == null ? 0 : bp.Blob.CHandle();
 		cbp.cache = bp.Cache == null ? 0 : bp.Cache.CHandle();
 		cbp.faceIndex = bp.FaceIndex;
@@ -59,13 +62,15 @@ public class FreeTypeFont : Font
 
 		if (variations.IsAllocated)
 			variations.Free();
+		backupFonts.Free();
 	}
 
 
 	[StructLayout(LayoutKind.Sequential)]
 	struct wax_freeTypeFontBP
 	{
-		public IntPtr backupFont;
+		public int nbBackupFonts;
+		public IntPtr pBackupFonts;
 		public IntPtr blob;
 		public IntPtr cache;
 		public int faceIndex;

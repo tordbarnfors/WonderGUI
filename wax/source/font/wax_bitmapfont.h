@@ -42,7 +42,7 @@ namespace wax
 	public:
 		//.____ Creation __________________________________________
 
-		static BitmapFont_p	create( Surface * pSurf, const char * pGlyphSpec, Font * pBackupFont = nullptr ) { return BitmapFont_p(new BitmapFont(pSurf,pGlyphSpec,pBackupFont)); }
+		static BitmapFont_p	create( Surface * pSurf, const char * pGlyphSpec, const std::vector<Font_p>& backupFonts = {} ) { return BitmapFont_p(new BitmapFont(pSurf,pGlyphSpec,backupFonts)); }
 
 		//.____ Identification __________________________________________
 
@@ -68,7 +68,7 @@ namespace wax
 		spx					_kerning( GlyphId left, GlyphId right, spx size ) override;
 		bool				_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
-		BitmapFont( Surface * pSurf, const char * pGlyphSpec, Font * pBackupFont );
+		BitmapFont( Surface * pSurf, const char * pGlyphSpec, const std::vector<Font_p>& backupFonts );
 		~BitmapFont();
 
 		void _insertGlyphs(Surface* pSurf, const char* pGlyphSpec);

@@ -58,7 +58,7 @@ namespace wg
 		inline wax_obj	cObject() { return m_cFont; }
 
 	protected:
-		PluginFont( wax_obj cFont, Font * pBackupFont );
+		PluginFont( wax_obj cFont, const std::vector<Font_p>& backupFonts );
 		~PluginFont();
 
 		GlyphId		_nominalGlyph( char32_t character ) override;

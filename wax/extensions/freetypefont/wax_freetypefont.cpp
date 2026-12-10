@@ -79,7 +79,7 @@ namespace wax
 
 	//____ constructor ____________________________________________________________
 
-	FreeTypeFont::FreeTypeFont( const Blueprint& bp ) : Font(bp.backupFont)
+	FreeTypeFont::FreeTypeFont( const Blueprint& bp ) : Font(bp.backupFonts)
 	{
 		if( s_nInstances == 0 )
         {

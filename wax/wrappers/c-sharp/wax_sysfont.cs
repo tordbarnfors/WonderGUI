@@ -7,15 +7,16 @@ public class SysFont : Font
 {
     //____ Constructor ________________________________________________________
  
-    public SysFont(SurfaceFactory factory, Font backupFont)
+    public SysFont(SurfaceFactory factory, params Font[] backupFonts)
     {
-        _obj = wax_createSysFont(factory.CHandle(), backupFont.CHandle());
+        IntPtr[] handles = Array.ConvertAll(backupFonts, font => font.CHandle());
+        _obj = wax_createSysFont(factory.CHandle(), handles, handles.Length);
     }
 
     //____ DLL functions ______________________________________________________
 
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr wax_createSysFont( IntPtr surfaceFactory, IntPtr backupFont );
+    public static extern IntPtr wax_createSysFont( IntPtr surfaceFactory, IntPtr[] pBackupFonts, int nbBackupFonts );
 /*
     [DllImport(NativeLib, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr wax_getBitmapFontSurface( IntPtr bitmapFont );

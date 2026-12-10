@@ -35,28 +35,30 @@ namespace wg
 	//____ create() ___________________________________________________________
 
 	// The backup fonts of the font are wrapped too, with the same cache, as fallback
-	// is done on this side. A BitmapFont has its glyphs in a surface of its own.
+	// is done on this side. Their own backup fonts are not used, so they are wrapped
+	// without them. A BitmapFont has its glyphs in a surface of its own.
 
 	PluginFreeTypeFont_p PluginFreeTypeFont::create(wax_obj cFreeTypeFont, PluginBitmapCache* pCache) 
 	{
-		Font_p pBackupFont;
+		std::vector<Font_p> backupFonts;
 
-		wax_obj cBackupFont = PluginCalls::font->getBackupFont(cFreeTypeFont);
-		if( cBackupFont )
+		int nbBackupFonts = PluginCalls::font->nbBackupFonts(cFreeTypeFont);
+		for( int i = 0 ; i < nbBackupFonts ; i++ )
 		{
+			wax_obj cBackupFont = PluginCalls::font->getBackupFontAt(cFreeTypeFont, i);
 			const wax_typeInfo * pType = PluginCalls::object->getTypeInfo(cBackupFont);
 			if( pType && std::strcmp(pType->className, "BitmapFont") == 0 )
-				pBackupFont = PluginBitmapFont::create(cBackupFont);
+				backupFonts.push_back( PluginBitmapFont::create(cBackupFont) );
 			else
-				pBackupFont = PluginFreeTypeFont::create(cBackupFont, pCache);
+				backupFonts.push_back( PluginFreeTypeFont_p(new PluginFreeTypeFont(cBackupFont, pCache, {})) );
 		}
 
-		return PluginFreeTypeFont_p(new PluginFreeTypeFont(cFreeTypeFont, pCache, pBackupFont)); 
+		return PluginFreeTypeFont_p(new PluginFreeTypeFont(cFreeTypeFont, pCache, backupFonts));
 	}
 
 	//____ constructor ____________________________________________________________
 
-	PluginFreeTypeFont::PluginFreeTypeFont( wax_obj cFreeTypeFont, PluginBitmapCache * pCache, Font * pBackupFont ) : PluginFont(cFreeTypeFont, pBackupFont)
+	PluginFreeTypeFont::PluginFreeTypeFont( wax_obj cFreeTypeFont, PluginBitmapCache * pCache, const std::vector<Font_p>& backupFonts ) : PluginFont(cFreeTypeFont, backupFonts)
 	{
 		m_pCache = pCache;
 	}

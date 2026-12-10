@@ -815,19 +815,21 @@ bool MyAppAPI::initDefaultWidgetKit()
 	{
 		auto path = resourceDirectory();
 
-		auto load = [&](std::string path, Font* pBackup = nullptr, int faceIndex = 0)
+		auto load = [&](std::string path, const std::vector<Font_p>& backupFonts = {}, int faceIndex = 0)
 			{
-				return FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFont = pBackup, _.blob = loadBlob(path), _.faceIndex = faceIndex));
+				return FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFonts = backupFonts, _.blob = loadBlob(path), _.faceIndex = faceIndex));
 			};
 
 		auto pEmoji = load( path + "AppleColorEmoji_subset.otf");
-		auto pHebrew = load( path + "NotoSansHebrew-Regular.ttf", pEmoji);
-		auto pArabic = load( path + "NotoNaskhArabic-Regular.ttf", pHebrew);
+		auto pHebrew = load( path + "NotoSansHebrew-Regular.ttf");
+		auto pArabic = load( path + "NotoNaskhArabic-Regular.ttf");
 
-		auto pFontNormal = load(path + "NotoSans-Regular.ttf", pArabic);
-		auto pFontBold = load( path + "NotoSans-Bold.ttf", pArabic);
-		auto pFontItalic = load( path + "NotoSans-Italic.ttf", pArabic);
-		auto pFontMono = load(path + "DroidSansMono.ttf", pArabic);
+		std::vector<Font_p> backupFonts = { pArabic, pHebrew, pEmoji };
+
+		auto pFontNormal = load(path + "NotoSans-Regular.ttf", backupFonts);
+		auto pFontBold = load( path + "NotoSans-Bold.ttf", backupFonts);
+		auto pFontItalic = load( path + "NotoSans-Italic.ttf", backupFonts);
+		auto pFontMono = load(path + "DroidSansMono.ttf", backupFonts);
 
 		if (!wkit::init(pFontNormal, pFontBold, pFontItalic, pFontMono))
 		{

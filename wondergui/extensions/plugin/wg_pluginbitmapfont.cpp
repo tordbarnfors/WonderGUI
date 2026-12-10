@@ -33,12 +33,12 @@ namespace wg
 
 	//____ constructor ____________________________________________________________
 
-	PluginBitmapFont::PluginBitmapFont( wax_obj cBitmapFont ) : PluginFont(cBitmapFont, nullptr)
+	PluginBitmapFont::PluginBitmapFont( wax_obj cBitmapFont ) : PluginFont(cBitmapFont, {})
 	{
 		wax_obj surface = PluginCalls::bitmapFont->getBitmapFontSurface(cBitmapFont);
 		
 		// PluginBitmapFont doesn't support backup fonts.
-		assert( PluginCalls::font->getBackupFont(cBitmapFont) == 0 );
+		assert( PluginCalls::font->nbBackupFonts(cBitmapFont) == 0 );
 		
 		m_pSurface = PluginSurface::create(surface);
 	}

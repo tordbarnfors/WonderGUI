@@ -31,6 +31,18 @@ namespace wax
 
 	const TypeInfo Font::TYPEINFO = { "Font", &Object::TYPEINFO };
 
+	//____ constructor ________________________________________________________
+
+	// Up to c_maxBackupFonts, as their place is told in 8 bits of a GlyphId. Null entries are
+	// left out.
+
+	Font::Font( const std::vector<Font_p>& backupFonts )
+	{
+		for( auto& pFont : backupFonts )
+			if( pFont && int(m_backupFonts.size()) < c_maxBackupFonts )
+				m_backupFonts.push_back( pFont );
+	}
+
 	//____ typeInfo() _________________________________________________________
 
 	const TypeInfo& Font::typeInfo(void) const
@@ -78,7 +90,7 @@ namespace wax
 	FontMetrics Font::lineMetrics( spx size )
 	{
 		FontMetrics m = metrics(size);
-		for( Font * pFont = m_pBackupFont.rawPtr() ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+		for( auto& pFont : m_backupFonts )
 		{
 			FontMetrics backup = pFont->metrics(size);
 			m.ascend = std::max( m.ascend, backup.ascend );
@@ -91,12 +103,15 @@ namespace wax
 
 	GlyphId Font::nominalGlyph( char32_t character )
 	{
-		int index = 0;
-		for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr(), index++ )
+		GlyphId id = _nominalGlyph(character);
+		if( id != 0 )
+			return id;
+
+		for( int i = 0 ; i < int(m_backupFonts.size()) ; i++ )
 		{
-			GlyphId id = pFont->_nominalGlyph(character);
+			id = m_backupFonts[i]->_nominalGlyph(character);
 			if( id != 0 )
-				return id | (GlyphId(index) << 24);
+				return id | (GlyphId(i + 1) << 24);
 		}
 		return 0;
 	}
@@ -105,10 +120,7 @@ namespace wax
 
 	Font * Font::glyphFont( GlyphId glyph )
 	{
-		Font * pFont = this;
-		for( int i = backupIndex(glyph) ; i > 0 && pFont ; i-- )
-			pFont = pFont->m_pBackupFont.rawPtr();
-		return pFont;
+		return _font( _fontIndex(glyph) );
 	}
 
 	//____ advance() __________________________________________________________
@@ -116,18 +128,18 @@ namespace wax
 	spx Font::advance( GlyphId glyph, spx size )
 	{
 		Font * pFont = glyphFont(glyph);
-		return pFont ? pFont->_advance( ownGlyph(glyph), size ) : 0;
+		return pFont ? pFont->_advance( _ownGlyph(glyph), size ) : 0;
 	}
 
 	//____ kerning() __________________________________________________________
 
 	spx Font::kerning( GlyphId left, GlyphId right, spx size )
 	{
-		if( backupIndex(left) != backupIndex(right) )
+		if( _fontIndex(left) != _fontIndex(right) )
 			return 0;
 
 		Font * pFont = glyphFont(left);
-		return pFont ? pFont->_kerning( ownGlyph(left), ownGlyph(right), size ) : 0;
+		return pFont ? pFont->_kerning( _ownGlyph(left), _ownGlyph(right), size ) : 0;
 	}
 
 	//____ glyphBitmap() ______________________________________________________
@@ -135,19 +147,21 @@ namespace wax
 	bool Font::glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap )
 	{
 		Font * pFont = glyphFont(glyph);
-		return pFont ? pFont->_glyphBitmap( ownGlyph(glyph), size, bitmap ) : false;
+		return pFont ? pFont->_glyphBitmap( _ownGlyph(glyph), size, bitmap ) : false;
 	}
 
 	//____ _backupIndex() _____________________________________________________
 
-	// Where a font is in the chain of this font and its backup fonts.
+	// Where a font is among this font and its backup fonts: 0 for this, 1 for the first backup font.
 
 	int Font::_backupIndex( Font * pFont )
 	{
-		int index = 0;
-		for( Font * p = this ; p != nullptr && p != pFont ; p = p->m_pBackupFont.rawPtr() )
-			index++;
-		return index;
+		if( pFont == this )
+			return 0;
+		for( int i = 0 ; i < int(m_backupFonts.size()) ; i++ )
+			if( m_backupFonts[i] == pFont )
+				return i + 1;
+		return 0;
 	}
 
 	//____ _shapeGlyphs() ______________________________________________________
@@ -267,16 +281,24 @@ namespace wax
 			return true;
 		};
 
+		int nbFonts = 1 + int(m_backupFonts.size());
+
 		if( presentation != 0 )
 		{
-			for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+			for( int i = 0 ; i < nbFonts ; i++ )
+			{
+				Font * pFont = _font(i);
 				if( pFont->isMonochrome() == (presentation < 0) && hasAll(pFont) )
 					return pFont;
+			}
 		}
 
-		for( Font * pFont = this ; pFont != nullptr ; pFont = pFont->m_pBackupFont.rawPtr() )
+		for( int i = 0 ; i < nbFonts ; i++ )
+		{
+			Font * pFont = _font(i);
 			if( hasAll(pFont) )
 				return pFont;
+		}
 
 		return nullptr;
 	}
@@ -477,17 +499,20 @@ namespace wax
 				{
 					ShapedGlyph& glyph = pOut[spec.bRightToLeft ? nbGlyphs - 1 - i : i];
 					glyph = ShapedGlyph();
-					glyph.id = ownGlyph(id);
+					glyph.id = _ownGlyph(id);
 					glyph.cluster = ofs;
 					glyph.advance = glyphAdvance;
 					ofs = walker.clusterEnd(ofs);
 				}
-				fontBits = id & ~c_ownGlyphMask;
+				fontBits = GlyphId(_fontIndex(id)) << 24;
 			}
+
+			// Glyphs of a backup font get its place. Glyph 0 stays 0, which draws nothing in any font.
 
 			if( fontBits != 0 )
 				for( int i = 0 ; i < nbGlyphs ; i++ )
-					pOut[i].id |= fontBits;
+					if( pOut[i].id != 0 )
+						pOut[i].id |= fontBits;
 
 			cursor.glyphsDone += nbGlyphs;
 			written += nbGlyphs;

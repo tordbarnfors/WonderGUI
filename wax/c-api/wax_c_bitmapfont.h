@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-WAX_EXPORT wax_obj		wax_createBitmapFont( wax_obj surface, char * pGlyphSpec, wax_obj backupFont );
+WAX_EXPORT wax_obj		wax_createBitmapFont( wax_obj surface, char * pGlyphSpec, const wax_obj * pBackupFonts, int nbBackupFonts );
 WAX_EXPORT wax_obj		wax_getBitmapFontSurface( wax_obj bitmapFont );
 
 

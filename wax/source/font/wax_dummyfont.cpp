@@ -27,7 +27,7 @@ namespace wax
 
 	//____ constructor ____________________________________________________________
 
-	DummyFont::DummyFont() : Font(nullptr)
+	DummyFont::DummyFont() : Font({})
 	{
 	}
 

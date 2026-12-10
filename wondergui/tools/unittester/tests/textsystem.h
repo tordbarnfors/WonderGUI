@@ -55,7 +55,7 @@ private:
 	bool allocationTest(std::ostream& output);
 
 	wg::TextStyle_p		_createStyle( int size = 16 );
-	wg::Font_p			_loadFont( const char * pPath, wg::Font * pBackupFont = nullptr );		// Font and style are created per test, so nothing outlives Base::exit().
+	wg::Font_p			_loadFont( const char * pPath, const std::vector<wg::Font_p>& backupFonts = {} );		// Font and style are created per test, so nothing outlives Base::exit().
 
 	wg::Blob_p			m_pFontBlob;
 };

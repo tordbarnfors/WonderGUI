@@ -51,7 +51,8 @@ typedef struct wax_fontVariation_struct		// Binary equivalent of wax::FontVariat
 
 struct wax_freeTypeFontBP_struct			// NOT BINARY EQUIVALENT!
 {
-	wax_obj			backupFont;
+	int				nbBackupFonts;
+	const wax_obj *	pBackupFonts;			// Fonts for characters this one has no glyphs for, the first first.
 	wax_obj			blob;
 	wax_obj			cache;
 	int				faceIndex;
@@ -62,7 +63,7 @@ struct wax_freeTypeFontBP_struct			// NOT BINARY EQUIVALENT!
 	int				namedInstance;			// Of a variable font, from 1. 0 for none.
 	int				nbVariations;
 	const wax_fontVariation * pVariations;	// Settings of axes of a variable font.
-} wax_freeTypeFontBP_default = { 0, 0, 0, 0, WAX_FT_BESTSHAPES, false, 72, 72, 0, 0, 0 };
+} wax_freeTypeFontBP_default = { 0, 0, 0, 0, 0, WAX_FT_BESTSHAPES, false, 72, 72, 0, 0, 0 };
 
 
 typedef struct wax_freeTypeFontBP_struct	wax_freeTypeFontBP;

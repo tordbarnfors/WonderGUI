@@ -50,7 +50,7 @@ namespace wg
 		bool		_glyphBitmap( GlyphId glyph, spx size, GlyphBitmap& bitmap ) override;
 
 	private:
-		PluginFreeTypeFont( wax_obj cFont, PluginBitmapCache * pCache, Font * pBackupFont );
+		PluginFreeTypeFont( wax_obj cFont, PluginBitmapCache * pCache, const std::vector<Font_p>& backupFonts );
 		~PluginFreeTypeFont();
 		
 		PluginBitmapCache_p m_pCache;

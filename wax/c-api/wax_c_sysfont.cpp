@@ -27,12 +27,15 @@
 
 using namespace wax;
 
-wax_obj wax_createSysFont(wax_obj surfaceFactory, wax_obj backupFont)
+wax_obj wax_createSysFont(wax_obj surfaceFactory, const wax_obj * pBackupFonts, int nbBackupFonts)
 {
 	SurfaceFactory * pFactory = surfaceFactory == nullptr ? nullptr : static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(surfaceFactory) );
-	Font * pBackupFont = backupFont == nullptr ? nullptr : static_cast<Font*>(reinterpret_cast<Object*>(backupFont) );
 
-	auto pSysFont = SysFont::create( pFactory, pBackupFont );
+	std::vector<Font_p> backupFonts;
+	for( int i = 0 ; i < nbBackupFonts ; i++ )
+		backupFonts.push_back( static_cast<Font*>(reinterpret_cast<Object*>(pBackupFonts[i])) );
+
+	auto pSysFont = SysFont::create( pFactory, backupFonts );
 	pSysFont->retain();
 	return static_cast<Object*>(pSysFont);
 }

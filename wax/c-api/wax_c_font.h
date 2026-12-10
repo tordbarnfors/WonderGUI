@@ -138,7 +138,8 @@ extern "C" {
 	WAX_EXPORT int			wax_isMonospace(wax_obj font);
 	WAX_EXPORT int			wax_isMonochrome(wax_obj font);
 
-	WAX_EXPORT wax_obj		wax_getBackupFont(wax_obj font);
+	WAX_EXPORT int			wax_nbBackupFonts(wax_obj font);
+	WAX_EXPORT wax_obj		wax_getBackupFont(wax_obj font, int index);		// Not retained, null if index is out of range.
 
 
 #ifdef __cplusplus

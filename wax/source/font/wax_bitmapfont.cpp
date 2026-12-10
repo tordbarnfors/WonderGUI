@@ -101,7 +101,7 @@ namespace wax
 
 	//____ constructor ____________________________________________________________
 
-	BitmapFont::BitmapFont(Surface* pSurf, const char* pGlyphSpec, Font * pBackupFont ) : Font(pBackupFont)
+	BitmapFont::BitmapFont(Surface* pSurf, const char* pGlyphSpec, const std::vector<Font_p>& backupFonts ) : Font(backupFonts)
 	{
 		m_pSurface		= pSurf;
 

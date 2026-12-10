@@ -76,6 +76,12 @@ Steps:
      was shaped with. Kerning is 0 between glyphs of different fonts. `glyphId()` became
      `nominalGlyph()`, as it gives what the character map gives one character, not what text
      shows; `fontFor()` is gone.
+   - **A font lists its backup fonts** (Tord, 2026-12-10), in the order they are tried, up to
+     255, and the place in the list is the font's 8 bits of a `GlyphId`, 0 being the font
+     itself. Where a font had one backup font that could have one of its own, the backup fonts
+     of a backup font are now not used: a font's fallback is what it lists, no walking of
+     chains, and each font answers only for its own glyphs. Glyph 0 never gets the 8 bits, so 0
+     is "nothing" whichever font, and the mask stays inside `Font`.
    - **`Printer` doesn't shape;** it prints character by character with fallback and kerning.
    - **Underlines and strikethroughs are where the font puts them** (2026-12-07): text layouts
      take their place and thickness from `FontMetrics` of the font of the style, which

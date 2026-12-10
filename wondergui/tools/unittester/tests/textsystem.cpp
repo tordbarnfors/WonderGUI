@@ -296,13 +296,13 @@ TextStyle_p TextSystemTest::_createStyle( int size )
 
 //____ _loadFont() ___________________________________________________________
 
-Font_p TextSystemTest::_loadFont( const char * pPath, Font * pBackupFont )
+Font_p TextSystemTest::_loadFont( const char * pPath, const std::vector<Font_p>& backupFonts )
 {
 	auto pBlob = loadBlob(pPath);
 	if( !pBlob )
 		return nullptr;
 
-	return FreeTypeFont::create( WAXBP(FreeTypeFont, _.backupFont = pBackupFont, _.blob = pBlob) );
+	return FreeTypeFont::create( WAXBP(FreeTypeFont, _.backupFonts = backupFonts, _.blob = pBlob) );
 }
 
 //____ utf8Test() _____________________________________________________________
@@ -1298,8 +1298,8 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 bool TextSystemTest::fallbackTest(std::ostream& output)
 {
 	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
-	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf", pEmoji);
-	auto pLatin = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
+	auto pLatin = _loadFont("resources/NotoSans-Regular.ttf", { pHebrew, pEmoji });
 	TEST_ASSERT( pEmoji && pHebrew && pLatin );
 
 	std::vector<ShapedGlyph>	glyphs;
@@ -1356,8 +1356,20 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 	// nominalGlyph() looks in the backup fonts, and the glyph tells which.
 
 	GlyphId id = pLatin->nominalGlyph(0x05E9);
-	TEST_ASSERT( pLatin->glyphFont(id) == pHebrew && Font::backupIndex(id) == 1 && Font::ownGlyph(id) == FontInternals::nominalGlyph(pHebrew, 0x05E9) );
+	TEST_ASSERT( pLatin->glyphFont(id) == pHebrew && (id >> 24) == 1 && (id & 0x00FFFFFF) == FontInternals::nominalGlyph(pHebrew, 0x05E9) );
 	TEST_ASSERT( pLatin->nominalGlyph(0x0E01) == 0 );
+
+	// A font has the backup fonts it lists. Those of a backup font are not used: the emoji
+	// font behind this Hebrew font doesn't give a font with the Hebrew font as backup emoji.
+
+	{
+		auto pHebrewWithEmoji = _loadFont("resources/NotoSansHebrew-Regular.ttf", { pEmoji });
+		auto pOuter = _loadFont("resources/NotoSans-Regular.ttf", { pHebrewWithEmoji });
+		TEST_ASSERT( pOuter->backupFonts().size() == 1 );
+		TEST_ASSERT( pOuter->glyphFont( pOuter->nominalGlyph(0x05E9) ) == pHebrewWithEmoji );
+		TEST_ASSERT( pHebrewWithEmoji->glyphFont( pHebrewWithEmoji->nominalGlyph(0x2665) ) == pEmoji );
+		TEST_ASSERT( pOuter->glyphFont( pOuter->nominalGlyph(0x2665) ) != pEmoji );
+	}
 
 	// Glyphs of the backup fonts are glyphs of the font: shaped together, drawn and measured
 	// by it, with kerning only within a font, and lines with room for all of them.
@@ -1377,10 +1389,10 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 
 		GlyphId hebrew = buffer[3].id;
 		TEST_ASSERT( pLatin->glyphFont(hebrew) == pHebrew );
-		TEST_ASSERT( pLatin->advance(hebrew, 32*64) == pHebrew->advance(Font::ownGlyph(hebrew), 32*64) );
+		TEST_ASSERT( pLatin->advance(hebrew, 32*64) == pHebrew->advance((hebrew & 0x00FFFFFF), 32*64) );
 
 		GlyphBitmap viaLatin, viaHebrew;
-		TEST_ASSERT( pLatin->glyphBitmap(hebrew, 32*64, viaLatin) && pHebrew->glyphBitmap(Font::ownGlyph(hebrew), 32*64, viaHebrew) );
+		TEST_ASSERT( pLatin->glyphBitmap(hebrew, 32*64, viaLatin) && pHebrew->glyphBitmap((hebrew & 0x00FFFFFF), 32*64, viaHebrew) );
 		TEST_ASSERT( viaLatin.pSurface == viaHebrew.pSurface && viaLatin.rect == viaHebrew.rect );
 
 		GlyphId a = pLatin->nominalGlyph('A');
@@ -1403,8 +1415,8 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 {
 	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
-	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pHebrew);
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic, pHebrew });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
@@ -1649,7 +1661,7 @@ bool TextSystemTest::bidiTest(std::ostream& output)
 	}
 
 	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pHebrew });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
@@ -1816,7 +1828,7 @@ bool TextSystemTest::colorGlyphTest(std::ostream& output)
 	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
 
 	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pEmoji);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pEmoji });
 	TEST_ASSERT( pEmoji && pFont );
 	TEST_ASSERT( !pEmoji->isMonochrome() && pFont->isMonochrome() );
 
@@ -2172,7 +2184,7 @@ bool TextSystemTest::spaceTest(std::ostream& output)
 	// also with a backup font that has a space of its own.
 
 	auto pNoto = _loadFont("resources/NotoSans-Regular.ttf");
-	auto pSys = SysFont::create( pFactory, pNoto );
+	auto pSys = SysFont::create( pFactory, { pNoto } );
 	TEST_ASSERT( FontInternals::nominalGlyph(pSys, ' ') == 0 );			// Of its own.
 
 	spx whitespace = pSys->metrics(14*64).whitespaceAdvance;
@@ -2246,7 +2258,7 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
 
 	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
@@ -2442,11 +2454,11 @@ bool TextSystemTest::bidiEditTest(std::ostream& output)
 bool TextSystemTest::editConsistencyTest(std::ostream& output)
 {
 	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 16);
-	auto pBold = WGCREATE(TextStyle, _.font = _loadFont("resources/NotoSans-Bold.ttf", pArabic));
+	auto pBold = WGCREATE(TextStyle, _.font = _loadFont("resources/NotoSans-Bold.ttf", { pArabic }));
 
 	TextLayout_p layouts[2] = {
 		PlainTextLayout::create( WGBP(PlainTextLayout, _.wrap = true) ),
@@ -2515,7 +2527,7 @@ bool TextSystemTest::editConsistencyTest(std::ostream& output)
 bool TextSystemTest::alignmentTest(std::ostream& output)
 {
 	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pHebrew);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pHebrew });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
@@ -2768,7 +2780,7 @@ bool TextSystemTest::alignmentTest(std::ostream& output)
 bool TextSystemTest::lineMeasureTest(std::ostream& output)
 {
 	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
@@ -2854,9 +2866,9 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 {
 	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
-	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf", pEmoji);
-	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pHebrew);
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pHebrew = _loadFont("resources/NotoSansHebrew-Regular.ttf");
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic, pHebrew, pEmoji });
 	TEST_ASSERT( pFont );
 
 	spx size = 20*64;
@@ -3062,7 +3074,7 @@ bool TextSystemTest::simpleRulesTest(std::ostream& output)
 		// A layout shapes Arabic left to right then, as a paragraph of English.
 
 		auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
-		auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+		auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic });
 		auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 20);
 		auto pLayout = PlainTextLayout::create();
 
@@ -3149,8 +3161,8 @@ bool TextSystemTest::allocationTest(std::ostream& output)
 	wg::Base::setDefaultSurfaceFactory( SoftSurfaceFactory::create() );
 
 	auto pEmoji = _loadFont("resources/AppleColorEmoji_subset.otf");
-	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf", pEmoji);
-	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", pArabic);
+	auto pArabic = _loadFont("resources/NotoNaskhArabic-Regular.ttf");
+	auto pFont = _loadFont("resources/NotoSans-Regular.ttf", { pArabic, pEmoji });
 	TEST_ASSERT( pFont );
 
 	auto pStyle = WGCREATE(TextStyle, _.color = Color::White, _.font = pFont, _.size = 16, _.decoration = TextDecoration::Underline);

@@ -32,7 +32,9 @@ wax_obj wax_createFreeTypeFont( wax_freeTypeFontBP blueprint )
 {
 	FreeTypeFont::Blueprint bp;
 
-	bp.backupFont 	= blueprint.backupFont ? static_cast<Font*>(reinterpret_cast<Object*>(blueprint.backupFont)) : nullptr;
+	for( int i = 0 ; i < blueprint.nbBackupFonts ; i++ )
+		bp.backupFonts.push_back( static_cast<Font*>(reinterpret_cast<Object*>(blueprint.pBackupFonts[i])) );
+
 	bp.blob			= blueprint.blob ? static_cast<Blob*>(reinterpret_cast<Object*>(blueprint.blob)) : nullptr;
 	bp.cache		= blueprint.cache ? static_cast<BitmapCache*>(reinterpret_cast<Object*>(blueprint.cache)) : nullptr;
 	bp.faceIndex	= blueprint.faceIndex;

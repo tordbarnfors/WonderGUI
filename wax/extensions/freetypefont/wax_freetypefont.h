@@ -77,7 +77,7 @@ namespace wax
 
 		struct Blueprint
 		{
-			Font_p			backupFont;
+			std::vector<Font_p> backupFonts;						// Fonts for characters this one has no glyphs for, the first first.
 			Blob_p			blob;
 			BitmapCache_p	cache;
 			int				faceIndex = 0;

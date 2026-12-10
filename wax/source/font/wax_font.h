@@ -29,6 +29,7 @@
 #include <wax_surfacefactory.h>
 
 #include <string_view>
+#include <vector>
 
 namespace wax
 {
@@ -41,11 +42,11 @@ namespace wax
 
 	/**
 		A glyph of a font or of one of its backup fonts. The low 24 bits are the glyph in its
-		own font, the high 8 bits which font: 0 for the font itself, 1 for its backup font,
-		2 for the backup font of that and so on. A glyph only means something to the font
+		own font, the high 8 bits which font: 0 for the font itself, 1 for the first of its
+		backup fonts, 2 for the second and so on. A glyph only means something to the font
 		that gave it, and the calls of that font find the backup font themselves.
 
-		The glyph 0 of a font, of any of them, is its missing glyph, which may draw nothing.
+		0 is the missing glyph, which may draw nothing, of whichever font.
 	*/
 
 	typedef uint32_t	GlyphId;
@@ -193,12 +194,13 @@ namespace wax
 	 * and given in each call, so a font can be shared freely and has no state of
 	 * its own apart from caches.
 	 *
-	 * A font can have a backup font, which has a backup font of its own and so on.
-	 * Glyphs of the backup fonts are the glyphs of the font too, with the backup font
-	 * told in their GlyphId, so text is shaped and drawn with the one font: shape()
-	 * takes each character from the first font that has it, and advance(), kerning()
-	 * and glyphBitmap() ask the font the glyph is from. lineMetrics() makes room for
-	 * the glyphs of all of them.
+	 * A font can have backup fonts, a list given when it is created, of up to 255. Glyphs
+	 * of the backup fonts are the glyphs of the font too, with the backup font told in
+	 * their GlyphId, so text is shaped and drawn with the one font: shape() takes each
+	 * character from the first of the font and its backup fonts that has it, and
+	 * advance(), kerning() and glyphBitmap() ask the font the glyph is from.
+	 * lineMetrics() makes room for the glyphs of all of them. The backup fonts of a
+	 * backup font are not used: a font has the backup fonts it lists.
 	 *
 	 * Text goes through shape(), which also gives the glyphs that have no character
 	 * of their own: ligatures, the forms of Arabic letters and emoji sequences. Fonts
@@ -247,10 +249,6 @@ namespace wax
 
 		Surface_p				glyphAsSurface( GlyphId glyph, spx size, const Surface::Blueprint& blueprint = Surface::Blueprint(), SurfaceFactory * pFactory = nullptr );
 
-		static GlyphId			ownGlyph( GlyphId glyph ) { return glyph & c_ownGlyphMask; }		///< @brief The glyph in the font it is from.
-		static int				backupIndex( GlyphId glyph ) { return int(glyph >> 24); }			///< @brief Which font a glyph is from: 0 this font, 1 its backup font and so on.
-		static bool				isMissing( GlyphId glyph ) { return ownGlyph(glyph) == 0; }		///< @brief The missing glyph of any of the fonts.
-
 		//.____ Shaping _______________________________________________________
 
 		// Shapes with this font and its backup fonts. Writes the next glyphs that fit in maxGlyphs
@@ -264,16 +262,20 @@ namespace wax
 		virtual bool			isMonospace() = 0;				///< @brief Check if font is monospaced.
 		virtual bool			isMonochrome();					///< @brief Check if font is monochrome or multi-colored.
 
-		inline Font_p			backupFont() const { return m_pBackupFont; }	///< @brief Font used when a glyph can't be found in this font.
+		inline const std::vector<Font_p>& backupFonts() const { return m_backupFonts; }	///< @brief Fonts for characters this font has no glyphs for, the first first.
 
 		static const char32_t	c_missingGlyphChar = 0x25A1;	///< WHITE SQUARE, shown for characters that no font has.
-		static const GlyphId	c_ownGlyphMask = 0x00FFFFFF;
+		static const int		c_maxBackupFonts = 255;
 
 	protected:
 		friend class FontInternals;
 
-		Font( Font * pBackupFont ) : m_pBackupFont(pBackupFont) {}
+		Font( const std::vector<Font_p>& backupFonts );
 		virtual ~Font() {}
+
+		static GlyphId	_ownGlyph( GlyphId glyph ) { return glyph & 0x00FFFFFF; }
+		static int		_fontIndex( GlyphId glyph ) { return int(glyph >> 24); }
+		Font *			_font( int index ) { return index == 0 ? this : index <= int(m_backupFonts.size()) ? m_backupFonts[index-1].rawPtr() : nullptr; }
 
 		// What a font of its own implements, for its own glyphs only, below 2^24.
 
@@ -295,7 +297,7 @@ namespace wax
 		int				_segmentEnd( const ShapeSpec& spec, int begin, int limit, Font * pPrevFont, Font *& pFont );
 		int				_backupIndex( Font * pFont );
 
-		Font_p			m_pBackupFont;
+		std::vector<Font_p>	m_backupFonts;
 	};
 
 	//____ FontInternals ______________________________________________________

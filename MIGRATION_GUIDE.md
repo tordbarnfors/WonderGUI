@@ -47,6 +47,8 @@ Then, on v4:
 
 - [ ] CMake: add the repository root instead of `src/`, link `wax` instead of `wondergfx` and
       `wondergear`, and `wax*` instead of `wg*` for the graphics extensions.
+- [ ] Backup fonts: give each font all of them, `backupFonts = { ... }`. Chains, where a backup font
+      has a backup font of its own, are no longer followed.
 - [ ] Outside WonderApp: link `waxunicodetext` and call `Unicode::setRules( unicodeTextRules() )`
       after `Base::init()`, or right-to-left text is shown left to right.
 - [ ] Includes: `wg_X.h` → `wax_X.h` for everything in the graphics library; `wondergfx.h` →
@@ -654,10 +656,30 @@ shared without one user changing it for another. Glyphs are looked up by `GlyphI
 gives glyphs that have no character, like ligatures and the forms of Arabic letters. `Glyph` is
 gone.
 
+A font has a list of backup fonts, given when it is created, where it had one backup font that
+could have one of its own. **The backup fonts of a backup font are not used**, so a font lists all
+it falls back on, in order:
+
+```cpp
+// before: a chain, each font with the next as backup
+auto pEmoji  = FreeTypeFont::create(WAXBP(FreeTypeFont, _.blob = emojiBlob));
+auto pArabic = FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFont = pEmoji, _.blob = arabicBlob));
+auto pFont   = FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFont = pArabic, _.blob = latinBlob));
+// after: the font lists them
+auto pEmoji  = FreeTypeFont::create(WAXBP(FreeTypeFont, _.blob = emojiBlob));
+auto pArabic = FreeTypeFont::create(WAXBP(FreeTypeFont, _.blob = arabicBlob));
+auto pFont   = FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFonts = { pArabic, pEmoji }, _.blob = latinBlob));
+```
+
+Code that still builds a chain compiles after renaming `backupFont` to `backupFonts = { ... }`, but
+then falls back on the first font only. `BitmapFont::create()` and `SysFont::create()` take the
+list as their last argument, and `backupFont()` is `backupFonts()`.
+
 Glyphs of the backup fonts are glyphs of the font: a `GlyphId` has the glyph in its own font in the
-low 24 bits and which font in the high 8, 0 for the font itself, 1 for its backup font and so on.
-`advance()`, `kerning()` and `glyphBitmap()` of the font find the backup font, so text is drawn
-with the font it was shaped with. `glyphFont(id)` tells which font a glyph is from.
+low 24 bits and which font in the high 8, 0 for the font itself and its place in the list for a
+backup font. `advance()`, `kerning()` and `glyphBitmap()` of the font find the backup font, so text
+is drawn with the font it was shaped with. `glyphFont(id)` tells which font a glyph is from. 0 is
+the missing glyph, which may draw nothing, of whichever font.
 
 | breaking-changes | v4 |
 |---|---|
@@ -668,7 +690,8 @@ with the font it was shaped with. `glyphFont(id)` tells which font a glyph is fr
 | `kerning(leftGlyph, rightGlyph)` | `kerning(leftId, rightId, size)` |
 | `hasGlyph(chr)`, `hasGlyphs()` | `nominalGlyph(chr) != 0` (in the font or a backup font), `nbGlyphs() > 0` |
 | `getGlyphAsSurface(chr, bp, factory)` | `glyphAsSurface(glyphId, size, bp, factory)` |
-| `setBackupFont()` (deprecated) | gone; give `backupFont` when creating the font |
+| `setBackupFont()` (deprecated) | gone; give `backupFonts` when creating the font |
+| `backupFont()` | `backupFonts()`, the list |
 | `BitmapFont::size()` | still there: the size its glyphs were drawn for |
 
 `nominalGlyph(chr)` is the glyph the character map of the font, or of the first backup font that
@@ -1238,6 +1261,10 @@ The font functions follow the C++ API (see [Fonts](#fonts)):
 | `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getNominalGlyph()`, `wax_nbGlyphs()` |
 | `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
 
+`wax_freeTypeFontBP` has `nbBackupFonts` and `pBackupFonts` where it had `backupFont`, and
+`wax_createBitmapFont()` and `wax_createSysFont()` take an array of backup fonts and its length.
+`wax_getBackupFont(font, index)` takes the place in the list, with `wax_nbBackupFonts()`.
+
 New: `wax_getLineMetrics()`, `wax_shapeText()`, which shapes with backup fonts like `Font::shape()`, with
 `wax_shapeCursor`, `wax_glyphChunk` and `wax_initShapeCursor()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`,
 `wax_getCacheSlotOfFormat()`, and `wax_useUnicodeText()` (`wax_c_unicodetext.h`, in the
@@ -1267,6 +1294,7 @@ The font calls of the plugin interface have the calls of the new Font API at the
 calls keep their places and still work for plugins built with them: the host keeps the size such
 a plugin sets on a font, and looks in the backup fonts as before. A `PluginFreeTypeFont` now wraps
 the backup fonts of its font as well, since fallback is done on the side that lays out the text.
+`nbBackupFonts` and `getBackupFontAt` give them all; the old `getBackupFont` gives the first.
 
 The plugin interface has `pUnicode` at its end, the rules of Unicode of the host, which a plugin
 installs in `PluginBase::init()`. Plugins don't need the `unicodetext` extension compiled in.
@@ -1276,7 +1304,8 @@ installs in `PluginBase::init()`. Plugins don't need the `unicodetext` extension
 It is in `wax/wrappers/c-sharp/Wax/Wax.csproj`, `namespace Wax`. `GfxBase` is `Base`, `GfxBackend`
 is `Backend`, `GfxDevice` is `Device`, `Printer.SetGfxDevice()` is `SetDevice()` and
 `SetDefaultGfxDevice()` is `SetDefaultDevice()`. `Surface.IsContentLost()` and
-`Surface.DropRestorer()` are new. `Font.SetSize()` and `Glyph` are gone; `Font.Metrics()`,
+`Surface.DropRestorer()` are new. The constructors of `BitmapFont` and `SysFont`, and
+`FreeTypeFont.Blueprint.BackupFonts`, take a list of backup fonts. `Font.SetSize()` and `Glyph` are gone; `Font.Metrics()`,
 `LineMetrics()`, `NominalGlyph()`, `Advance()`, `Kerning()` and `Printer.SetFontSize()` are new. It doesn't build on v4, nor on breaking-changes (see
 KNOWN_ISSUES.md).
 

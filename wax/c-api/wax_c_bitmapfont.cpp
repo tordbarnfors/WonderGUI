@@ -29,12 +29,15 @@ inline BitmapFont* getPtr(wax_obj obj) {
 }
 
 
-wax_obj wax_createBitmapFont( wax_obj surface, char * pGlyphSpec, wax_obj backupFont )
+wax_obj wax_createBitmapFont( wax_obj surface, char * pGlyphSpec, const wax_obj * pBackupFonts, int nbBackupFonts )
 {
 	auto pSurface = static_cast<Surface*>(reinterpret_cast<Object*>(surface));
-	auto pBackupFont = static_cast<Font*>(reinterpret_cast<Object*>(surface));
-	
-	auto p = BitmapFont::create(pSurface, pGlyphSpec, pBackupFont );
+
+	std::vector<Font_p> backupFonts;
+	for( int i = 0 ; i < nbBackupFonts ; i++ )
+		backupFonts.push_back( static_cast<Font*>(reinterpret_cast<Object*>(pBackupFonts[i])) );
+
+	auto p = BitmapFont::create(pSurface, pGlyphSpec, backupFonts );
 	p->retain();
 	return static_cast<Object*>(p.rawPtr());
 }
