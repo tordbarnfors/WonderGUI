@@ -116,7 +116,6 @@ namespace wax
 
 		//.____ Shaping _______________________________________________________
 
-		int			shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 
@@ -222,6 +221,7 @@ namespace wax
 			FontFeature		features[16];
 		};
 
+		int					_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 		bool				_isShapedFrom( const ShapeSpec& spec ) const;
 
 		ShapedFrom			m_shapedFrom;

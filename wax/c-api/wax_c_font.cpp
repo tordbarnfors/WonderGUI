@@ -101,30 +101,20 @@ static ShapeSpec toShapeSpec( const wax_shapeSpec * pSpec )
 static_assert( sizeof(wax_shapedGlyph) == sizeof(ShapedGlyph), "wax_shapedGlyph must match ShapedGlyph" );
 static_assert( sizeof(wax_shapeCursor) == sizeof(ShapeCursor), "wax_shapeCursor must match ShapeCursor" );
 
-int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs)
-{
-	int total = 0;
-	int nbGlyphs = getPtr(font)->shape( toShapeSpec(pSpec), firstGlyph, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, total );
-	if( pTotalGlyphs )
-		* pTotalGlyphs = total;
-	return nbGlyphs;
-}
-
-
 void wax_initShapeCursor(wax_shapeCursor * pCursor)
 {
 	* reinterpret_cast<ShapeCursor*>(pCursor) = ShapeCursor();
 }
 
 
-int wax_shapeWithFallback(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk)
+int wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk)
 {
 	ShapeCursor& cursor = * reinterpret_cast<ShapeCursor*>(pCursor);
 	if( cursor.segmentBegin == 0 && cursor.segmentEnd == 0 && cursor.pFont == nullptr && cursor.segmentGlyphs == 0 )
 		cursor = ShapeCursor();									// Zeroed by C code.
 
 	GlyphChunk chunk;
-	bool bMore = getPtr(font)->shapeWithFallback( toShapeSpec(pSpec), cursor, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, chunk );
+	bool bMore = getPtr(font)->shape( toShapeSpec(pSpec), cursor, reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, chunk );
 
 	pChunk->font		= static_cast<Object*>(chunk.pFont);
 	pChunk->begin		= chunk.begin;

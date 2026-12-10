@@ -57,7 +57,6 @@ namespace wg
 
 		//.____ Shaping _______________________________________________________
 
-		int			shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 
 		//.____ Misc ___________________________________________________________
 
@@ -69,6 +68,8 @@ namespace wg
 
 	protected:
 		PluginFont( wax_obj cFont, Font * pBackupFont );
+
+		int			_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs ) override;
 		~PluginFont();
 
 		wax_obj		m_cFont;

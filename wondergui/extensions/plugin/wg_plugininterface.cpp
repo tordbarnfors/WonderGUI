@@ -182,6 +182,34 @@ struct wg_c_calls_body
 	wg_unicode_calls			unicode;
 };
 
+// Shaping with a font of the host without its backup fonts, as plugins do the fallback.
+
+namespace fontshaping
+{
+	using namespace wax;
+
+	static int shapeGlyphs(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs)
+	{
+		ShapeSpec spec;
+		spec.begin			= pSpec->begin;
+		spec.bRightToLeft	= pSpec->bRightToLeft != 0;
+		spec.end			= pSpec->end;
+		spec.language		= pSpec->language;
+		spec.nbFeatures		= pSpec->nbFeatures;
+		spec.pFeatures		= reinterpret_cast<const FontFeature*>(pSpec->pFeatures);
+		spec.script			= pSpec->script;
+		spec.size			= pSpec->size;
+		spec.text			= std::string_view( pSpec->text, pSpec->textLength );
+
+		int total = 0;
+		int nbGlyphs = FontShaping::shapeGlyphs( static_cast<Font*>(reinterpret_cast<Object*>(font)), spec, firstGlyph,
+												 reinterpret_cast<ShapedGlyph*>(pGlyphs), maxGlyphs, total );
+		if( pTotalGlyphs )
+			* pTotalGlyphs = total;
+		return nbGlyphs;
+	}
+}
+
 // The rules of Unicode of the host. They touch nothing shared, so they don't take the lock.
 
 namespace unicode
@@ -303,7 +331,7 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->font.getGlyphAdvance				= LOCKED(wax_getGlyphAdvance);
 	pBody->font.getKerning					= LOCKED(wax_getKerning);
 	pBody->font.getGlyphBitmap				= LOCKED(wax_getGlyphBitmap);
-	pBody->font.shapeText					= LOCKED(wax_shapeText);
+	pBody->font.shapeGlyphs					= LOCKED(fontshaping::shapeGlyphs);
 	pBody->font.createSurfaceFromGlyph		= LOCKED(wax_createSurfaceFromGlyph);
 
 

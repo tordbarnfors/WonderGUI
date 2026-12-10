@@ -579,7 +579,7 @@ namespace wg
 			{
 				size_t at = shaping.glyphs.size();
 				shaping.glyphs.resize( at + room );
-				bool bMore = attr.pFont->shapeWithFallback( spec, cursor, shaping.glyphs.data() + at, room, chunk );
+				bool bMore = attr.pFont->shape( spec, cursor, shaping.glyphs.data() + at, room, chunk );
 				shaping.glyphs.resize( at + chunk.nbGlyphs );
 				if( !bMore )
 					break;

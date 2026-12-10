@@ -91,9 +91,9 @@ namespace wg
 		return PluginCalls::font->getKerning(m_cFont, left, right, size);
 	}
 
-	//____ shape() ____________________________________________________________
+	//____ _shapeGlyphs() ____________________________________________________
 
-	int PluginFont::shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int PluginFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
 	{
 		totalGlyphs = 0;
 		if( spec.end <= spec.begin )
@@ -111,7 +111,7 @@ namespace wg
 		cSpec.text			= spec.text.data();
 		cSpec.textLength	= int(spec.text.size());
 
-		return PluginCalls::font->shapeText(m_cFont, &cSpec, firstGlyph, reinterpret_cast<wax_shapedGlyph*>(pGlyphs), maxGlyphs, &totalGlyphs);
+		return PluginCalls::font->shapeGlyphs(m_cFont, &cSpec, firstGlyph, reinterpret_cast<wax_shapedGlyph*>(pGlyphs), maxGlyphs, &totalGlyphs);
 	}
 
 	//____ nbGlyphs() __________________________________________________________

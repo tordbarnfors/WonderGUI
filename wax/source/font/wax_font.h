@@ -159,7 +159,7 @@ namespace wax
 
 	//____ ShapeCursor ______________________________________________________
 	/**
-		Where Font::shapeWithFallback() goes on in its next call. Starts at the
+		Where Font::shape() goes on in its next call. Starts at the
 		beginning when default constructed. Only valid for the same ShapeSpec, with
 		its text unchanged, and the same font.
 	*/
@@ -176,7 +176,7 @@ namespace wax
 
 	//____ GlyphChunk _________________________________________________________
 	/**
-		Glyphs of one font that Font::shapeWithFallback() wrote to the buffer of the caller.
+		Glyphs of one font that Font::shape() wrote to the buffer of the caller.
 
 		The glyphs of the characters from begin to end can come in more than one chunk
 		if they don't fit in the buffer.
@@ -207,7 +207,7 @@ namespace wax
 	 * glyphs one to one and add kerning.
 	 *
 	 * A font can have a backup font, which has a backup font of its own and so on.
-	 * shapeWithFallback() and fontFor() look for glyphs in the backup fonts when
+	 * shape() and fontFor() look for glyphs in the backup fonts when
 	 * the font itself has none for a character. The other methods only look in
 	 * the font itself.
 	 *
@@ -217,7 +217,7 @@ namespace wax
 	 *		ShapedGlyph	glyphs[64];
 	 *		ShapeCursor	cursor;
 	 *		GlyphChunk	chunk;
-	 *		while( pFont->shapeWithFallback( spec, cursor, glyphs, 64, chunk ) )
+	 *		while( pFont->shape( spec, cursor, glyphs, 64, chunk ) )
 	 *			...draw chunk.nbGlyphs glyphs with chunk.pFont, left to right...
 	 *
 	 * The glyphs come in display order, left to right, also for right-to-left text.
@@ -247,18 +247,10 @@ namespace wax
 
 		//.____ Shaping _______________________________________________________
 
-		// Shapes the characters from spec.begin to spec.end with this font only, glyph 0 for those it
-		// has none for, and writes the glyphs from number firstGlyph on, as many whole clusters as fit
-		// in maxGlyphs. Returns the number written and sets totalGlyphs to the number of all. Call
-		// with maxGlyphs 0 to know how many there are. A call with firstGlyph above 0 goes on from
-		// the previous one, which the font may have kept, so the text must not have changed.
-
-		virtual int				shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs );
-
 		// Shapes with this font and its backup fonts. Writes the next glyphs of one font that fit
 		// in maxGlyphs to pGlyphs and tells which in chunk. Returns false when all are written.
 
-		bool					shapeWithFallback( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk );
+		bool					shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk );
 
 		Font *					fontFor( char32_t character, GlyphId& glyph );	///< @brief First of the font and its backup fonts with a glyph for character, or null.
 
@@ -273,14 +265,41 @@ namespace wax
 		static const char32_t	c_missingGlyphChar = 0x25A1;	///< WHITE SQUARE, shown for characters that no font has.
 
 	protected:
+		friend class FontShaping;
+
 		Font( Font * pBackupFont ) : m_pBackupFont(pBackupFont) {}
 		virtual ~Font() {}
+
+		// What a font of its own implements for shape(). Shapes the characters from spec.begin to
+		// spec.end with this font only, glyph 0 for those it has none for, and writes the glyphs from
+		// number firstGlyph on, as many whole clusters as fit in maxGlyphs, or part of a cluster if
+		// not even one fits. Returns the number written and sets totalGlyphs to the number of all.
+		// A call with firstGlyph above 0 goes on from the previous one, which the font may have
+		// kept, so the text has not changed. The default maps characters to glyphs one to one.
+
+		virtual int		_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs );
 
 		Font *			_clusterFont( std::string_view text, int begin, int end, Font * pPrevFont );
 		int				_segmentEnd( const ShapeSpec& spec, int begin, int limit, Font * pPrevFont, Font *& pFont );
 		Font *			_missingGlyph( GlyphId& glyph );
 
 		Font_p			m_pBackupFont;
+	};
+
+	//____ FontShaping ________________________________________________________
+	/**
+		Reaches the shaping of a font without its backup fonts, for code that passes it on,
+		like the plugin interface, whose plugins do the fallback on their side. Not for
+		applications, which use Font::shape().
+	*/
+
+	class FontShaping
+	{
+	public:
+		static int	shapeGlyphs( Font * pFont, const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+		{
+			return pFont->_shapeGlyphs( spec, firstGlyph, pGlyphs, maxGlyphs, totalGlyphs );
+		}
 	};
 
 } // namespace wax

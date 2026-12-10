@@ -62,7 +62,7 @@ Steps:
      FreeType, hinted like the bitmaps, and adds the positioning of the font to them. Kerning
      smaller than half a pixel is lost, as it was with `FT_Get_Kerning()`.
    - **Fonts without shaping identify glyphs by their character** (`BitmapFont`, `SysFont`).
-   - **Fallback:** `shapeWithFallback()` picks the first font of the chain with glyphs for all
+   - **Fallback:** `shape()` picks the first font of the chain with glyphs for all
      characters of a grapheme cluster, default ignorable ones aside. Whitespace stays with the
      font before it, and a cluster no font has gets the missing glyph (U+25A1, else `?`).
      `fontFor()` does the same for single characters, for code that doesn't shape.
@@ -84,10 +84,12 @@ Steps:
      `Unicode::bidiLevels()` gives text without right-to-left characters or directional controls
      level 0 at once, without SheenBidi, which allocates.
    - **Shaping writes to a buffer of the caller** (Tord, 2026-12-09), so that drawing text
-     allocates nothing, which a vector in the API would have built in. `Font::shape()` writes the
-     glyphs from a given glyph number on, as many whole clusters as fit, and tells the total;
-     `shapeWithFallback()` goes on from a `ShapeCursor`, one font per call, and says which in a
-     `GlyphChunk`. Going on by glyph number rather than by text position needs no safe places to
+     allocates nothing, which a vector in the API would have built in. `Font::shape()` goes on
+     from a `ShapeCursor`, writes the glyphs of one font per call, as many whole clusters as fit,
+     and says which font in a `GlyphChunk`. It always uses the backup fonts (Tord, 2026-12-10):
+     a font without them has none to use, so a second call without fallback isn't needed. What
+     a font implements is the protected `_shapeGlyphs()`, for its own glyphs from a glyph number
+     on; `FontShaping` reaches it for the plugin interface, as plugins do fallback themselves. Going on by glyph number rather than by text position needs no safe places to
      break the text, and `FreeTypeFont` keeps its last shaping in its HarfBuzz buffer, so a text
      is shaped once however small the buffer is. Shaping another text with the same font in
      between costs shaping again, not correctness. `Unicode::scriptRuns()` writes to an array the

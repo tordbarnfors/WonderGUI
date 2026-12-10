@@ -242,13 +242,13 @@ namespace wax
 		return true;
 	}
 
-	//____ shape() ____________________________________________________________
+	//____ _shapeGlyphs() ______________________________________________________
 
 	// Shapes with HarfBuzz into the buffer of the font and copies glyphs from there. A call
 	// going on from the previous one copies from what is still in the buffer, if nothing
 	// else was shaped with the font since.
 
-	int FreeTypeFont::shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int FreeTypeFont::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
 	{
 		totalGlyphs = 0;
 		if( spec.end <= spec.begin )

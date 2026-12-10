@@ -88,14 +88,14 @@ namespace wax
 		return nullptr;
 	}
 
-	//____ shape() ____________________________________________________________
+	//____ _shapeGlyphs() ______________________________________________________
 
 	// For fonts that don't shape: one glyph per character, with the kerning against the
 	// next character added to its advance. Spaces get the whitespace advance and no glyph,
 	// as do other space characters the font has no glyph for. Each glyph is its own
 	// cluster, so any number of them fits, and nothing is kept between calls.
 
-	int Font::shape( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
+	int Font::_shapeGlyphs( const ShapeSpec& spec, int firstGlyph, ShapedGlyph * pGlyphs, int maxGlyphs, int& totalGlyphs )
 	{
 		int total = 0;
 		for( int ofs = spec.begin ; ofs < spec.end ; total++ )
@@ -313,7 +313,7 @@ namespace wax
 		return pFont;
 	}
 
-	//____ shapeWithFallback() ________________________________________________
+	//____ shape() ____________________________________________________________
 
 	/*
 		Shapes with this font and its backup fonts. The font is chosen for each grapheme
@@ -328,7 +328,7 @@ namespace wax
 		a cluster depends on those before it.
 	*/
 
-	bool Font::shapeWithFallback( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk )
+	bool Font::shape( const ShapeSpec& spec, ShapeCursor& cursor, ShapedGlyph * pGlyphs, int maxGlyphs, GlyphChunk& chunk )
 	{
 		chunk.nbGlyphs = 0;
 		if( spec.end <= spec.begin || maxGlyphs <= 0 )
@@ -396,7 +396,7 @@ namespace wax
 			Font * pChunkFont = cursor.pFont;
 
 			if( cursor.pFont )
-				nbGlyphs = cursor.pFont->shape( sub, cursor.glyphsDone, pGlyphs, maxGlyphs, cursor.segmentGlyphs );
+				nbGlyphs = cursor.pFont->_shapeGlyphs( sub, cursor.glyphsDone, pGlyphs, maxGlyphs, cursor.segmentGlyphs );
 			else
 			{
 				// A missing glyph for each cluster.

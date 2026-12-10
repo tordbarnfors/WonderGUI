@@ -107,7 +107,8 @@ static int allocationsIn( F&& f )
 //____ Shaping into vectors ___________________________________________________
 
 // The tests look at all glyphs of a text at once, so they shape into vectors, a few
-// glyphs at a time to also try the shaping that goes on in more calls.
+// glyphs at a time to also try the shaping that goes on in more calls. shapeAll() shapes
+// with the font and its backup fonts, shapeGlyphsAll() with the font alone.
 
 struct GlyphRun
 {
@@ -117,14 +118,14 @@ struct GlyphRun
 };
 
 template<class F>
-static void shapeAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, int bufferSize = 7 )
+static void shapeGlyphsAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, int bufferSize = 7 )
 {
 	std::vector<ShapedGlyph> buffer( bufferSize );
 	int done = 0;
 	int total = 0;
 	do
 	{
-		int n = pFont->shape( spec, done, buffer.data(), bufferSize, total );
+		int n = FontShaping::shapeGlyphs( &*pFont, spec, done, buffer.data(), bufferSize, total );
 		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + n );
 		done += n;
 		if( n == 0 )
@@ -133,12 +134,12 @@ static void shapeAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& 
 }
 
 template<class F>
-static void shapeWithFallbackAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs, int bufferSize = 7 )
+static void shapeAll( F pFont, const ShapeSpec& spec, std::vector<ShapedGlyph>& glyphs, std::vector<GlyphRun>& runs, int bufferSize = 7 )
 {
 	std::vector<ShapedGlyph> buffer( bufferSize );
 	ShapeCursor	cursor;
 	GlyphChunk	chunk;
-	while( pFont->shapeWithFallback( spec, cursor, buffer.data(), bufferSize, chunk ) )
+	while( pFont->shape( spec, cursor, buffer.data(), bufferSize, chunk ) )
 	{
 		int first = int(glyphs.size());
 		glyphs.insert( glyphs.end(), buffer.begin(), buffer.begin() + chunk.nbGlyphs );
@@ -1234,7 +1235,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 		spec.end = int(text.size());
 		spec.size = size;
 		spec.bRightToLeft = bRightToLeft;
-		shapeAll( pFont, spec, glyphs );
+		shapeGlyphsAll( pFont, spec, glyphs );
 	};
 
 	// Kerning from GPOS pulls V closer to A. Positions are whole pixels, so at a size
@@ -1280,7 +1281,7 @@ bool TextSystemTest::shapingTest(std::ostream& output)
 	spec.end = 6;
 	spec.size = 16*64;
 	spec.bRightToLeft = true;
-	shapeAll( pArabic, spec, glyphs );
+	shapeGlyphsAll( pArabic, spec, glyphs );
 	TEST_ASSERT( glyphs.size() == 1 && glyphs[0].cluster == 4 );
 	TEST_ASSERT( glyphs[0].id != pArabic->glyphId(0x062A) );
 
@@ -1309,7 +1310,7 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 		spec.end = int(text.size());
 		spec.size = 16*64;
 		spec.bRightToLeft = bRightToLeft;
-		shapeWithFallbackAll( pLatin, spec, glyphs, runs );
+		shapeAll( pLatin, spec, glyphs, runs );
 	};
 
 	// Hebrew from the backup font, the space stays with the Latin before it.
@@ -1380,7 +1381,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.end = int(str.size());
 		spec.size = size;
 		spec.bRightToLeft = Unicode::hasUnicodeRules();		// Shaped as the layout shapes Arabic, left to right without bidi.
-		shapeWithFallbackAll( pFont, spec, glyphs, runs );
+		shapeAll( pFont, spec, glyphs, runs );
 
 		spx w = 0;
 		for( auto& g : glyphs )
@@ -1418,7 +1419,7 @@ bool TextSystemTest::shapedLayoutTest(std::ostream& output)
 		spec.text = "office";
 		spec.end = 6;
 		spec.size = size;
-		shapeWithFallbackAll( pFont, spec, glyphs, runs );
+		shapeAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs.size() < 6 );			// The font has a ligature.
 
 		spx prevX = -1;
@@ -1803,7 +1804,7 @@ bool TextSystemTest::colorGlyphTest(std::ostream& output)
 		spec.text = str;
 		spec.end = int(str.size());
 		spec.size = 20*64;
-		shapeWithFallbackAll( pFont, spec, glyphs, runs );
+		shapeAll( pFont, spec, glyphs, runs );
 		return runs.size() == 1 ? runs[0].pFont : nullptr;
 	};
 
@@ -1932,7 +1933,7 @@ bool TextSystemTest::fontFeatureTest(std::ostream& output)
 		spec.size = 20*64;
 		spec.nbFeatures = int(f.size());
 		spec.pFeatures = f.data();
-		shapeAll( pFont, spec, glyphs );
+		shapeGlyphsAll( pFont, spec, glyphs );
 		return int(glyphs.size());
 	};
 
@@ -2023,7 +2024,7 @@ bool TextSystemTest::variableFontTest(std::ostream& output)
 		spec.text = "m";
 		spec.end = 1;
 		spec.size = size;
-		shapeAll( pFont, spec, glyphs );
+		shapeGlyphsAll( pFont, spec, glyphs );
 		return glyphs.size() == 1 ? glyphs[0].advance : 0;
 	};
 
@@ -2143,7 +2144,7 @@ bool TextSystemTest::spaceTest(std::ostream& output)
 		spec.text = pText;
 		spec.end = int(strlen(pText));
 		spec.size = 14*64;
-		shapeWithFallbackAll( pSys, spec, glyphs, runs );
+		shapeAll( pSys, spec, glyphs, runs );
 
 		TEST_ASSERT( runs.size() == 1 && runs[0].pFont == pSys );
 		TEST_ASSERT( glyphs.size() == 3 );
@@ -2768,14 +2769,14 @@ bool TextSystemTest::lineMeasureTest(std::ostream& output)
 		spec.text = av;
 		spec.end = 2;
 		spec.size = size;
-		shapeWithFallbackAll( pFont, spec, glyphs, runs );
+		shapeAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs.size() == 2 );
 		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// A and V are kerned.
 		av = "VA";
 		spec.text = av;
 		glyphs.clear();
 		runs.clear();
-		shapeWithFallbackAll( pFont, spec, glyphs, runs );
+		shapeAll( pFont, spec, glyphs, runs );
 		TEST_ASSERT( glyphs[0].advance < pFont->advance(glyphs[0].id, size) );		// And V and A.
 
 		std::string word;
@@ -2847,22 +2848,22 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 
 		std::vector<ShapedGlyph> whole, wholeOwn;
 		std::vector<GlyphRun> wholeRuns;
-		shapeWithFallbackAll( pFont, spec, whole, wholeRuns, 1000 );
-		shapeAll( pFont, spec, wholeOwn, 1000 );
+		shapeAll( pFont, spec, whole, wholeRuns, 1000 );
+		shapeGlyphsAll( pFont, spec, wholeOwn, 1000 );
 		TEST_ASSERT( !whole.empty() );
 
 		for( int bufferSize : { 1, 2, 3, 5, 8, 13 } )
 		{
 			std::vector<ShapedGlyph> glyphs;
 			std::vector<GlyphRun> runs;
-			shapeWithFallbackAll( pFont, spec, glyphs, runs, bufferSize );
+			shapeAll( pFont, spec, glyphs, runs, bufferSize );
 			TEST_ASSERT( same(glyphs, whole) );
 			TEST_ASSERT( runs.size() == wholeRuns.size() );
 			for( size_t i = 0 ; i < runs.size() ; i++ )
 				TEST_ASSERT( runs[i].pFont == wholeRuns[i].pFont && runs[i].begin == wholeRuns[i].begin && runs[i].end == wholeRuns[i].end );
 
 			std::vector<ShapedGlyph> own;
-			shapeAll( pFont, spec, own, bufferSize );
+			shapeGlyphsAll( pFont, spec, own, bufferSize );
 			TEST_ASSERT( same(own, wholeOwn) );
 		}
 	}
@@ -2879,7 +2880,7 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 
 		std::vector<ShapedGlyph> whole;
 		std::vector<GlyphRun> runs;
-		shapeWithFallbackAll( pFont, spec, whole, runs, 1000 );
+		shapeAll( pFont, spec, whole, runs, 1000 );
 
 		wax_shapeSpec cSpec = {};
 		cSpec.bRightToLeft = 1;
@@ -2893,7 +2894,7 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 		wax_shapedGlyph buffer[3];
 		wax_glyphChunk chunk;
 		std::vector<ShapedGlyph> glyphs;
-		while( wax_shapeWithFallback( static_cast<Object*>(pFont.rawPtr()), &cSpec, &cursor, buffer, 3, &chunk ) )
+		while( wax_shapeText( static_cast<Object*>(pFont.rawPtr()), &cSpec, &cursor, buffer, 3, &chunk ) )
 		{
 			auto p = reinterpret_cast<const ShapedGlyph*>(buffer);
 			glyphs.insert( glyphs.end(), p, p + chunk.nbGlyphs );
@@ -2913,14 +2914,14 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 
 		int total = -1;
 		ShapedGlyph glyphs[3];
-		TEST_ASSERT( pFont->shape( spec, 0, glyphs, 0, total ) == 0 );			// How many, without glyphs.
+		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 0, glyphs, 0, total ) == 0 );			// How many, without glyphs.
 		TEST_ASSERT( total == 3 );
 
-		TEST_ASSERT( pFont->shape( spec, 0, glyphs, 2, total ) == 1 );			// The x, not the q without its mark.
-		TEST_ASSERT( pFont->shape( spec, 1, glyphs, 2, total ) == 2 );
+		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 0, glyphs, 2, total ) == 1 );			// The x, not the q without its mark.
+		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 1, glyphs, 2, total ) == 2 );
 		TEST_ASSERT( glyphs[0].cluster == 1 && glyphs[1].cluster == 1 );
 
-		TEST_ASSERT( pFont->shape( spec, 1, glyphs, 1, total ) == 1 );			// A cluster that doesn't fit is split.
+		TEST_ASSERT( FontShaping::shapeGlyphs( pFont, spec, 1, glyphs, 1, total ) == 1 );			// A cluster that doesn't fit is split.
 	}
 
 	// Shaping another text with the same font between calls doesn't change what comes.
@@ -2940,13 +2941,13 @@ bool TextSystemTest::chunkedShapingTest(std::ostream& output)
 		specB.bRightToLeft = true;
 
 		std::vector<ShapedGlyph> whole;
-		shapeAll( pFont, specA, whole, 1000 );
+		shapeGlyphsAll( pFont, specA, whole, 1000 );
 
 		ShapedGlyph buffer[64];
 		int total;
-		int n = pFont->shape( specA, 0, buffer, 4, total );
-		pFont->shape( specB, 0, buffer + 32, 32, total );
-		int n2 = pFont->shape( specA, n, buffer + n, 64 - n, total );
+		int n = FontShaping::shapeGlyphs( pFont, specA, 0, buffer, 4, total );
+		FontShaping::shapeGlyphs( pFont, specB, 0, buffer + 32, 32, total );
+		int n2 = FontShaping::shapeGlyphs( pFont, specA, n, buffer + n, 64 - n, total );
 
 		std::vector<ShapedGlyph> parts( buffer, buffer + n + n2 );
 		TEST_ASSERT( same(parts, whole) );
@@ -3175,7 +3176,7 @@ bool TextSystemTest::allocationTest(std::ostream& output)
 		ShapedGlyph glyphs[16];
 		ShapeCursor cursor;
 		GlyphChunk chunk;
-		while( pFont->shapeWithFallback( spec, cursor, glyphs, 16, chunk ) );
+		while( pFont->shape( spec, cursor, glyphs, 16, chunk ) );
 	});
 	TEST_ASSERT( shapingAllocations == 0 );
 

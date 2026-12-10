@@ -74,7 +74,7 @@ namespace wg
 			ShapeCursor	cursor;
 			GlyphChunk	chunk;
 
-			while( attr.pFont->shapeWithFallback( spec, cursor, glyphs, 32, chunk ) )
+			while( attr.pFont->shape( spec, cursor, glyphs, 32, chunk ) )
 			{
 				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
 				{
@@ -131,7 +131,7 @@ namespace wg
 			ShapeCursor	cursor;
 			GlyphChunk	chunk;
 
-			while( attr.pFont->shapeWithFallback( spec, cursor, glyphs, 32, chunk ) )
+			while( attr.pFont->shape( spec, cursor, glyphs, 32, chunk ) )
 			{
 				for( int i = 0 ; i < chunk.nbGlyphs ; i++ )
 					width += glyphs[i].advance;

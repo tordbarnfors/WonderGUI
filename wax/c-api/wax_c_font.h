@@ -134,17 +134,11 @@ extern "C" {
 
 	//____ Shaping ______________________________________________________________
 
-	// Shapes with the font itself, without backup fonts, and writes glyphs from firstGlyph on,
-	// as many whole clusters as fit in maxGlyphs. Returns the number written and sets
-	// *pTotalGlyphs to the number of all. See Font::shape().
-
-	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int * pTotalGlyphs);
-
-	// Shapes with the font and its backup fonts, the next glyphs of one font at a time.
-	// Returns 0 when all are written. See Font::shapeWithFallback().
+	// Shapes with the font and its backup fonts, the next glyphs of one font that fit in
+	// maxGlyphs at a time. Returns 0 when all are written. See Font::shape().
 
 	WAX_EXPORT void			wax_initShapeCursor(wax_shapeCursor * pCursor);
-	WAX_EXPORT int			wax_shapeWithFallback(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk);
+	WAX_EXPORT int			wax_shapeText(wax_obj font, const wax_shapeSpec * pSpec, wax_shapeCursor * pCursor, wax_shapedGlyph * pGlyphs, int maxGlyphs, wax_glyphChunk * pChunk);
 
 	//____ Misc _________________________________________________________________
 

@@ -696,8 +696,9 @@ if( pGlyphFont )
 }
 ```
 
-Text that may need shaping goes through `shapeWithFallback()` instead, which picks a font for
-each grapheme cluster and writes positioned glyphs to a buffer of the caller, one font at a time.
+Text that may need shaping goes through `shape()` instead, which picks a font for each grapheme
+cluster among the font and its backup fonts and writes positioned glyphs to a buffer of the
+caller, one font at a time.
 It allocates nothing: what doesn't fit is had in more calls, so a buffer on the stack does for any
 text. `NumberLayout` does so.
 
@@ -705,16 +706,17 @@ text. `NumberLayout` does so.
 ShapedGlyph	glyphs[64];
 ShapeCursor	cursor;
 GlyphChunk	chunk;
-while( pFont->shapeWithFallback( spec, cursor, glyphs, 64, chunk ) )
+while( pFont->shape( spec, cursor, glyphs, 64, chunk ) )
 {
 	// chunk.nbGlyphs glyphs of chunk.pFont, left to right.
 }
 ```
 
 A `Font` subclass of your own implements `metrics()`, `glyphId()`, `advance()`, `kerning()`,
-`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. `shape( spec, firstGlyph, pGlyphs, maxGlyphs,
-totalGlyphs )` has a default that maps characters to glyphs one to one. An implementation of its
-own writes glyphs from `firstGlyph` on, whole clusters that fit in `maxGlyphs`, and tells the total.
+`glyphBitmap()`, `nbGlyphs()` and `isMonospace()`. The protected `_shapeGlyphs( spec, firstGlyph,
+pGlyphs, maxGlyphs, totalGlyphs )`, which `shape()` calls for each font, has a default that maps
+characters to glyphs one to one. An implementation of its own shapes with its font only and writes
+glyphs from `firstGlyph` on, whole clusters that fit in `maxGlyphs`, and tells the total.
 
 `NumberLayout` subclasses: `Segment::text` is a `std::string_view` into a buffer of the caller,
 and `_renderSegments()` and `_segmentsSizeBaseline()` take an array of segments and their number.
@@ -1230,8 +1232,8 @@ The font functions follow the C++ API (see [Fonts](#fonts)):
 | `wax_hasGlyph()`, `wax_hasGlyphs()` | `wax_getGlyphId()`, `wax_nbGlyphs()` |
 | `wax_createSurfaceFromGlyph(font, chr, ...)` | `wax_createSurfaceFromGlyph(font, glyphId, size, ...)` |
 
-New: `wax_shapeText()`, `wax_shapeWithFallback()` with `wax_shapeCursor` and `wax_glyphChunk`,
-`wax_initShapeCursor()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`,
+New: `wax_shapeText()`, which shapes with backup fonts like `Font::shape()`, with
+`wax_shapeCursor`, `wax_glyphChunk` and `wax_initShapeCursor()`, `wax_setPrinterFontSize()`, `wax_printerFontSize()`,
 `wax_getCacheSlotOfFormat()`, and `wax_useUnicodeText()` (`wax_c_unicodetext.h`, in the
 `unicodetext` extension).
 
