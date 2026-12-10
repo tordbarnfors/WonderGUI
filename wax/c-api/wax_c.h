@@ -36,6 +36,7 @@
 #include <wax_c_color.h>
 #include <wax_c_edgemap.h>
 #include <wax_c_edgemapfactory.h>
+#include <wax_c_edgemapfileinspector.h>
 #include <wax_c_edgemapreader.h>
 #include <wax_c_edgemapwriter.h>
 #include <wax_c_warpmap.h>

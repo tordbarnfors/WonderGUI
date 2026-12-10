@@ -155,10 +155,33 @@ namespace EdgemapFile
 	const uint32_t	c_tokenNone = Util::makeEndianSpecificToken( 'N','O','N','E' );
 	const uint32_t	c_tokenPositionFilter = Util::makeEndianSpecificToken( 'E','D','G','D' );
 
+	enum Section { Positions, ColorIndex, Palette, Rows, Bands, Tints, ExtraData };		// In the order of the file.
+
+	const int		c_entryBytes[c_nbSections] = { 4, 1, 8, 4, 8, 0, 1 };				// Of each entry decoded, 0 for Tints, which differ.
+	const int		c_messageRoom = 64;
+
 	inline EdgemapFileSection*			sections( EdgemapFileHeader& header ) { return &header.positions; }
 	inline const EdgemapFileSection*	sections( const EdgemapFileHeader& header ) { return &header.positions; }
 	inline int32_t*						sectionBytes( EdgemapFileHeader& header ) { return &header.positionBytes; }
 	inline const int32_t*				sectionBytes( const EdgemapFileHeader& header ) { return &header.positionBytes; }
+
+	// Where the data of a section begins, from the start of the file.
+
+	int			sectionOffset( const EdgemapFileHeader& header, int section );
+
+	// Reads the header at the start of a file of nBytes, as much of it as is stored, into header,
+	// in the byte order of the machine, with the default values of what is left out. Returns null,
+	// or what is wrong.
+
+	const char*	readHeader( const void * pFile, int nBytes, EdgemapFileHeader& header );
+
+	// Checks that a header is one that can be read, with dataBytes of data after it: that its
+	// sections are as their entries say, as far as can be told without decoding them, and are
+	// in the data. With bDecompressors, also that Base has a Decompressor for each compression.
+	// Returns null, or what is wrong, written into pMessage, which is to have room for
+	// c_messageRoom characters, where it says which compression.
+
+	const char*	checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecompressors, char * pMessage );
 
 	// Swaps the byte order of all but the identifier and the tokens. For big-endian machines,
 	// done to a header as it is read and before it is written.

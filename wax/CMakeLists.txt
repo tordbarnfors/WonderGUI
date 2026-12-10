@@ -119,6 +119,8 @@ set( SOURCES
 	source/edgemap/wax_edgemapfigure.h
 	source/edgemap/wax_edgemapfileheader.cpp
 	source/edgemap/wax_edgemapfileheader.h
+	source/edgemap/wax_edgemapfileinspector.cpp
+	source/edgemap/wax_edgemapfileinspector.h
 	source/edgemap/wax_edgemapoutline.cpp
 	source/edgemap/wax_edgemapoutline.h
 	source/edgemap/wax_edgemappolyline.cpp
@@ -178,6 +180,8 @@ set( SOURCES
 	c-api/wax_c_edgemap.h
 	c-api/wax_c_edgemapfactory.cpp
 	c-api/wax_c_edgemapfactory.h
+	c-api/wax_c_edgemapfileinspector.cpp
+	c-api/wax_c_edgemapfileinspector.h
 	c-api/wax_c_edgemapreader.cpp
 	c-api/wax_c_edgemapreader.h
 	c-api/wax_c_edgemapwriter.cpp

@@ -374,8 +374,11 @@ Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and Edgem
   doesn't have, as does `setEdgeColor()`: drawing looks colors up by them, and SoftBackend reads
   beyond its table of colors otherwise. Compressed data is trusted as far as the Decompressor
   goes, see KNOWN_ISSUES.md.
-- **Extra data is written, not read,** as for surfaces: it is at the end of the file, its bytes
-  in the header.
+- **Extra data is left by the reader, given by EdgemapFileInspector,** as for surfaces: it is at
+  the end of the file, its bytes in the header. The inspector also gives the blueprint and where
+  each section is, and checks a file as the reader does, but doesn't need a Decompressor until
+  `extraData()` is asked for. Unlike SurfaceFileInspector it takes the size of the file, or a
+  Blob, which it keeps.
 - **`readEdgemapFromMemory()` takes the size of the data,** unlike `readSurfaceFromMemory()`, so
   that a file cut short is found out.
 

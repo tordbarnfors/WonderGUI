@@ -6,6 +6,7 @@
 #include <wax_edgemapfigure.h>
 #include <wax_edgemapreader.h>
 #include <wax_edgemapwriter.h>
+#include <wax_edgemapfileinspector.h>
 #include <wax_tinttools.h>
 #include <wax_lzcompression.h>
 #include <wax_rlecompression.h>
@@ -161,6 +162,7 @@ EdgemapFileTest::EdgemapFileTest()
 	ADD_TEST(filterTest);
 	ADD_TEST(edgeColorsTest);
 	ADD_TEST(damagedTest);
+	ADD_TEST(inspectorTest);
 	ADD_TEST(cApiTest);
 }
 
@@ -569,6 +571,104 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 	return true;
 }
 
+//____ inspectorTest() ________________________________________________________
+//
+// What EdgemapFileInspector tells of a file is what was written: the blueprint, render edges,
+// where each section is and how it is stored, and the extra data, decompressed.
+
+bool EdgemapFileTest::inspectorTest(std::ostream& output)
+{
+	using Section = EdgemapFileInspector::Section;
+
+	auto pFactory = SoftEdgemapFactory::create();
+	auto pComplex = figureEdgemap(pFactory);
+	auto pSimple = simpleEdgemap(pFactory, true);
+
+	pComplex->setRenderEdges(7);
+
+	const char extra[] = "Extra data that is the same over and over, over and over, over and over.";
+
+	for (Edgemap* pEdgemap : { pComplex.rawPtr(), pSimple.rawPtr() })
+	{
+		int writer = 0;
+		for (auto& pWriter : writers())
+		{
+			auto pBlob = pWriter->writeEdgemapToBlob(pEdgemap, sizeof(extra), extra);
+			auto pInspector = EdgemapFileInspector::create(pBlob);
+			TEST_ASSERT(pInspector != nullptr);
+
+			const Edgemap::Blueprint bp = pInspector->edgemapBlueprint();
+			TEST_ASSERT(bp.size == pEdgemap->pixelSize() && bp.colors == pEdgemap->nbColors() && bp.layout == pEdgemap->layout() &&
+						bp.edges == pEdgemap->rowEdges() && bp.tiling == pEdgemap->isTiling());
+			TEST_ASSERT(pInspector->renderEdges() == pEdgemap->renderEdges() && pInspector->hasTints() == pEdgemap->hasTints() && pInspector->versionNumber() == 1);
+			TEST_ASSERT(pInspector->maxEdges() == (pEdgemap->layout() == Edgemap::Layout::Simple ? pEdgemap->rowEdges() : pEdgemap->maxEdges()));
+			TEST_ASSERT(pInspector->fileBytes() == int(pBlob->size()));
+
+			// Sections one after another, each padded, the last one ending the file.
+
+			const Edgemap::Content content = pEdgemap->content();
+			const bool bSimple = pEdgemap->layout() == Edgemap::Layout::Simple;
+
+			TEST_ASSERT(pInspector->sectionOffset(Section::Positions) == pInspector->header().headerBytes);
+			for (int i = 0; i < 6; i++)
+			{
+				const int bytes = pInspector->sectionBytes(Section(i));
+				TEST_ASSERT(pInspector->sectionOffset(Section(i + 1)) == pInspector->sectionOffset(Section(i)) + ((bytes + 3) & ~3));
+			}
+			TEST_ASSERT(pInspector->sectionOffset(Section::ExtraData) + ((pInspector->sectionBytes(Section::ExtraData) + 3) & ~3) == pInspector->fileBytes());
+
+			TEST_ASSERT(pInspector->sectionEntries(Section::Positions) == (bSimple ? pEdgemap->nbSamples() * pEdgemap->rowEdges() : content.nPositions));
+			TEST_ASSERT(pInspector->sectionEntries(Section::ColorIndex) == content.nEdgeColors && pInspector->sectionEntries(Section::Palette) == pEdgemap->nbColors());
+			TEST_ASSERT(pInspector->sectionEntries(Section::Rows) == (bSimple ? 0 : content.nRows) && pInspector->sectionEntries(Section::Bands) == (bSimple ? 0 : content.nBands));
+			TEST_ASSERT(pInspector->sectionEntries(Section::Tints) == (pEdgemap->hasTints() ? pEdgemap->nbColors() : 0));
+
+			TEST_ASSERT(pInspector->isSectionFiltered(Section::Positions) == (writer == 1 || writer == 2) && !pInspector->isSectionFiltered(Section::Palette));
+			TEST_ASSERT(pInspector->isSectionCompressed(Section::Positions) == (writer >= 2) && pInspector->isExtraDataCompressed() == (writer == 3));
+			TEST_ASSERT(pInspector->sectionBytes(Section::ExtraData) == (writer == 3 ? pInspector->sectionBytes(Section::ExtraData) : int(sizeof(extra))));
+
+			// The extra data, decompressed, also from the file in memory.
+
+			auto pExtra = pInspector->extraData();
+			TEST_ASSERT(pExtra && pExtra->size() == int(sizeof(extra)) && std::memcmp(pExtra->data(), extra, sizeof(extra)) == 0);
+			TEST_ASSERT(pInspector->extraDataBytes() == int(sizeof(extra)) && pInspector->extraDataOffset() == pInspector->sectionOffset(Section::ExtraData));
+
+			auto pInMemory = EdgemapFileInspector::create(pBlob->data(), int(pBlob->size()));
+			pExtra = pInMemory ? pInMemory->extraData() : nullptr;
+			TEST_ASSERT(pExtra && std::memcmp(pExtra->data(), extra, sizeof(extra)) == 0);
+
+			writer++;
+		}
+	}
+
+	// No extra data, and files that are not as they should be.
+
+	auto pPlain = EdgemapWriter::create()->writeEdgemapToBlob(pComplex);
+	TEST_ASSERT(EdgemapFileInspector::create(pPlain)->extraData() == nullptr);
+
+	{
+		ErrorCounter errors;
+		TEST_ASSERT(EdgemapFileInspector::create(pPlain->data(), int(pPlain->size()) - 1) == nullptr && errors.nErrors == 1);
+		TEST_ASSERT(EdgemapFileInspector::create(pPlain->data(), 40) == nullptr && errors.nErrors == 2);
+		TEST_ASSERT(EdgemapFileInspector::create(nullptr) == nullptr && errors.nErrors == 3);
+	}
+
+	// A compression without a Decompressor: inspected, but neither read nor decompressed.
+
+	{
+		auto pBlob = EdgemapWriter::create()->writeEdgemapToBlob(pComplex, sizeof(extra), extra);
+		auto p = (uint8_t*) pBlob->data();
+		std::memcpy(p + 48 + 6 * 16 + 8, "ZZZZ", 4);
+
+		ErrorCounter errors;
+		auto pInspector = EdgemapFileInspector::create(pBlob);
+		TEST_ASSERT(pInspector && pInspector->isExtraDataCompressed() && errors.nErrors == 0);
+		TEST_ASSERT(pInspector->extraData() == nullptr && errors.nErrors == 1);
+		TEST_ASSERT(EdgemapReader::create()->readEdgemapFromBlob(pBlob) == nullptr && errors.nErrors == 2);
+	}
+
+	return true;
+}
+
 //____ cApiTest() _____________________________________________________________
 
 bool EdgemapFileTest::cApiTest(std::ostream& output)
@@ -590,6 +690,19 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 
 	wax_edgemapReaderBP readerBP = { handle(pFactory) };
 	wax_obj reader = wax_createEdgemapReader(&readerBP);
+
+	wax_obj inspector = wax_createEdgemapFileInspectorFromBlob(blob);
+	TEST_ASSERT(inspector != nullptr);
+
+	const wax_edgemapBP bp = wax_edgemapFileBlueprint(inspector);
+	TEST_ASSERT(bp.colors == pEdgemap->nbColors() && bp.size.w == pEdgemap->pixelSize().w && bp.size.h == pEdgemap->pixelSize().h && bp.layout == WAX_EDGEMAPLAYOUT_COMPLEX);
+	TEST_ASSERT(wax_edgemapFileBytes(inspector) == int(pBlob->size()) && wax_isEdgemapFileSectionFiltered(inspector, WAX_EDGEMAPFILESECTION_POSITIONS));
+	TEST_ASSERT(wax_edgemapFileSectionEntries(inspector, WAX_EDGEMAPFILESECTION_PALETTE) == pEdgemap->nbColors());
+
+	wax_obj extraBlob = wax_edgemapFileExtraData(inspector);
+	TEST_ASSERT(extraBlob && std::memcmp(static_cast<Blob*>(reinterpret_cast<Object*>(extraBlob))->data(), extra, sizeof(extra)) == 0);
+	wax_release(extraBlob);
+	wax_release(inspector);
 
 	wax_obj fromBlob = wax_readEdgemapFromBlob(reader, blob);
 	wax_obj fromMemory = wax_readEdgemapFromMemory(reader, (const char*) pBlob->data(), int(pBlob->size()));

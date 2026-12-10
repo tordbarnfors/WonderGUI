@@ -41,7 +41,7 @@ namespace wax
 	 *
 	 * The edgemap is made by the factory of the blueprint, or the default edgemap factory of
 	 * Base if there is none, and gets the colors, Tints, render edges and content of the file.
-	 * Extra data is left for the application to read.
+	 * Extra data is left for the application to read, see EdgemapFileInspector.
 	 *
 	 * A file is not trusted. All of it is checked before the edgemap is made, and what is not
 	 * as it should be is reported as an error, and nothing is returned. What a Decompressor
@@ -81,8 +81,6 @@ namespace wax
 		EdgemapReader( const Blueprint& bp );
 		virtual ~EdgemapReader() {}
 
-		bool			_readHeader( const char * pData, int nBytes, EdgemapFileHeader& header );
-		bool			_checkHeader( const EdgemapFileHeader& header, int dataBytes );
 		Edgemap_p		_createEdgemap( const EdgemapFileHeader& header, const char * pData );
 		bool			_error( const char * pMessage );
 

@@ -42,7 +42,7 @@ namespace wax
 	 *
 	 * An edgemap is written as it is kept: its blueprint, its colors and Tints, how many of
 	 * its edges are drawn and its content. Extra data of the application can be written with
-	 * it, which EdgemapReader leaves for the application to read.
+	 * it, which EdgemapReader leaves for the application to read, see EdgemapFileInspector.
 	 *
 	 * Nothing is filtered or compressed unless asked for. filterPositions has the positions
 	 * stored as how far each is from where it is predicted, which takes them to a quarter to a

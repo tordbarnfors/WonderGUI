@@ -57,6 +57,7 @@
 #include <wax_edgemapbox.h>
 #include <wax_edgemapshape.h>
 #include <wax_edgemapwave.h>
+#include <wax_edgemapfileinspector.h>
 #include <wax_edgemapreader.h>
 #include <wax_edgemapwriter.h>
 #include <wax_font.h>

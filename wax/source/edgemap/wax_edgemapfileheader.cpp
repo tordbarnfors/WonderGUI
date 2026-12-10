@@ -22,8 +22,11 @@
 #include <wax_edgemapfileheader.h>
 #include <wax_edgemap.h>
 #include <wax_tint.h>
+#include <wax_tinttools.h>
+#include <wax_base.h>
 
 #include <cstring>
+#include <climits>
 
 namespace wax
 {
@@ -126,6 +129,139 @@ namespace EdgemapFile
 		}
 
 		return int(p - pTint);
+	}
+
+	//____ readHeader() _____________________________________________________
+	/*
+		The header as stored, nBytes of it, little-endian, into a header that has the default
+		values of what is not stored, in the byte order of the machine.
+	*/
+
+	const char* readHeader( const void * pFile, int nBytes, EdgemapFileHeader& header )
+	{
+		const uint8_t * pData = (const uint8_t*) pFile;
+
+		if( !pData || nBytes < 8 )
+			return "Too little data for an edgemap file.";
+
+		uint32_t identifier;
+		std::memcpy( &identifier, pData, 4 );
+
+		if( identifier != Util::makeEndianSpecificToken( 'W','E','D','G' ) )
+			return "Not an edgemap file.";
+
+		const int headerBytes = uint8_t(pData[6]) | (uint8_t(pData[7]) << 8);
+
+		if( headerBytes < c_minHeaderBytes || headerBytes > int(sizeof(EdgemapFileHeader)) ||
+			(headerBytes - c_sectionsOffset) % int(sizeof(EdgemapFileSection)) != 0 )
+			return "Edgemap file has a header of a size it can't have.";
+
+		if( nBytes < headerBytes )
+			return "Edgemap file ends before its header does.";
+
+		header = EdgemapFileHeader();
+		std::memcpy( &header, pData, headerBytes );
+
+		if( WAX_IS_BIG_ENDIAN )
+			swapHeader( header );
+
+		return nullptr;
+	}
+
+	//____ checkHeader() ____________________________________________________
+	/*
+		That the header is one we read, that its sections are as their entries say, as far as can
+		be told without decoding them, and that dataBytes holds them.
+	*/
+
+	const char* checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecompressors, char * pMessage )
+	{
+		if( header.versionNumber != 1 )
+			return "Unsupported version of edgemap file.";
+
+		if( header.layout > uint8_t(Edgemap::Layout::Simple) )
+			return "Edgemap file has a layout that edgemaps don't have.";
+
+		const bool bSimple = header.layout == uint8_t(Edgemap::Layout::Simple);
+		const int storedSections = (header.headerBytes - c_sectionsOffset) / int(sizeof(EdgemapFileSection));
+
+		const EdgemapFileSection * pSections = sections(header);
+		const int32_t * pSectionBytes = sectionBytes(header);
+
+		int64_t totalBytes = 0;
+
+		for( int i = 0 ; i < c_nbSections ; i++ )
+		{
+			const EdgemapFileSection& section = pSections[i];
+			const int bytes = pSectionBytes[i];
+
+			if( i >= storedSections && bytes != 0 )
+				return "Edgemap file has data for a section that its header leaves out.";
+
+			if( bytes < 0 || (bytes & 3) != 0 || section.paddingBytes < 0 || section.paddingBytes > 3 || section.paddingBytes > bytes ||
+				section.entries < 0 || section.decompressMargin < 0 || (section.entries == 0) != (bytes == 0) )
+				return "Edgemap file has a section that doesn't add up.";
+
+			if( section.filter != c_tokenNone && !(i == Positions && section.filter == c_tokenPositionFilter) )
+				return "Edgemap file has a section with a filter it can't have.";
+
+			if( bDecompressors && section.compression != c_tokenNone && !Base::getDecompressor( section.compression ) )
+			{
+				const char msg[] = "Don't know how to decompress 'XXXX'.";
+				std::memcpy( pMessage, msg, sizeof(msg) );
+				std::memcpy( &pMessage[30], &section.compression, 4 );
+				return pMessage;
+			}
+
+			if( section.compression == c_tokenNone && section.filter == c_tokenNone && c_entryBytes[i] > 0 &&
+				int64_t(section.entries) * c_entryBytes[i] != bytes - section.paddingBytes )
+				return "Edgemap file has a section with another number of bytes than its entries take.";
+
+			if( section.filter == c_tokenPositionFilter && section.compression == c_tokenNone && section.entries > bytes - section.paddingBytes )
+				return "Edgemap file has fewer bytes of filtered positions than positions.";
+
+			if( int64_t(section.entries) * (c_entryBytes[i] > 0 ? c_entryBytes[i] : TintTools::c_maxSerializedTintBytes) > INT_MAX / 2 )
+				return "Edgemap file has a section with more entries than can be read.";
+
+			totalBytes += bytes;
+		}
+
+		if( totalBytes > dataBytes )
+			return "Edgemap file ends before its data does.";
+
+		const int nColors = pSections[Palette].entries;
+
+		if( nColors < 1 || nColors > Edgemap::maxColors() )
+			return "Edgemap file has a palette of more colors than an edgemap can have, or none.";
+
+		if( pSections[Tints].entries != 0 && pSections[Tints].entries != nColors )
+			return "Edgemap file has another number of Tints than colors.";
+
+		if( bSimple )
+		{
+			const int64_t nSamples = header.tiling ? int64_t(header.height) : int64_t(header.height) + 1;
+
+			if( header.maxEdges < 1 || pSections[Rows].entries != 0 || pSections[Bands].entries != 0 ||
+				pSections[ColorIndex].entries != header.maxEdges || int64_t(pSections[Positions].entries) != nSamples * header.maxEdges )
+				return "Edgemap file with Layout::Simple doesn't have one color and a sample of each row for each of its edges.";
+		}
+		else if( pSections[Rows].entries != header.height )
+			return "Edgemap file doesn't have an entry for each row.";
+
+		return nullptr;
+	}
+
+	//____ sectionOffset() __________________________________________________
+
+	int sectionOffset( const EdgemapFileHeader& header, int section )
+	{
+		int offset = header.headerBytes;
+		const int32_t * pBytes = sectionBytes(header);
+
+		for( int i = 0 ; i < section ; i++ )
+			offset += pBytes[i];
+
+		return offset;
 	}
 
 	//____ _walkPositions() ___________________________________________________

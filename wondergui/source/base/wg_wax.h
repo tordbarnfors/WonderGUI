@@ -206,6 +206,12 @@ namespace wg
 	using wax::EdgemapFileHeader;
 	using wax::EdgemapFileSection;
 
+	//____ wax_edgemapfileinspector.h ______________________________________________
+
+	using wax::EdgemapFileInspector_p;
+	using wax::EdgemapFileInspector_wp;
+	using wax::EdgemapFileInspector;
+
 	//____ wax_edgemapreader.h _____________________________________________________
 
 	using wax::EdgemapReader_p;
