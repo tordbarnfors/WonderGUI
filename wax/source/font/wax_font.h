@@ -194,7 +194,7 @@ namespace wax
 	 * and given in each call, so a font can be shared freely and has no state of
 	 * its own apart from caches.
 	 *
-	 * A font can have backup fonts, a list given when it is created, of up to 255. Glyphs
+	 * A font can have backup fonts, a list given when it is created, of up to 16. Glyphs
 	 * of the backup fonts are the glyphs of the font too, with the backup font told in
 	 * their GlyphId, so text is shaped and drawn with the one font: shape() takes each
 	 * character from the first of the font and its backup fonts that has it, and
@@ -262,10 +262,11 @@ namespace wax
 		virtual bool			isMonospace() = 0;				///< @brief Check if font is monospaced.
 		virtual bool			isMonochrome();					///< @brief Check if font is monochrome or multi-colored.
 
-		inline const std::vector<Font_p>& backupFonts() const { return m_backupFonts; }	///< @brief Fonts for characters this font has no glyphs for, the first first.
+		inline int				nbBackupFonts() const { return m_nbBackupFonts; }
+		inline Font_p			backupFont( int index ) const { return index >= 0 && index < m_nbBackupFonts ? m_backupFonts[index] : nullptr; }	///< @brief A font for characters this font has no glyphs for, tried in order.
 
 		static const char32_t	c_missingGlyphChar = 0x25A1;	///< WHITE SQUARE, shown for characters that no font has.
-		static const int		c_maxBackupFonts = 255;
+		static const int		c_maxBackupFonts = 16;
 
 	protected:
 		friend class FontInternals;
@@ -275,7 +276,7 @@ namespace wax
 
 		static GlyphId	_ownGlyph( GlyphId glyph ) { return glyph & 0x00FFFFFF; }
 		static int		_fontIndex( GlyphId glyph ) { return int(glyph >> 24); }
-		Font *			_font( int index ) { return index == 0 ? this : index <= int(m_backupFonts.size()) ? m_backupFonts[index-1].rawPtr() : nullptr; }
+		Font *			_font( int index ) { return index == 0 ? this : index <= m_nbBackupFonts ? m_backupFonts[index-1].rawPtr() : nullptr; }
 
 		// What a font of its own implements, for its own glyphs only, below 2^24.
 
@@ -297,7 +298,8 @@ namespace wax
 		int				_segmentEnd( const ShapeSpec& spec, int begin, int limit, Font * pPrevFont, Font *& pFont );
 		int				_backupIndex( Font * pFont );
 
-		std::vector<Font_p>	m_backupFonts;
+		Font_p			m_backupFonts[c_maxBackupFonts];
+		int				m_nbBackupFonts = 0;
 	};
 
 	//____ FontInternals ______________________________________________________

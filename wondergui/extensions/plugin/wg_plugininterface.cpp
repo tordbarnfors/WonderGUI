@@ -98,16 +98,6 @@ namespace legacy
 
 	static wax_spx fontSize( wax_obj obj ) { return size(obj); }
 
-	// A font had one backup font, which could have one of its own and so on, where it now has a
-	// list. These give the first, and take one.
-
-	static wax_obj getBackupFont( wax_obj obj ) { return wax_getBackupFont(obj, 0); }
-
-	static wax_obj createBitmapFont( wax_obj surface, char * pGlyphSpec, wax_obj backupFont )
-	{
-		return wax_createBitmapFont( surface, pGlyphSpec, backupFont ? &backupFont : nullptr, backupFont ? 1 : 0 );
-	}
-
 	static void getGlyph( wax_obj obj, uint32_t chr, wg_legacy_glyph * pGlyph, bool bWithBitmap )
 	{
 		spx sz = size(obj);
@@ -313,7 +303,7 @@ static void populateBody(wg_c_calls_body * pBody)
 
 
 	pBody->bitmapFont.structSize			= sizeof(wg_bitmapfont_calls);
-	pBody->bitmapFont.createBitmapFont		= LOCKED(legacy::createBitmapFont);
+	pBody->bitmapFont.createBitmapFont		= LOCKED(wax_createBitmapFont);
 	pBody->bitmapFont.getBitmapFontSurface	= LOCKED(wax_getBitmapFontSurface);
 
 
@@ -339,7 +329,8 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->font.hasGlyph					= LOCKED(legacy::hasGlyph);
 	pBody->font.isMonospace					= LOCKED(wax_isMonospace);
 	pBody->font.isMonochrome				= LOCKED(wax_isMonochrome);
-	pBody->font.getBackupFont				= LOCKED(legacy::getBackupFont);
+	pBody->font.nbBackupFonts				= LOCKED(wax_nbBackupFonts);
+	pBody->font.getBackupFont				= LOCKED(wax_getBackupFont);
 	pBody->font.createSurfaceFromChar		= LOCKED(legacy::createSurfaceFromChar);
 
 	pBody->font.getFontMetrics				= LOCKED(wax_getFontMetrics);
@@ -349,8 +340,6 @@ static void populateBody(wg_c_calls_body * pBody)
 	pBody->font.getGlyphBitmap				= LOCKED(wax_getGlyphBitmap);
 	pBody->font.shapeGlyphs					= LOCKED(fontinternals::shapeGlyphs);
 	pBody->font.createSurfaceFromGlyph		= LOCKED(wax_createSurfaceFromGlyph);
-	pBody->font.nbBackupFonts				= LOCKED(wax_nbBackupFonts);
-	pBody->font.getBackupFontAt				= LOCKED(wax_getBackupFont);
 
 
 	pBody->gfxDevice.structSize				= sizeof(wg_gfxdevice_calls);

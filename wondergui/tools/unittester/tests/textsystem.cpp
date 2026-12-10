@@ -1365,7 +1365,7 @@ bool TextSystemTest::fallbackTest(std::ostream& output)
 	{
 		auto pHebrewWithEmoji = _loadFont("resources/NotoSansHebrew-Regular.ttf", { pEmoji });
 		auto pOuter = _loadFont("resources/NotoSans-Regular.ttf", { pHebrewWithEmoji });
-		TEST_ASSERT( pOuter->backupFonts().size() == 1 );
+		TEST_ASSERT( pOuter->nbBackupFonts() == 1 && pOuter->backupFont(0) == pHebrewWithEmoji );
 		TEST_ASSERT( pOuter->glyphFont( pOuter->nominalGlyph(0x05E9) ) == pHebrewWithEmoji );
 		TEST_ASSERT( pHebrewWithEmoji->glyphFont( pHebrewWithEmoji->nominalGlyph(0x2665) ) == pEmoji );
 		TEST_ASSERT( pOuter->glyphFont( pOuter->nominalGlyph(0x2665) ) != pEmoji );

@@ -143,7 +143,7 @@ typedef struct wg_bitmapfont_calls_struct
 {
 	int					structSize;
 
-	wax_obj				(*createBitmapFont)(wax_obj surface, char* pGlyphSpec, wax_obj backupFont);
+	wax_obj				(*createBitmapFont)(wax_obj surface, char* pGlyphSpec, const wax_obj * pBackupFonts, int nbBackupFonts);
 	wax_obj				(*getBitmapFontSurface)(wax_obj bitmapFont);
 
 } wg_bitmapfont_calls;
@@ -207,7 +207,8 @@ typedef struct wg_font_calls_struct
 	int					(*hasGlyph)(wax_obj font, uint32_t chr);
 	int					(*isMonospace)(wax_obj font);
 	int					(*isMonochrome)(wax_obj font);
-	wax_obj				(*getBackupFont)(wax_obj font);			// The first backup font, see getBackupFontAt().
+	int					(*nbBackupFonts)(wax_obj font);
+	wax_obj				(*getBackupFont)(wax_obj font, int index);
 	wax_obj				(*createSurfaceFromChar)(wax_obj font, uint32_t chr, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
 
 	// Glyph ids, sizes given in each call and shaping.
@@ -219,11 +220,6 @@ typedef struct wg_font_calls_struct
 	int					(*getGlyphBitmap)(wax_obj font, wax_glyphId glyph, wax_spx size, wax_glyphBitmap * pBitmap);
 	int					(*shapeGlyphs)(wax_obj font, const wax_shapeSpec * pSpec, int firstGlyph, wax_shapedGlyph * pGlyphs, int maxGlyphs, int bSplitCluster, int * pTotalGlyphs);	// The font without its backup fonts, see wax::FontInternals.
 	wax_obj				(*createSurfaceFromGlyph)(wax_obj font, wax_glyphId glyph, wax_spx size, const wax_surfaceBP* blueprint, wax_obj surfaceFactory);
-
-	// The backup fonts of a font, in order.
-
-	int					(*nbBackupFonts)(wax_obj font);
-	wax_obj				(*getBackupFontAt)(wax_obj font, int index);
 
 } wg_font_calls;
 

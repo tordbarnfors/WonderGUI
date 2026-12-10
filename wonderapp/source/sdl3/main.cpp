@@ -822,9 +822,8 @@ bool MyAppAPI::initDefaultWidgetKit()
 
 		auto pEmoji = load( path + "AppleColorEmoji_subset.otf");
 		auto pHebrew = load( path + "NotoSansHebrew-Regular.ttf");
-		auto pArabic = load( path + "NotoNaskhArabic-Regular.ttf");
 
-		std::vector<Font_p> backupFonts = { pArabic, pHebrew, pEmoji };
+		std::vector<Font_p> backupFonts = { pHebrew, pEmoji };
 
 		auto pFontNormal = load(path + "NotoSans-Regular.ttf", backupFonts);
 		auto pFontBold = load( path + "NotoSans-Bold.ttf", backupFonts);

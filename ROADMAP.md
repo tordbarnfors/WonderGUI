@@ -77,8 +77,8 @@ Steps:
      `nominalGlyph()`, as it gives what the character map gives one character, not what text
      shows; `fontFor()` is gone.
    - **A font lists its backup fonts** (Tord, 2026-12-10), in the order they are tried, up to
-     255, and the place in the list is the font's 8 bits of a `GlyphId`, 0 being the font
-     itself. Where a font had one backup font that could have one of its own, the backup fonts
+     16 (Tord: more is never needed), kept in a small array in `Font`, and the place in the list
+     is the font's 8 bits of a `GlyphId`, 0 being the font itself. Where a font had one backup font that could have one of its own, the backup fonts
      of a backup font are now not used: a font's fallback is what it lists, no walking of
      chains, and each font answers only for its own glyphs. Glyph 0 never gets the 8 bits, so 0
      is "nothing" whichever font, and the mask stays inside `Font`.

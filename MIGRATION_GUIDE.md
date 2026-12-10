@@ -673,7 +673,8 @@ auto pFont   = FreeTypeFont::create(WAXBP(FreeTypeFont, _.backupFonts = { pArabi
 
 Code that still builds a chain compiles after renaming `backupFont` to `backupFonts = { ... }`, but
 then falls back on the first font only. `BitmapFont::create()` and `SysFont::create()` take the
-list as their last argument, and `backupFont()` is `backupFonts()`.
+list as their last argument. A font has at most 16 backup fonts; more are left out, with a
+warning. `backupFont()` takes the place in the list, with `nbBackupFonts()`.
 
 Glyphs of the backup fonts are glyphs of the font: a `GlyphId` has the glyph in its own font in the
 low 24 bits and which font in the high 8, 0 for the font itself and its place in the list for a
@@ -691,7 +692,7 @@ the missing glyph, which may draw nothing, of whichever font.
 | `hasGlyph(chr)`, `hasGlyphs()` | `nominalGlyph(chr) != 0` (in the font or a backup font), `nbGlyphs() > 0` |
 | `getGlyphAsSurface(chr, bp, factory)` | `glyphAsSurface(glyphId, size, bp, factory)` |
 | `setBackupFont()` (deprecated) | gone; give `backupFonts` when creating the font |
-| `backupFont()` | `backupFonts()`, the list |
+| `backupFont()` | `backupFont(index)` and `nbBackupFonts()` |
 | `BitmapFont::size()` | still there: the size its glyphs were drawn for |
 
 `nominalGlyph(chr)` is the glyph the character map of the font, or of the first backup font that
@@ -1291,10 +1292,12 @@ together.** A new plugin refuses to start in an old host.
   surface afterwards.
 
 The font calls of the plugin interface have the calls of the new Font API at the end. The old
-calls keep their places and still work for plugins built with them: the host keeps the size such
-a plugin sets on a font, and looks in the backup fonts as before. A `PluginFreeTypeFont` now wraps
+calls are still there and work for plugin code written for them, once rebuilt: the host keeps the
+size such a plugin sets on a font, and looks in the backup fonts as before. A `PluginFreeTypeFont` now wraps
 the backup fonts of its font as well, since fallback is done on the side that lays out the text.
-`nbBackupFonts` and `getBackupFontAt` give them all; the old `getBackupFont` gives the first.
+The font calls `nbBackupFonts` and `getBackupFont(font, index)` give them, in the place of the old
+`getBackupFont(font)`, and `createBitmapFont` takes a list of backup fonts. These change the layout
+of the plugin interface, so hosts and plugins are rebuilt together.
 
 The plugin interface has `pUnicode` at its end, the rules of Unicode of the host, which a plugin
 installs in `PluginBase::init()`. Plugins don't need the `unicodetext` extension compiled in.

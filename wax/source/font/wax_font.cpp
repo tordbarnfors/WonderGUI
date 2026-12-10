@@ -33,14 +33,22 @@ namespace wax
 
 	//____ constructor ________________________________________________________
 
-	// Up to c_maxBackupFonts, as their place is told in 8 bits of a GlyphId. Null entries are
-	// left out.
+	// Up to c_maxBackupFonts. Null entries are left out.
 
 	Font::Font( const std::vector<Font_p>& backupFonts )
 	{
 		for( auto& pFont : backupFonts )
-			if( pFont && int(m_backupFonts.size()) < c_maxBackupFonts )
-				m_backupFonts.push_back( pFont );
+		{
+			if( !pFont )
+				continue;
+
+			if( m_nbBackupFonts == c_maxBackupFonts )
+			{
+				Base::throwError(ErrorLevel::Warning, ErrorCode::InvalidParam, "More backup fonts than a font can have, the last are left out", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+				break;
+			}
+			m_backupFonts[m_nbBackupFonts++] = pFont;
+		}
 	}
 
 	//____ typeInfo() _________________________________________________________
@@ -90,9 +98,9 @@ namespace wax
 	FontMetrics Font::lineMetrics( spx size )
 	{
 		FontMetrics m = metrics(size);
-		for( auto& pFont : m_backupFonts )
+		for( int i = 0 ; i < m_nbBackupFonts ; i++ )
 		{
-			FontMetrics backup = pFont->metrics(size);
+			FontMetrics backup = m_backupFonts[i]->metrics(size);
 			m.ascend = std::max( m.ascend, backup.ascend );
 			m.descend = std::max( m.descend, backup.descend );
 		}
@@ -107,7 +115,7 @@ namespace wax
 		if( id != 0 )
 			return id;
 
-		for( int i = 0 ; i < int(m_backupFonts.size()) ; i++ )
+		for( int i = 0 ; i < m_nbBackupFonts ; i++ )
 		{
 			id = m_backupFonts[i]->_nominalGlyph(character);
 			if( id != 0 )
@@ -158,7 +166,7 @@ namespace wax
 	{
 		if( pFont == this )
 			return 0;
-		for( int i = 0 ; i < int(m_backupFonts.size()) ; i++ )
+		for( int i = 0 ; i < m_nbBackupFonts ; i++ )
 			if( m_backupFonts[i] == pFont )
 				return i + 1;
 		return 0;
@@ -281,7 +289,7 @@ namespace wax
 			return true;
 		};
 
-		int nbFonts = 1 + int(m_backupFonts.size());
+		int nbFonts = 1 + m_nbBackupFonts;
 
 		if( presentation != 0 )
 		{

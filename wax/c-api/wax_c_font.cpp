@@ -145,16 +145,14 @@ int wax_isMonochrome(wax_obj font)
 
 int wax_nbBackupFonts(wax_obj font)
 {
-	return int(getPtr(font)->backupFonts().size());
+	return getPtr(font)->nbBackupFonts();
 }
 
 
 wax_obj wax_getBackupFont(wax_obj font, int index)
 {
-	auto& fonts = getPtr(font)->backupFonts();
-	if( index < 0 || index >= int(fonts.size()) )
-		return nullptr;
-	return static_cast<Object*>(fonts[index].rawPtr());
+	Font * pBackup = getPtr(font)->backupFont(index).rawPtr();
+	return pBackup ? static_cast<Object*>(pBackup) : nullptr;
 }
 
 

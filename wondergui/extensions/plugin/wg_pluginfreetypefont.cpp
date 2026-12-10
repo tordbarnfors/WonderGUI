@@ -45,7 +45,7 @@ namespace wg
 		int nbBackupFonts = PluginCalls::font->nbBackupFonts(cFreeTypeFont);
 		for( int i = 0 ; i < nbBackupFonts ; i++ )
 		{
-			wax_obj cBackupFont = PluginCalls::font->getBackupFontAt(cFreeTypeFont, i);
+			wax_obj cBackupFont = PluginCalls::font->getBackupFont(cFreeTypeFont, i);
 			const wax_typeInfo * pType = PluginCalls::object->getTypeInfo(cBackupFont);
 			if( pType && std::strcmp(pType->className, "BitmapFont") == 0 )
 				backupFonts.push_back( PluginBitmapFont::create(cBackupFont) );
