@@ -201,6 +201,17 @@ The entry says sizes that aren't a whole number of pixels hit the cache mismatch
 `_findGlyph()` and `_addGlyph()` are called with `m_size`. If that is so, the mismatch can no
 longer happen and the entry can go, though the two functions still round differently.
 
+### "Edge i has color i + 1" reads as an index into `setColors()`
+
+`wax_edgemap.h` and the edgemap table in MIGRATION_GUIDE.md say edge i has color i + 1 right
+of it. That is the numbering of `setEdgeColor()` and `Band::pColors`, where 0 is none and 1 is
+the first color. In `setColors(begin, end, pColors)` terms, the color right of edge i is
+`pColors[i]`. Porting Flow's close cross, a band between two edges, I read it as `pColors[i + 1]`
+and gave it {transparent, bright, transparent}: the band came out empty and everything below the
+second edge bright. Saying "edge i has the color set at index i with `setColors()`, the last edges
+none if there are fewer colors than edges", with the 1-based numbering only at `setEdgeColor()`,
+would avoid that.
+
 ## Tools
 
 ### A simulated device loss doesn't happen in an unattended gfxdevicetester run on Win32
