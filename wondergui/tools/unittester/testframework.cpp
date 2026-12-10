@@ -21,6 +21,7 @@
 #include "tests/edgemap.h"
 #include "tests/edgemapshape.h"
 #include "tests/edgemapwave.h"
+#include "tests/edgemapfile.h"
 #include "tests/textsystem.h"
 
 
@@ -48,6 +49,7 @@ TestFramework::TestFramework( std::ostream& output ) :
 	addCollection( new EdgemapTest() );
 	addCollection( new EdgemapShapeTest() );
 	addCollection( new EdgemapWaveTest() );
+	addCollection( new EdgemapFileTest() );
 	addCollection( new TextSystemTest() );
 }
 

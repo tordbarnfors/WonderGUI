@@ -33,6 +33,8 @@ set( SOURCES
 	tests/linerender.cpp
 	tests/edgemap.cpp
 	tests/edgemap.h
+	tests/edgemapfile.cpp
+	tests/edgemapfile.h
 	tests/edgemapshape.cpp
 	tests/edgemapshape.h
 	tests/edgemapwave.cpp

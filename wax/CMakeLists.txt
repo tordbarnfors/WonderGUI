@@ -117,16 +117,22 @@ set( SOURCES
 	source/edgemap/wax_edgemapfactory.h
 	source/edgemap/wax_edgemapfigure.cpp
 	source/edgemap/wax_edgemapfigure.h
+	source/edgemap/wax_edgemapfileheader.cpp
+	source/edgemap/wax_edgemapfileheader.h
 	source/edgemap/wax_edgemapoutline.cpp
 	source/edgemap/wax_edgemapoutline.h
 	source/edgemap/wax_edgemappolyline.cpp
 	source/edgemap/wax_edgemappolyline.h
+	source/edgemap/wax_edgemapreader.cpp
+	source/edgemap/wax_edgemapreader.h
 	source/edgemap/wax_edgemapring.cpp
 	source/edgemap/wax_edgemapring.h
 	source/edgemap/wax_edgemapshape.cpp
 	source/edgemap/wax_edgemapshape.h
 	source/edgemap/wax_edgemapwave.cpp
 	source/edgemap/wax_edgemapwave.h
+	source/edgemap/wax_edgemapwriter.cpp
+	source/edgemap/wax_edgemapwriter.h
 	source/warp/wax_ballwarp.cpp
 	source/warp/wax_ballwarp.h
 	source/warp/wax_circularwarp.cpp
@@ -172,6 +178,10 @@ set( SOURCES
 	c-api/wax_c_edgemap.h
 	c-api/wax_c_edgemapfactory.cpp
 	c-api/wax_c_edgemapfactory.h
+	c-api/wax_c_edgemapreader.cpp
+	c-api/wax_c_edgemapreader.h
+	c-api/wax_c_edgemapwriter.cpp
+	c-api/wax_c_edgemapwriter.h
 	c-api/wax_c_roundedrectwarp.cpp
 	c-api/wax_c_roundedrectwarp.h
 	c-api/wax_c_color.cpp

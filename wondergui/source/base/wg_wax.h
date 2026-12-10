@@ -201,6 +201,23 @@ namespace wg
 	using wax::EdgemapWave_wp;
 	using wax::EdgemapWave;
 
+	//____ wax_edgemapfileheader.h _________________________________________________
+
+	using wax::EdgemapFileHeader;
+	using wax::EdgemapFileSection;
+
+	//____ wax_edgemapreader.h _____________________________________________________
+
+	using wax::EdgemapReader_p;
+	using wax::EdgemapReader_wp;
+	using wax::EdgemapReader;
+
+	//____ wax_edgemapwriter.h _____________________________________________________
+
+	using wax::EdgemapWriter_p;
+	using wax::EdgemapWriter_wp;
+	using wax::EdgemapWriter;
+
 	//____ wax_enumextras.h ________________________________________________________
 
 	using wax::ErrorLevel_min;

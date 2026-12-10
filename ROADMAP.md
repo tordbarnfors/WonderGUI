@@ -130,6 +130,21 @@ Left to do, in the names of today:
 5. **EdgemapRing and EdgemapBox:** an update that writes only what has changed, and rings of
    many slices made faster, see "EdgemapRing and EdgemapBox: what is not as it is to be yet"
    in KNOWN_ISSUES.md. And writing into an edgemap, which is 40% of making a box.
+6. **Several edgemaps as one image,** decided with Tord 2026-12-09, not started: a class that
+   holds edgemaps side by side and draws them together, as strips cut at whole pixels where a
+   figure has more than 255 edges in a band, such as a line of text (about 70 characters at any
+   size). Strips meet without seams, as each pixel is in one of them. Layers inside an edgemap,
+   or edgemaps on top of each other, were weighed and left: layers touch every reader of the
+   format and every GPU shader, and edgemaps drawn on top of each other blend a pixel more than
+   once, so that fading them with the tint of the device shows what is under through what is on
+   top.
+7. **Translucent shapes over others in a figure,** decided with Tord 2026-12-09, not started:
+   EdgemapFigure works out a color of its own for where shapes overlap, a translucent flat color
+   over another or over a Tint, instead of the top one covering what is under it. Keeps each
+   pixel blended once and has no seams. Not for a gradient over another gradient.
+8. **Edgemap files in streams:** the content of an edgemap is sent through a stream as it is
+   kept, see "Edgemaps: what is not as it is to be yet" in KNOWN_ISSUES.md. The 'EDGD' filter of
+   edgemap files would take it to a third or less.
 
 ### Warpmaps
 
@@ -321,6 +336,48 @@ Left to do, in the names of today:
   byte one to one.
 - **Legacy GUI** keeps the old `Char`, `CharBuffer`, `CharSeq`, `String` and `TextTool`
   classes, moved into `wondergui/extensions/legacygui`. It is not getting new text features.
+
+### Edgemap files (2026-12-10)
+
+Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and EdgemapReader, in
+`wax/source/edgemap`. The format is described in `wax_edgemapfileheader.h`. Decided with Tord:
+
+- **Plain edgemap data, nothing of how it was made.** The blueprint, colors, Tints, render edges
+  and content, as `Edgemap::content()` has it. A figure to make it again at another size is not
+  in the file.
+- **Laid out as surface files are:** a header with the identifier `'WEDG'`, a version, the
+  bytes of the header and the bytes of each section's data, then the sections, then their data,
+  each padded to four bytes. A section has entries, a filter, a compression, a decompress margin
+  and its padding. `.wedg` for edgemaps as `.wbmp` is to be for surfaces.
+- **headerBytes leaves out trailing sections with default values,** as for surfaces: Positions,
+  ColorIndex and Palette are always there (96 bytes), Rows, Bands, Tints and ExtraData only up to
+  the last one with data. A section is always at the same place.
+- **Little-endian, whatever the machine,** with no flag for it: the reader and the writer swap
+  on big-endian machines. A flag makes sense for pixels, not for edgemaps.
+- **Palette as `Color` keeps it,** int16 b, g, r and a, as an 8-bit color would lose precision.
+- **One Tint for each color of the palette,** serialized by `TintTools::serializeTint()`, a
+  flat one as no components, so that the section maps onto the palette with no index to check.
+  Left out when no color has a Tint.
+- **maxEdges is information,** the most edges in a band, except with Layout::Simple, where it is
+  the edges of a row.
+- **The writer filters and compresses nothing unless asked.** `EdgemapWriter::Blueprint` has a
+  compressor for each section and `filterPositions`.
+- **The 'EDGD' filter** stores each position as how far it is from where it is predicted, as a
+  variable length integer: a band's bottom list from its top list, a top list from the bottom
+  list before it. Measured 2026-12-10 on edgemaps made by the generators, with LZ on all other
+  sections, files were 29-32% of the plain file for text and polylines, 36% for a wave of
+  Layout::Simple and 47% for a figure of an ellipse, a ring and a rectangle, where rows and bands
+  are much of it. LZ alone gave 50-74%, and more than the plain file for the wave. Deltas as int32
+  and then LZ gave 40-47%, so the filter writes variable length integers itself.
+- **A file is not trusted.** All of it is checked before the edgemap is made, and content goes
+  through `Edgemap::importContent()`. Which now also refuses an edge with a color the edgemap
+  doesn't have, as does `setEdgeColor()`: drawing looks colors up by them, and SoftBackend reads
+  beyond its table of colors otherwise. Compressed data is trusted as far as the Decompressor
+  goes, see KNOWN_ISSUES.md.
+- **Extra data is written, not read,** as for surfaces: it is at the end of the file, its bytes
+  in the header.
+- **`readEdgemapFromMemory()` takes the size of the data,** unlike `readSurfaceFromMemory()`, so
+  that a file cut short is found out.
 
 ### Backends in `wg` (2026-12-09)
 

@@ -67,6 +67,8 @@ The following table lists the classes that are considered resources with a short
 | EdgemapRing          | Content only | An EdgemapShape for a ring, pie or donut chart, gauge or disc, described by a RingSpec just like for GfxDevice::drawRing(). |
 | EdgemapShape         | Content only | Base class for shapes made into an edgemap, so that drawing them is just drawing an edgemap. Created through an EdgemapFactory, so a StreamEdgemapFactory creates them on the receiving end of a stream. |
 | EdgemapWave          | Content only | A "waveform" made into an edgemap: a set of samples that represents the curve of a graph, oscilloscope or similar, filled between a top and a bottom line. |
+| EdgemapReader        | No           | Class for reading edgemaps from WonderGUI's edgemap file format (.wedg). |
+| EdgemapWriter        | No           | Class for writing edgemaps to WonderGUI's edgemap file format (.wedg), as they are kept: blueprint, colors, Tints and content. |
 | Font                 | No           | Stores a font used for rendering text. Subclasses exist for simple bitmap fonts and vector fonts using FreeType for rendering. |
 | NumberLayout         | No           | NumberLayout manages the layout and rendering of the textual representation of a value. Like TextLayout but for numerical values instead of strings of text. |
 | Printer              | Yes          | A low-level class for printing text to the screen as part of the Wax library. Meant for situations where WonderGUI's more sophisticated text layout system would be overkill. Not used by any WonderGUI widgets, but is available nevertheless. |

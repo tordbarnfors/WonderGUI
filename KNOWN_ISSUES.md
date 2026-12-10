@@ -236,6 +236,14 @@ into further: the rows got their spacing from `rowSpacing` instead.
 
 `wondergui/source/widgets/panels/wg_tablepanel.cpp`
 
+### Edgemap files on big-endian machines
+
+EdgemapReader and EdgemapWriter swap bytes on big-endian machines, as files are little-endian,
+but have only been run on little-endian ones: there is no big-endian compiler on the machine
+they were written on. The swapping is compiled on every machine, as `if( WAX_IS_BIG_ENDIAN )`.
+
+`wax/source/edgemap/wax_edgemapfileheader.cpp`, `wax_edgemapreader.cpp`, `wax_edgemapwriter.cpp`
+
 ### Text system rewrite on macOS
 
 The UTF-8 text system was built and tested on Linux (SDL2 software and OpenGL) and has
@@ -782,6 +790,25 @@ textures of the cards that shows in a few hundred pixels, by up to about a third
 range. Borders of the source and edges of edgemaps are within 1/64 of a pixel. See the ROADMAP
 entry on dividing for perspective for the trade-off.
 
+### Decompressors are not told how much room they have
+
+`Decompressor::decompress()` takes where to write but not how much it may write, so compressed
+data that is damaged can make it write beyond its buffer. SurfaceReader and EdgemapReader give it
+a buffer of the size the file says the data has. EdgemapReader checks everything else of a file,
+and an uncompressed file can't make it read or write outside what it has, but it can't check what
+a Decompressor writes until it has written it.
+
+`wax_compression.h`, `SurfaceReader::_createSurface()`, `EdgemapReader::_createEdgemap()`
+
+### SPXCompressor returns a wrong size for values that don't fit in 16 bits
+
+`SPXCompressor::compress()` copies such data as it is (`Compression::None`) but returns
+`pEnd - pDest + 4`, the end of the source minus the start of the destination, instead of the bytes
+it wrote. Only `streamgenerator` uses it, for rectangles, which a wide canvas with subpixel
+positions can get beyond 16 bits.
+
+`wax/source/compression/wax_spxcompression.cpp`
+
 ### MeshCompressor can miss a short stretch of a sequence
 
 MeshCompressor chooses the lag of each sequence by trying lags on 8 windows of 16 values spread
@@ -794,6 +821,13 @@ balls are caught by the windows. Only sent when tilt or roll changes, not when s
 `MeshCompressor::compress()` in `wax/source/compression/wax_meshcompression.cpp`
 
 ## C API
+
+### `wax_writeSurfaceToBlob()` drops the extra data
+
+It calls `SurfaceWriter::writeSurfaceToBlob()` with the surface only, so `extraDataSize` and
+`pExtraData` are never written.
+
+`wax/c-api/wax_c_surfacewriter.cpp`
 
 ### `wax_streamChunkId` is not the chunks of the stream
 
