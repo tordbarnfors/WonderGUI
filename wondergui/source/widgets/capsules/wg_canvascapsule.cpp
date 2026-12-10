@@ -823,9 +823,9 @@ namespace wg
 		{
 			RectSPX window = _canvasWindow(_contentRect(m_size));
 
-			float scaleFactor = (float)m_canvasSize.w / window.w;
+			float scaleFactor = window.w / (float)m_canvasSize.w;
 
-			rect = (_rect + window.pos()) * scaleFactor;
+			rect = (_rect * scaleFactor) + window.pos();
 		}
 		else
 			rect = _rect + _slotGeo(pSlot).pos();
