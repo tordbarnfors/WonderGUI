@@ -75,6 +75,13 @@ with `add_subdirectory()` one by one, and has to `include(GenerateExportHeader)`
 `WONDERGUI_FETCH_DEPS` first, since those come from the root. An option such as
 `WONDERGUI_BUILD_TOOLS=OFF`, on by default, would let products use the root as it is.
 
+### The debugger's CMakeLists needs `WG_ROOT` from the root one
+
+`wondergui/extensions/debugger/CMakeLists.txt` adds `${WG_ROOT}` to its include directories,
+which only the root CMakeLists sets. Cybersim adds the library folders one by one and has to set
+it itself. `${CMAKE_CURRENT_LIST_DIR}/../../..` would do, or nothing at all if the widget kit
+header is found through the include directories of `wondergui`.
+
 ### CMake 4.2.3 as the minimum
 
 The root asks for CMake 4.2.3 or newer, which is newer than what current Linux distributions
@@ -111,6 +118,17 @@ To draw a GUI onto a transparent surface that is then laid over something else, 
 a root skin of `ColorSkin` with `BlendMode::Replace` and `Color::Transparent`. A sentence in
 the guide, or a `RootPanel` blueprint member saying the canvas is an overlay, would save
 working it out.
+
+### What the texture of a canvas holds, said where it is handed out
+
+`SdlGpuSurface::texture()` is there for the owner of a canvas to show it, and says to copy it
+to a window with `SDL_BlitGPUTexture()`. An application that lays the canvas over something
+else, as Cybersim laid its pages and signs over a 3D view before it had them drawn straight
+into its frame, blends it itself and has to know
+that the texture is sRGB with premultiplied colors, so it blends with One and not SrcAlpha.
+That is in the class description of `GpuSurface` and in `blending_and_transparency.md`, which
+is not where one looks first. A line at `texture()`, and at those of the other GPU surfaces,
+would save a frame of dark fringes.
 
 ### Reading the pixels of a canvas waits for the GPU each time
 
@@ -183,6 +201,32 @@ widget gallery.
 no range along its width. The first guess is that `xLines` are lines at x positions, and that
 both are placed by value. Comments at the two members would settle it. A range for the width
 (seconds, in Cybersim's case) would let vertical lines be placed by value too.
+
+### An Image is told its size policy only when it is made
+
+`Image` takes `sizePolicy` and `placement` in its blueprint and has no setters for them, where
+`setImage()` changes the surface at any time. Cybersim shows a picture pixel for pixel
+(`SizePolicy2D::Original`) when the surface has the pixels it covers, and stretched
+(`Scale`) when it has fewer, which changes with the scale of the screen. So it makes its two
+sign widgets anew whenever the scale changes, only to change the policy. `setSizePolicy()`
+and `setPlacement()` would do, or a `setImage()` that takes them.
+
+`wondergui/source/widgets/wg_image.h`
+
+### Picking a widget for the debugger takes two clicks with SDL3 on Windows
+
+The pick button is in the debugger's window and the widget in another. SDL drops the click that
+brings a window to the front unless `SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH` is set, so the first
+click on the widget only activates its window. Seen in Cybersim, which now sets the hint while
+its debugger window is open. `wonderapp/source/sdl3` and `sdl2` never set it, so they should
+behave the same, which I have not tried.
+
+### A debugger window without WonderApp is some sixty lines
+
+Outside WonderApp the host makes the debugger's window itself: a root, a canvas at the scale of
+the display, input for a second root, showing the canvas, and `activate()`/`deactivate()`
+around it. Nothing says so but `wonderapp/source/sdl3/main.cpp`. A page in the guide with those
+steps, and that the main window's widgets go in a `DebugCapsule`, would have saved the reading.
 
 ## Documentation
 
