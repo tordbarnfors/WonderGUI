@@ -21,6 +21,7 @@
 =========================================================================*/
 #include "wg_chartinfosection.h"
 #include <wg_packpanel.h>
+#include <algorithm>
 
 
 namespace wg

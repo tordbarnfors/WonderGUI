@@ -33,6 +33,7 @@
 #include <wg_msglogger.h>
 
 #include <wg_debugcontextswitch.h>
+#include <algorithm>
 
 
 namespace wg

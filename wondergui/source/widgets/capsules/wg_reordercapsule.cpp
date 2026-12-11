@@ -26,6 +26,7 @@
 #include <wg_packpanel.h>
 #include <wg_msgrouter.h>
 #include <wg_sizecapsule.h>
+#include <algorithm>
 
 namespace wg
 {

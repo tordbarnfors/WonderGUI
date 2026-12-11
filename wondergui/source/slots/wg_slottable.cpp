@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <wg_slottable.h>
+#include <algorithm>
 
 using namespace wg;
 

@@ -24,6 +24,7 @@
 #include <wax_util.h>
 #include <wax_base.h>
 #include <cstring>
+#include <algorithm>
 
 namespace wax
 {

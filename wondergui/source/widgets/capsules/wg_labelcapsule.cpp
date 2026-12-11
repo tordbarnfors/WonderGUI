@@ -21,6 +21,7 @@
 =========================================================================*/
 #include <wg_labelcapsule.h>
 #include <wax_device.h>
+#include <algorithm>
 
 namespace wg
 {

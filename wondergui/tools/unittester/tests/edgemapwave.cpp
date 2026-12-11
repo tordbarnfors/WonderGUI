@@ -15,6 +15,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 using namespace wg;
 using namespace wax;

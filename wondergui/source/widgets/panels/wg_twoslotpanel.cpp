@@ -22,6 +22,7 @@
 #include <wg_twoslotpanel.h>
 #include <wax_patches.h>
 #include <wg_msg.h>
+#include <algorithm>
 
 //TODO: Set opaque if there is no skin (or skin has no borders) and both children and the handle are opaque.
 

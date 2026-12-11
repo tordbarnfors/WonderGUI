@@ -27,6 +27,7 @@
 #include <wg_util.h>
 
 #include <wg_boxskin.h>
+#include <algorithm>
 
 namespace wg
 {

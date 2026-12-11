@@ -23,6 +23,7 @@
 #include <wg_scrollcapsule.h>
 #include <wg_base.h>
 #include <wg_inputhandler.h>
+#include <algorithm>
 
 namespace wg
 {

@@ -23,6 +23,7 @@
 #include <wg_nodewires.h>
 
 #include <utility>
+#include <algorithm>
 
 namespace wg
 {

@@ -22,6 +22,7 @@
 #include <wg_canvasdisplay.h>
 #include <wg_canvascapsule.h>
 #include <wax_device.h>
+#include <algorithm>
 
 namespace wg
 {

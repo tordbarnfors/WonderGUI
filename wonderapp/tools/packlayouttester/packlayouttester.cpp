@@ -6,6 +6,7 @@
 #include <wax_freetypefont.h>
 #include <string>
 #include <fstream>
+#include <algorithm>
 
 using namespace wg;
 using namespace wax;

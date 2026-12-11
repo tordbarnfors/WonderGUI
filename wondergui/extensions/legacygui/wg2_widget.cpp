@@ -28,6 +28,7 @@
 #include <wax_base.h>
 #include <wax_surfacefactory.h>
 #include <wg_util.h>
+#include <algorithm>
 
 #	include <wg2_rootpanel.h>
 #	include <wg2_eventhandler.h>

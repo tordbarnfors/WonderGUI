@@ -24,6 +24,7 @@
 #include <wax_softwarpmap.h>
 #include <wax_base.h>
 #include <cstring>
+#include <algorithm>
 
 
 using namespace std;

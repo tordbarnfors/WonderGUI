@@ -23,6 +23,7 @@
 
 #include <wax_streambuffer.h>
 #include <wax_base.h>
+#include <algorithm>
 
 namespace wax
 {

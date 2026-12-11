@@ -25,6 +25,7 @@
 #include <wg_msgrouter.h>
 #include <wg_base.h>
 #include <wax_dataset.h>
+#include <algorithm>
 
 namespace wg
 {
