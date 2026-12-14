@@ -38,6 +38,8 @@ namespace wg
 {
 	const TypeInfo PluginGfxDevice::TYPEINFO = { "PluginGfxDevice", &GfxDevice::TYPEINFO };
 
+	PluginGfxDevice * PluginGfxDevice::s_pCallingDevice = nullptr;
+
 
 
 	//____ create() _______________________________________________________________
@@ -437,7 +439,15 @@ namespace wg
 
     void PluginGfxDevice::endCanvasUpdate()
     {
+		// The host calls back to our canvas layers when ending the update. A callback
+		// might itself update a canvas, so we restore rather than clear.
+
+		auto pPrevCaller = s_pCallingDevice;
+		s_pCallingDevice = this;
+
 		PluginCalls::gfxDevice->endCanvasUpdate(m_cDevice);
+
+		s_pCallingDevice = pPrevCaller;
 
 		// Unwind the stack, retrieve saved values
 
@@ -838,6 +848,12 @@ namespace wg
 		auto pCABILayers = wg_dynamic_cast<PluginCanvasLayers_p>(pLayers);
 		wg_obj cAPILayers = pCABILayers ? pCABILayers->cObject() : 0;
 
+		// The host calls back to our canvas layers when beginning the update,
+		// see endCanvasUpdate().
+
+		auto pPrevCaller = s_pCallingDevice;
+		s_pCallingDevice = this;
+
 		if (canvasRef != CanvasRef::None)
 		{
 			PluginCalls::gfxDevice->beginCanvasUpdateWithRef(m_cDevice, (wg_canvasRef)canvasRef, nUpdateRects, (wg_rectSPX*)pUpdateRects, cAPILayers, startLayer);
@@ -846,6 +862,8 @@ namespace wg
 		{
 			PluginCalls::gfxDevice->beginCanvasUpdateWithSurface(m_cDevice, static_cast<PluginSurface*>(pCanvasSurface)->cObject(), nUpdateRects, (wg_rectSPX*)pUpdateRects, cAPILayers, startLayer);
 		}
+
+		s_pCallingDevice = pPrevCaller;
 		return true;
     }
 

@@ -65,15 +65,13 @@ namespace wg
 
 		//
 
-		return PluginCanvasLayers_p(new PluginCanvasLayers(pDevice,bp));
+		return PluginCanvasLayers_p(new PluginCanvasLayers(bp));
 	}
 
 	//____ constructor() ______________________________________________________
 
-	PluginCanvasLayers::PluginCanvasLayers( PluginGfxDevice * pDevice, const Blueprint& bp) : CanvasLayers(bp)
+	PluginCanvasLayers::PluginCanvasLayers( const Blueprint& bp) : CanvasLayers(bp)
 	{
-		m_pDevice = pDevice;
-
 		wg_canvasLayersBP cBP;
 
 		memset(&cBP, 0, sizeof(wg_canvasLayersBP));
@@ -155,7 +153,14 @@ namespace wg
 	{
 		PluginCanvasLayers* pMe = (PluginCanvasLayers*)_pMe;
 
-		GfxDevice* pDevice = pMe->m_pDevice;
+		// The host only calls us from within a canvas update being begun or ended, and
+		// the callback is to draw through the PluginGfxDevice doing that. It wraps the
+		// host device calling us and knows the canvas, which no other device does.
+
+		GfxDevice* pDevice = PluginGfxDevice::_callingDevice();
+
+		if( !pDevice )
+			return;
 
 		if (funcNb == 1)
 			pMe->m_clearCanvasFunc(pDevice);

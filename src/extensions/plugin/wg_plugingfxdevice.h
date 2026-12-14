@@ -186,6 +186,10 @@ namespace wg
 
         void    blitNinePatch(const RectSPX& dstRect, const BorderSPX& dstFrame, const NinePatch& patch, int scale) override;
 
+		//.____ Internal _________________________________________________
+
+		static PluginGfxDevice *	_callingDevice() { return s_pCallingDevice; }
+
  
 	protected:
 		PluginGfxDevice( wg_obj object, PluginSurfaceFactory * pSurfaceFactory, PluginEdgemapFactory * pEdgemapFactory );
@@ -216,6 +220,12 @@ namespace wg
 
 		Surface_p		m_pBlitSource;
 		Blurbrush_p		m_pBlurbrush;
+
+		// The device that is beginning or ending a canvas update on the host right
+		// now, if any. Callbacks of PluginCanvasLayers come from within those calls
+		// and are to draw through this device.
+
+		static PluginGfxDevice *	s_pCallingDevice;
 	};
 } // namespace wg
 #endif //WG_PLUGINGFXDEVICE_DOT_H

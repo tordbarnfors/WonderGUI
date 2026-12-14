@@ -54,6 +54,9 @@ namespace wg
 
 		//.____ Creation ______________________________________________________
 
+		// The device is not used. The layers work with any PluginGfxDevice, their
+		// callbacks get the one that is beginning or ending the canvas update.
+
 		static PluginCanvasLayers_p	create( PluginGfxDevice * pDevice, const Blueprint& blueprint);
 
 		//.____ Identification _________________________________________________
@@ -66,13 +69,12 @@ namespace wg
 		inline wg_obj		cObject() { return m_cCanvasLayer; }
 
 	protected:
-		PluginCanvasLayers( PluginGfxDevice * pDevice, const Blueprint& bp);
+		PluginCanvasLayers( const Blueprint& bp);
 		~PluginCanvasLayers();
 
 		static void _callbackRouter( wg_obj cDevice, void* pMe, int funcNb );
 
 		wg_obj			m_cCanvasLayer;
-		PluginGfxDevice_p	m_pDevice;
 	};
 
 
