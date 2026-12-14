@@ -437,6 +437,8 @@ namespace wg
 
     void PluginGfxDevice::endCanvasUpdate()
     {
+		PluginCalls::gfxDevice->endCanvasUpdate(m_cDevice);
+
 		// Unwind the stack, retrieve saved values
 
 		if( !m_canvasStack.empty() )
@@ -456,8 +458,6 @@ namespace wg
 
 			m_pCanvasLayers = nullptr;
 		}
-
-        PluginCalls::gfxDevice->endCanvasUpdate(m_cDevice);
     }
 
     //____ fill() __________________________________________________________________

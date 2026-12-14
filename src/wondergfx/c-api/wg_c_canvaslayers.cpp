@@ -85,7 +85,7 @@ wg_obj wg_createCanvasLayers(const wg_canvasLayersBP* pBP)
 		pointer = pBP->layers[i].preBlendPtr;
 		integer = pBP->layers[i].preBlendInt;
 		if (func != NULL)
-			layer.blendFunc = [func, pointer, integer](GfxDevice* pDevice) { func(static_cast<Object*>(pDevice), pointer, integer); };
+			layer.preBlendFunc = [func, pointer, integer](GfxDevice* pDevice) { func(static_cast<Object*>(pDevice), pointer, integer); };
 
 		bp.layers.push_back(layer);
 	}
