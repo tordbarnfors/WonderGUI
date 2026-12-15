@@ -1298,6 +1298,8 @@ void DeviceGen2::fill(Color color)
 		m_pActiveLayer->commands.secureSpace(4);
 		m_pActiveLayer->commands.pushUnchecked(uint16_t(Command::Fill));
 		m_pActiveLayer->commands.pushUnchecked(uint16_t(nRects));
+
+		m_pActiveLayer->colors.push_back(color);
 	}
 
 
@@ -1305,8 +1307,6 @@ void DeviceGen2::fill(Color color)
 
 	for (int i = 0; i < nRects; i++)
 		rects.emplace_back(m_pActiveClipList->pRects[i]);
-
-	m_pActiveLayer->colors.push_back(color);
 
 	m_pActiveCanvas->sessionInfo.nFill+= nRects;
 }
