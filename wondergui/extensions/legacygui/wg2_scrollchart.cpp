@@ -1092,6 +1092,11 @@ void WgScrollChart::_renderWaveSegment(wg::GfxDevice * pDevice, const WgRect& _c
 
 			_resampleWavePortion(waveSamplesOffset, waveSamples, pTopBuffer, pBottomBuffer, wave, resampleStartTimestamp, resampleEndTimestamp, timestampInc);
 
+			// It takes two samples to span a pixel. With less there is nothing to render.
+
+			if (waveSamples < 2)
+				continue;
+
 			int floor = yOfs + (int)((wave.floorValue - graphFloor) * valueFactor * 64);
 
 			WaveEdge topEdge = { waveSamples, wave.topLineThickness*64, pTopBuffer, 0 };
@@ -1121,6 +1126,15 @@ void WgScrollChart::_renderWaveSegment(wg::GfxDevice * pDevice, const WgRect& _c
 
 void WgScrollChart::_resampleWavePortion(int& ofs, int& nSamples, int * pOutTop, int * pOutBottom, const WgScrollChart::Wave& wave, double startTimeStamp, double endTimeStamp, float timestampInc)
 {
+	// A wave has nothing to interpolate between until it has two samples, which it
+	// doesn't before Start() has been called.
+
+	if (wave.samples.size() < 2)
+	{
+		nSamples = 0;
+		return;
+	}
+
 	double	pixelTimestamp = startTimeStamp;
 
 	uint64_t	sampleTimestamp = m_sampleBeginTimestamp;
