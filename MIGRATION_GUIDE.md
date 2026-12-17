@@ -434,6 +434,9 @@ constant gives, so what is drawn doesn't change.
 
 Where you need 8 bits, convert: `Color8 c = Color::Red;`.
 
+A `Color8` can be compared with a named color as it is: `if( color8 != Color::White )`. The two are
+compared at 12 bits.
+
 **Watch for constants at namespace scope.** The named colors of `Color` are constant-initialized,
 so they can be used before `Base::init()`. A conversion between `Color` and `Color8` can't: it
 looks the channels up in tables that `Base::init()` fills in, and gives transparent black before

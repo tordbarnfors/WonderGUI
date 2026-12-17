@@ -475,6 +475,17 @@ namespace wax
 		return false;
 	}
 
+	//-------------------------------------------------------------------
+	// Comparing a Color8 with a Color, such as a named one. Compared as Color.
+	//
+	// Without these it is ambiguous which of the two to convert. Newer compilers still accept
+	// some of those comparisons in C++20, while others don't.
+
+	inline bool operator==(const Color8& a, const Color& b) { return Color(a) == b; }
+	inline bool operator==(const Color& a, const Color8& b) { return a == Color(b); }
+	inline bool operator!=(const Color8& a, const Color& b) { return Color(a) != b; }
+	inline bool operator!=(const Color& a, const Color8& b) { return a != Color(b); }
+
 
 
 	//____ Color::Color() _________________________________________________________________
