@@ -162,8 +162,18 @@ namespace wax
 			spx		influenceSlope[32*4+4];			// Max 64 pixels wide brush with 4x oversampling + room for 4 zeroes.
 		};
 
-		spx			_convertSample( spx sample ) const;
-		spx			_convertSample( float sample ) const;
+		// The origo as a transform: a sample becomes offset + factor * sample, spx from the top.
+
+		struct SampleTransform
+		{
+			spx		offset;
+			spx		spxFactor;			// 1 or -1.
+			float	floatFactor;		// The height, or half of it from the middle, either way.
+		};
+
+		SampleTransform	_sampleTransform() const;
+		static spx	_convertSample( spx sample, const SampleTransform& transform );
+		static spx	_convertSample( float sample, const SampleTransform& transform );
 		static spx	_limitSample( spx sample );
 		static spx	_limitSample( float sample );
 

@@ -364,6 +364,24 @@ Came from a customer whose loudness meters send -inf dB for silence to an AreaSc
 - **`limit()` makes NaN its min,** which covers Meter, Slider, Knob and the rest that limit what
   they are given.
 
+### EdgemapWave speed (2026-12-18)
+
+- **NaN is checked with `std::isnan()`, not `x != x`, decided with Tord,** although `x != x` made
+  converting float samples 20% faster with MSVC: the library is to be used in many projects, and
+  `x != x` is false under fast-math. GCC and Clang may take `std::isnan()` as false too under
+  `-ffinite-math-only`, so only a test of the bits of the float would hold there.
+- **The origo of the samples is an offset and a factor,** `EdgemapWave::SampleTransform`, taken
+  once for each call to `setSamples()` and not switched on for each sample. Converting is 25 to
+  50% faster and the same for all origos.
+- **`_drawLine()` applies one entry of the brush to all points before the next,** with a quarter
+  of the step between two samples taken once for each sample. Before, each point went through
+  the brush and divided again for every group of four entries. The loops have no branches and
+  compare with `?:`, as MSVC doesn't vectorize `std::min()` and `std::max()` here, and it then does
+  on plain SSE2. What it draws is the same to the spx, checked against the old code for every
+  thickness. A 1 px outline went from 5.9 to 1.9 ns a point on a Core i5-12500T, a frame of a
+  1000 px wave with two outlines from 18.7 to 11.1 us. The rest of the frame is mostly
+  `importSamples()`.
+
 ### Warpmaps (2026-11)
 
 - **Positions in the source and periods are in spx of the source.**

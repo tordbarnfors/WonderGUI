@@ -785,6 +785,19 @@ EdgemapPolyline and EdgemapFigure have no way to be drawn flipped themselves: dr
 
 `SoftBackend::_beginEdgemap()`, `SoftBackend::_drawEdgemap()`
 
+### EdgemapWave: outlines are a quarter of a pixel wider along the line than the brush
+
+Entry k of the brush, `influenceSlope[k]`, is half its height a quarter of a pixel from its
+middle for each k, from 0. `_drawLine()` applies entry 4g + j where the line is g + (j + 1) / 4
+pixels from the point, a quarter of a pixel further out. So a sloping line gets an outline that
+is a little thicker than the brush. The quarter steps along the line are also rounded towards
+zero, so the last of them can be up to 3 spx from the sample it goes to.
+
+Found when `_drawLine()` was made faster, which kept what it draws the same to the spx. Fixing
+it changes outlines a little, so it is to be looked at by itself.
+
+`EdgemapWave::_drawLine()`, `EdgemapWave::_generateInfluenceSlope()`
+
 ### SoftBackend doesn't use the `mipmap` flag of a surface
 
 `Surface` keeps `mipmap` from its Blueprint, but nothing in `wax/extensions/softgfx` reads it:

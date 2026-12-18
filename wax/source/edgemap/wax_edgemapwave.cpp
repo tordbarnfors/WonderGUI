@@ -73,6 +73,33 @@ namespace wax
 
 			return Tint::create(bp);
 		}
+
+		// One entry of the brush of a line, for all points: its sub-sample STEPS quarter steps
+		// back from pBack and the one forward from pFwd, which is the same distance from the
+		// point either way. STEPS is a constant so that what it multiplies is a few adds, and
+		// the loop has no branches so that compilers vectorize it.
+
+		template<int STEPS>
+		void brushEntry( const spx * pBack, const spx * pBackSteps, const spx * pFwd, const spx * pFwdSteps,
+						 spx slope, spx * pTop, spx * pBottom, int nPoints )
+		{
+			for( int i = 0 ; i < nPoints ; i++ )
+			{
+				const spx back = pBack[i] - STEPS * pBackSteps[i];
+				const spx fwd = pFwd[i] + STEPS * pFwdSteps[i];
+
+				// Comparisons rather than std::min() and std::max(), which MSVC doesn't vectorize.
+
+				const spx upper = (back < fwd ? back : fwd) - slope;
+				const spx lower = (back < fwd ? fwd : back) + slope;
+
+				const spx top = pTop[i];
+				const spx bottom = pBottom[i];
+
+				pTop[i] = upper < top ? upper : top;
+				pBottom[i] = lower > bottom ? lower : bottom;
+			}
+		}
 	}
 
 
@@ -258,48 +285,42 @@ namespace wax
 		return spx(std::min(std::max(-max, sample), max));				// In this order NaN is limited too.
 	}
 
-	//____ _convertSample() ______________________________________________________
-	// A sample as given, from the origo of the wave, to spx from its top.
+	//____ _sampleTransform() ____________________________________________________
+	// Where the origo is and which way samples go from it. Taken once for all samples that are
+	// converted together, so that converting them is the same few steps for every origo.
 
-	spx EdgemapWave::_convertSample( spx sample ) const
+	EdgemapWave::SampleTransform EdgemapWave::_sampleTransform() const
 	{
 		const spx height = m_size.h * 64;
-
-		sample = _limitSample(sample);
 
 		switch( m_origo )
 		{
 			case SampleOrigo::MiddleUp:
-				return height / 2 - sample;
+				return { height / 2, -1, float(-(height / 2)) };
 			case SampleOrigo::MiddleDown:
-				return height / 2 + sample;
+				return { height / 2, 1, float(height / 2) };
 			case SampleOrigo::Bottom:
-				return height - sample;
+				return { height, -1, float(-height) };
 			default:
-				return sample;
+				return { 0, 1, float(height) };
 		}
 	}
 
-	spx EdgemapWave::_convertSample( float sample ) const
+	//____ _convertSample() ______________________________________________________
+	// A sample as given, from the origo of the wave, to spx from its top. Floats are a fraction
+	// of the height, or of half of it from the middle.
+
+	spx EdgemapWave::_convertSample( spx sample, const SampleTransform& transform )
 	{
-		// A fraction of the height, or of half of it from the middle.
+		return transform.offset + transform.spxFactor * _limitSample(sample);
+	}
 
-		const spx height = m_size.h * 64;
-
+	spx EdgemapWave::_convertSample( float sample, const SampleTransform& transform )
+	{
 		if( std::isnan(sample) )
 			sample = 0.f;
 
-		switch( m_origo )
-		{
-			case SampleOrigo::MiddleUp:
-				return _limitSample(sample * -(height / 2) + height / 2);
-			case SampleOrigo::MiddleDown:
-				return _limitSample(sample * (height / 2) + height / 2);
-			case SampleOrigo::Bottom:
-				return _limitSample(sample * -height + height);
-			default:
-				return _limitSample(sample * height);
-		}
+		return _limitSample(sample * transform.floatFactor + transform.offset);
 	}
 
 	//____ setSamples() __________________________________________________________
@@ -341,15 +362,17 @@ namespace wax
 	template<class T>
 	void EdgemapWave::_setSamples( spx * pDestBegin, spx * pDestEnd, const T * pSource, spx * pSampleStart )
 	{
+		const SampleTransform transform = _sampleTransform();
+
 		if( m_bOptimizeDirtRange )
 		{
-			while( pDestBegin < pDestEnd && _convertSample(*pSource) == *pDestBegin )
+			while( pDestBegin < pDestEnd && _convertSample(*pSource, transform) == *pDestBegin )
 			{
 				pDestBegin++;
 				pSource++;
 			}
 
-			while( pDestBegin < pDestEnd && _convertSample(pSource[pDestEnd - pDestBegin - 1]) == pDestEnd[-1] )
+			while( pDestBegin < pDestEnd && _convertSample(pSource[pDestEnd - pDestBegin - 1], transform) == pDestEnd[-1] )
 				pDestEnd--;
 		}
 
@@ -357,7 +380,7 @@ namespace wax
 			return;
 
 		for( spx * p = pDestBegin ; p < pDestEnd ; p++ )
-			* p = _convertSample(*pSource++);
+			* p = _convertSample(*pSource++, transform);
 
 		m_dirtBegin = std::min(int(pDestBegin - pSampleStart),m_dirtBegin);
 		m_dirtEnd = std::max(int(pDestEnd - pSampleStart),m_dirtEnd);
@@ -367,24 +390,24 @@ namespace wax
 
 	void EdgemapWave::setFlatTopLine( int sampleBegin, int sampleEnd, spx sample )
 	{
-		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample));
+		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample, _sampleTransform()));
 	}
 
 	void EdgemapWave::setFlatTopLine( int sampleBegin, int sampleEnd, float sample )
 	{
-		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample));
+		_setFlatLine(m_pTopSamples, sampleBegin, sampleEnd, _convertSample(sample, _sampleTransform()));
 	}
 
 	//____ setFlatBottomLine() ___________________________________________________
 
 	void EdgemapWave::setFlatBottomLine( int sampleBegin, int sampleEnd, spx sample )
 	{
-		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample));
+		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample, _sampleTransform()));
 	}
 
 	void EdgemapWave::setFlatBottomLine( int sampleBegin, int sampleEnd, float sample )
 	{
-		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample));
+		_setFlatLine(m_pBottomSamples, sampleBegin, sampleEnd, _convertSample(sample, _sampleTransform()));
 	}
 
 	//____ generate() ____________________________________________________________
@@ -579,75 +602,70 @@ namespace wax
 
 
 	//____ _drawLine() __________________________________________________________
+	/*
+		The top and bottom of the outline of a line, at each of its points: what the brush covers
+		as it is moved along the line, a quarter of a pixel at a time.
+
+		The brush is influenceSlope, half of its height at a quarter of a pixel from its middle
+		for each entry, in groups of four ended by a group that begins with a zero. Group g is
+		applied along the line from the point g pixels back and the one g pixels forward,
+		towards the samples beyond, one quarter of the step to them at a time.
+
+		A quarter of the step from each sample to the next is taken once. As the division rounds
+		towards zero, the step back from a sample is the step forward from the one before it, the
+		other way. Then each entry of the brush is applied to all points before the next, as loops
+		without branches, which compilers vectorize, on as many points as are given.
+
+		pSrc needs as many samples before and after the points as the brush has groups.
+	*/
 
 	void EdgemapWave::_drawLine(spx * pSrc, spx * pDestTop, spx * pDestBottom, int nPoints, Brush& brush)
 	{
+		const spx * pSlope = brush.influenceSlope;
 
-		for (int i = 0; i < nPoints; i++)
+		for( int i = 0 ; i < nPoints ; i++ )
 		{
-			// Start with top and bottom for current point
-
-			int top = pSrc[i] - brush.influenceSlope[0];
-			int bottom = pSrc[i] + brush.influenceSlope[0];
-
-			// Check brush's coverage from previous points
-
-			spx * pInfluence = brush.influenceSlope;
-			spx * _pSrc = pSrc + i;
-
-
-			while( * pInfluence != 0 )
-			{
-				spx inc = (_pSrc[-1] - _pSrc[0])/4;
-				spx sample = * _pSrc--;
-
-				for( int j = 0 ; j < 4 ; j++ )
-				{
-					sample += inc;
-
-					spx topCover = sample - *pInfluence;
-					spx bottomCover = sample + *pInfluence;
-
-					if (topCover < top)
-						top = topCover;
-					else if (bottomCover > bottom)
-						bottom = bottomCover;
-
-					pInfluence++;
-				}
-			}
-
-			// Check brush's coverage from following points
-
-			pInfluence = brush.influenceSlope;
-			_pSrc = pSrc + i;
-
-			while( * pInfluence != 0 )
-			{
-				spx inc = (_pSrc[1] - _pSrc[0])/4;
-				spx sample = * _pSrc++;
-
-				for( int j = 0 ; j < 4 ; j++ )
-				{
-					sample += inc;
-
-					spx topCover = sample - *pInfluence;
-					spx bottomCover = sample + *pInfluence;
-
-					if (topCover < top)
-						top = topCover;
-					else if (bottomCover > bottom)
-						bottom = bottomCover;
-
-					pInfluence++;
-				}
-			}
-
-			// Save traced values
-
-			*pDestTop++ = top;
-			*pDestBottom++ = bottom;
+			pDestTop[i] = pSrc[i] - pSlope[0];
+			pDestBottom[i] = pSrc[i] + pSlope[0];
 		}
+
+		int nGroups = 0;
+		while( pSlope[nGroups * 4] != 0 )
+			nGroups++;
+
+		if( nGroups == 0 || nPoints <= 0 )
+			return;
+
+		// The quarter steps from sample m to sample m + 1, for m from -nGroups up to
+		// nPoints + nGroups - 1, which are those the groups reach.
+
+		const int nSteps = nPoints + nGroups * 2 - 1;
+		const int allocated = nSteps * sizeof(spx);
+
+		spx * pSteps = ((spx*) Base::memStackAlloc(allocated)) + nGroups;
+
+		for( int m = -nGroups ; m < nPoints + nGroups - 1 ; m++ )
+			pSteps[m] = (pSrc[m + 1] - pSrc[m]) / 4;
+
+		for( int g = 0 ; g < nGroups ; g++ )
+		{
+			// From the point g back towards the sample before it, and from the point g forward
+			// towards the sample after it.
+
+			const spx * pBack = pSrc - g;
+			const spx * pBackSteps = pSteps - g - 1;
+			const spx * pFwd = pSrc + g;
+			const spx * pFwdSteps = pSteps + g;
+
+			const spx * pEntries = pSlope + g * 4;
+
+			brushEntry<1>(pBack, pBackSteps, pFwd, pFwdSteps, pEntries[0], pDestTop, pDestBottom, nPoints);
+			brushEntry<2>(pBack, pBackSteps, pFwd, pFwdSteps, pEntries[1], pDestTop, pDestBottom, nPoints);
+			brushEntry<3>(pBack, pBackSteps, pFwd, pFwdSteps, pEntries[2], pDestTop, pDestBottom, nPoints);
+			brushEntry<4>(pBack, pBackSteps, pFwd, pFwdSteps, pEntries[3], pDestTop, pDestBottom, nPoints);
+		}
+
+		Base::memStackFree(allocated);
 	}
 
 	//____ _generateInfluenceSlope() ____________________________________________
