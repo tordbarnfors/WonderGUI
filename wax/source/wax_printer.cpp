@@ -421,7 +421,7 @@ namespace wax
 					return pos;
 				}
 					
-				pPrevGlyph->fontRef = nullptr;
+				pGlyph->fontRef = nullptr;
 			}
 			 else
 			{
@@ -577,7 +577,7 @@ namespace wax
 					pos.x = pos.x - (pos.x % tablen) + tablen;
 				}
 					
-				pPrevGlyph->fontRef = nullptr;
+				pGlyph->fontRef = nullptr;
 			}
 			 else
 			{
