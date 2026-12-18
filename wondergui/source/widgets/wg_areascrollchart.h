@@ -276,7 +276,7 @@ namespace wg
 
 		void	_update(int microPassed, int64_t microsecTimestamp) override;
 
-		void	_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples);
+		void	_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples, const ValueMapper& mapper);
 
 		void	_initEntrySamples(AreaScrollChartEntry* pEntry);
 

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -298,6 +299,7 @@ EdgemapWaveTest::EdgemapWaveTest()
 	ADD_TEST(flipTest);
 	ADD_TEST(tintTest);
 	ADD_TEST(origoTest);
+	ADD_TEST(outsideTest);
 	ADD_TEST(updateTest);
 	ADD_TEST(areaChartTest);
 }
@@ -751,6 +753,74 @@ bool EdgemapWaveTest::origoTest(std::ostream& output)
 			pFromTop->setFlatTopLine(8, 20, fractionFromTop(flat));
 
 			if (!sameWaves(output, std::string("Float samples from ") + toString(origo), pWave, "from that origo", pFromTop, "from the top"))
+				return false;
+		}
+	}
+
+	return true;
+}
+
+//____ outsideTest() __________________________________________________________
+// Samples can be any distance outside the wave: all of those, and those that are infinite,
+// look the same as samples far outside do. NaN is 0.
+
+bool EdgemapWaveTest::outsideTest(std::ostream& output)
+{
+	const float inf = std::numeric_limits<float>::infinity();
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+	const spx intMax = std::numeric_limits<spx>::max();
+	const spx intMin = std::numeric_limits<spx>::min();
+
+	// Far enough for a line from there to pass the wave within a fraction of a pixel.
+
+	const float far = float(Edgemap::maxSamplePosition()) / c_waveSize.h;
+
+	for (SampleOrigo origo : { SampleOrigo::Top, SampleOrigo::MiddleUp, SampleOrigo::MiddleDown, SampleOrigo::Bottom })
+	{
+		for (spx outline : { 0, 64, 10 * 64 })
+		{
+			WaveSpec spec;
+			spec.origo = origo;
+			spec.topOutline = outline;
+			spec.bottomOutline = outline;
+
+			std::vector<float>	given(c_nbSamples), expected(c_nbSamples);
+			std::vector<spx>	givenSpx(c_nbSamples), expectedSpx(c_nbSamples);
+
+			for (int i = 0; i < c_nbSamples; i++)
+			{
+				const float sample = 0.3f + 0.1f * float(std::sin(i * 0.2));
+				const int kind = (i / 5) % 5;
+
+				given[i] = kind == 1 ? inf : kind == 2 ? -inf : kind == 3 ? nan : sample;
+				expected[i] = kind == 1 ? far : kind == 2 ? -far : kind == 3 ? 0.f : sample;
+
+				givenSpx[i] = kind == 1 ? intMax : kind == 2 ? intMin : spx(sample * 64 * 20);
+				expectedSpx[i] = kind == 1 ? Edgemap::maxSamplePosition() : kind == 2 ? -Edgemap::maxSamplePosition() : spx(sample * 64 * 20);
+			}
+
+			const std::string what = "Origo " + std::to_string(int(origo)) + ", outline " + std::to_string(outline / 64);
+
+			auto pGiven = makeWave(spec);
+			pGiven->setSamples(0, c_nbSamples, given.data(), nullptr);
+			pGiven->setFlatBottomLine(0, c_nbSamples, inf);
+
+			auto pExpected = makeWave(spec);
+			pExpected->setSamples(0, c_nbSamples, expected.data(), nullptr);
+			pExpected->setFlatBottomLine(0, c_nbSamples, far);
+
+			if (!sameWaves(output, what + ", fractions", pGiven, "infinite", pExpected, "far outside"))
+				return false;
+
+			auto pGivenSpx = makeWave(spec);
+			pGivenSpx->setSamples(0, c_nbSamples, givenSpx.data(), nullptr);
+			pGivenSpx->setFlatBottomLine(0, c_nbSamples, intMax);
+
+			auto pExpectedSpx = makeWave(spec);
+			pExpectedSpx->setSamples(0, c_nbSamples, expectedSpx.data(), nullptr);
+			pExpectedSpx->setFlatBottomLine(0, c_nbSamples, Edgemap::maxSamplePosition());
+
+			if (!sameWaves(output, what + ", spx", pGivenSpx, "as far as it gets", pExpectedSpx, "far outside"))
 				return false;
 		}
 	}

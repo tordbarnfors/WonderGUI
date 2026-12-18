@@ -24,6 +24,7 @@
 #include <wax_device.h>
 
 #include <cstring>
+#include <algorithm>
 
 namespace wg
 {
@@ -250,6 +251,14 @@ namespace wg
 		if( m_bAxisSwapped )
 			std::swap(contentSize.w,contentSize.h);
 
+		// Labels and skins may leave no space for the chart. We start over once there is some.
+
+		if( contentSize.isEmpty() )
+		{
+			m_pScrollSurface = nullptr;
+			return;
+		}
+
         int64_t timestamp = m_latestTimestamp - m_latency;
 
         if (!m_pScrollSurface || m_bFullRedrawRequested)
@@ -266,9 +275,9 @@ namespace wg
         // Calc new m_leftEdgeTimestamp, m_leftEdgeOfs, m_dirtOfs, m_dirtLen
         // Calc scrollSurface dirty rects.
 
-        int microsecPerPixel = m_displayTime / (contentSize.w / 64);
+        int microsecPerPixel = _microsecPerPixel();
 
-        int timePassed = int(timestamp - m_rightEdgeTimestamp);
+        int64_t timePassed = timestamp - m_rightEdgeTimestamp;
 
         if (timePassed > m_displayTime)
         {
@@ -279,7 +288,7 @@ namespace wg
         }
         else
         {
-            int pixelsToScroll = (timePassed / microsecPerPixel);
+            int pixelsToScroll = int(timePassed / microsecPerPixel);
 
             if (pixelsToScroll > 0)
             {
@@ -290,6 +299,15 @@ namespace wg
             }
         }
 
+    }
+
+    //____ _microsecPerPixel() ________________________________________________
+
+    int ScrollChart::_microsecPerPixel() const
+    {
+        const int pixels = std::max(1, _canvasSize().w / 64);
+
+        return std::max(1, m_displayTime / pixels);
     }
 
     //____ _requestFullRedraw() _______________________________________________

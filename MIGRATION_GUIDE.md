@@ -370,6 +370,7 @@ wax::Base::exit();
 - **`EdgemapWave`:** `setPos()`, `pos()`, `Blueprint::pos`, `setFlip()` and `Blueprint::flip`
   are removed. The wave is at 0,0: place it with the offset you draw it at, and give the flip
   there too, see "Edgemaps".
+- **`limit()`** of a float that is NaN gives the min value, where it was left as NaN.
 - **`TintTools`:** `positionAt()`, `layerColorAt()` with a float position, the float `buildLUT()`
   and `TintLayer::stopPos[]` are removed. Use `stopPos16[i] / 65535.f` where you need a float.
 - **SoftBackend kernels:** `addDefaultSoftKernels()` and the other preset functions are as before,
@@ -638,6 +639,33 @@ No other change in its API, but in its layout:
   smaller than its content. Give it or its slot a minimum size if you relied on the old one.
 - Scrollbars that can't be shown take no space, also when they have a track skin.
 - With overlay scrollbars on both axes, the child gets a size. It used to stay 0x0.
+
+### Charts
+
+Samples may be infinite or NaN in `AreaChart`, `AreaScrollChart` and `PlotChart`, so clamping
+them first, such as the -inf dB of silence, is no longer needed. An infinite sample is right
+outside the edge of the chart on its side of the display range, where its outline isn't seen. A
+sample clamped to the floor is on the edge and has half of its outline inside.
+
+**A display range that isn't one is refused.** `setDisplayRange()` with the same ceiling and
+floor, or with one that isn't finite, calls the error handler and keeps the range it had. In a
+Blueprint it calls the error handler and gives a ceiling of 0 and a floor of 1. Code that sets
+the range from its data has to see to it that there is one:
+
+```cpp
+// breaking-changes
+pChart->setDisplayRange( max, min );
+// v4
+pChart->setDisplayRange( max > min ? max : min + 1.f, min );
+```
+
+`AreaScrollChartEntry::addSamples()` with a sample rate that isn't above 0 calls the error
+handler and adds nothing.
+
+### `BasicNumberLayout`
+
+Infinite values are displayed as `inf` and NaN as `nan`, with prefix, sign and suffix as for
+other values. They used to give anything, or crash.
 
 ### `InputHandler::setDoubleClickTresholds()`
 
@@ -1109,6 +1137,8 @@ The compiler finds none of these. Go through them after your code compiles.
 | `auto c = Color::Red` is a `Color` | 12-bit channels read as 8-bit | [Colors](#the-named-colors-are-in-color-at-12-bits) |
 | ScrollCapsule's minimum size | layouts shrink | [Widgets](#scrollcapsule) |
 | `ScrollCapsule::viewOffset()` sign | scrolls the wrong way if negated | [Widgets](#scrollcapsule) |
+| A chart's display range with ceiling and floor the same, or not finite | refused, the error handler is called | [Widgets](#charts) |
+| `limit()` of a float that is NaN | gives min, where it was left as NaN | [Wax](#smaller-changes) |
 | GPU surfaces keep their pixels without a restorer | more memory, about twice for GL | [Surfaces](#blueprintbuffered-is-replaced-by-a-restorer) |
 | Reading a canvas without `pushPixels()` | garbage pixels | [Surfaces](#reading-pixels-needs-pushpixels) |
 | DX12: a canvas never rendered into, after a lost device | comes back cleared | [Backends](#dx12backend) |

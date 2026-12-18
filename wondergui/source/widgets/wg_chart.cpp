@@ -24,6 +24,7 @@
 #include	<wg_base.h>
 
 #include	<cstring>
+#include	<cmath>
 #include	<algorithm>
 
 namespace wg
@@ -71,9 +72,18 @@ namespace wg
 	}
 
 	//____ setDisplayRange() __________________________________________________
+	/**
+	 * @brief Set the range of values that is displayed.
+	 *
+	 * Ceiling and floor need to be finite and can't be the same, otherwise there is no telling
+	 * where any value would be. Such a range is an error and the current one is kept.
+	 */
 
 	void Chart::setDisplayRange(float ceiling, float floor, ValueTransition * pTransition )
 	{
+		if (!_isValidDisplayRange(ceiling, floor))
+			return;
+
 		if (ceiling == m_displayCeiling && floor == m_displayFloor)
 			return;
 
@@ -102,6 +112,47 @@ namespace wg
 		_requestRender();				// We need to re-render whole widget, not only chart area since labels might be outside.
 		_fullRefreshOfChart();
 		_repositionAllLabels();
+	}
+
+	//____ _isValidDisplayRange() ________________________________________________
+
+	bool Chart::_isValidDisplayRange(float ceiling, float floor)
+	{
+		if( std::isfinite(ceiling) && std::isfinite(floor) && ceiling != floor )
+			return true;
+
+		// Called by the constructor, so there might not be an object to refer to yet.
+
+		Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Ceiling and floor of the display range of a chart need to be finite and can't be the same. Ignored.", nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
+		return false;
+	}
+
+	//____ _outlineMargin() ______________________________________________________
+	// How far outside the chart a line has to be for nothing of its outline to be seen.
+
+	spx Chart::_outlineMargin( pts topOutlineThickness, pts bottomOutlineThickness ) const
+	{
+		return spx(std::max(topOutlineThickness, bottomOutlineThickness) * m_scale / 2) + 64;
+	}
+
+	//____ ValueMapper::constructor ______________________________________________
+
+	Chart::ValueMapper::ValueMapper( float ceiling, float floor, spx length, spx margin )
+	{
+		m_ceiling = ceiling;
+		m_factor = length / (floor - ceiling);
+
+		// Ceiling and floor may meet during a transition, such as one that turns a chart upside
+		// down. We then have a moment where all values are in the same place.
+
+		if( !std::isfinite(m_factor) )
+			m_factor = 0.f;
+
+		const float valueMargin = m_factor == 0.f ? 0.f : margin / std::abs(m_factor);
+
+		m_aboveRange = std::max(ceiling, floor) + valueMargin;
+		m_belowRange = std::min(ceiling, floor) - valueMargin;
+		m_outsideFloor = floor > ceiling ? m_aboveRange : m_belowRange;
 	}
 
 	//____ _stopRangeTransition() ________________________________________________
@@ -180,9 +231,11 @@ namespace wg
 		if( !m_bGridLinesOnTop )
 		_renderGridLines(pDevice, graphCanvas, rangeMin, rangeMax);
 
-		// Render graphs
+		// Render graphs, if labels and skins have left any space for them.
 
-		if (glow.isActive())
+		const bool bHasChartArea = !graphCanvas.isEmpty();
+
+		if (bHasChartArea && glow.isActive())
 		{
 			// Chart canvas has the color space of the canvas we are rendered onto.
 
@@ -214,7 +267,7 @@ namespace wg
 			pDevice->setBlitSource(m_pChartCanvas);
 			pDevice->stretchBlit(graphCanvas);
 		}
-		else
+		else if (bHasChartArea)
 			_renderCharts(pDevice,graphCanvas);
 
 		// Render grid lines (if on top)
@@ -247,7 +300,7 @@ namespace wg
 
 		for (auto& line : yLines)
 		{
-			if (line.m_bVisible && !line.m_label.empty())
+			if (line.m_bVisible && std::isfinite(line.m_pos) && !line.m_label.empty())
 			{
 				RectSPX geo = line.m_labelGeo + _canvas.pos();
 
@@ -276,14 +329,14 @@ namespace wg
 		// Render grid xLines
 
 		{
+			const ValueMapper mapper = _valueMapper(m_chartCanvas.h);
+
 			for (auto& line : xLines)
 			{
 				if (line.m_bVisible && line.m_pos >= rangeMin && line.m_pos <= rangeMax)
 				{
-					float valueFactor = m_chartCanvas.h / (m_displayFloor - m_displayCeiling);
-
 					CoordSPX pos = canvas.pos();
-					pos.y += (line.m_pos - m_displayCeiling) * valueFactor;
+					pos.y += spx(mapper.position(line.m_pos));
 
 					Color color = line.m_color == Color::Undefined ? m_gridColor : line.m_color;
 					pts thickness = line.m_thickness > 0 ? line.m_thickness : m_gridThickness;
@@ -298,7 +351,7 @@ namespace wg
 		{
 			for (auto& line : yLines)
 			{
-				if (line.m_bVisible)
+				if (line.m_bVisible && std::isfinite(line.m_pos))
 				{
 					CoordSPX pos = canvas.pos();
 					pos.x += line.m_pos * canvas.w;
@@ -457,8 +510,6 @@ namespace wg
 		float	rangeMin = std::min(m_displayCeiling, m_displayFloor);
 		float	rangeMax = std::max(m_displayCeiling, m_displayFloor);
 
-		float valueFactor = contentGeo.h / (m_displayFloor - m_displayCeiling);
-
 		if (!xLines.isEmpty())
 		{
 			// Find top & bottom line with label.
@@ -494,14 +545,16 @@ namespace wg
 
 					spx canvasHeight = contentGeo.h - margin.top - margin.bottom;
 
-					spx topLineOfs = (pTop->m_pos - m_displayCeiling) * (canvasHeight / (m_displayFloor - m_displayCeiling));
+					const ValueMapper mapper = _valueMapper(canvasHeight);
+
+					spx topLineOfs = spx(mapper.position(pTop->m_pos));
 					if (margin.top < -(topLineOfs + topLabelOfs) )
 					{
 						margin.top = -(topLineOfs + topLabelOfs);
 						bModified = true;
 					}
 
-					spx bottomLineOfs = (pBottom->m_pos - m_displayCeiling) * (canvasHeight / (m_displayFloor - m_displayCeiling));
+					spx bottomLineOfs = spx(mapper.position(pBottom->m_pos));
 					if (margin.bottom < (bottomLineOfs + bottomLabelOfs ) - canvasHeight )
 					{
 						margin.bottom = (bottomLineOfs + bottomLabelOfs) - canvasHeight;
@@ -592,14 +645,14 @@ namespace wg
 		float	rangeMin = std::min(m_displayCeiling, m_displayFloor);
 		float	rangeMax = std::max(m_displayCeiling, m_displayFloor);
 
-		float valueFactor = m_chartCanvas.h / (m_displayFloor - m_displayCeiling);
+		const ValueMapper mapper = _valueMapper(m_chartCanvas.h);
 
 		for (auto& line : xLines)
 		{
 			if (line.m_bVisible && line.m_pos >= rangeMin && line.m_pos <= rangeMax)
 			{
 				CoordSPX pos = line.m_bLabelAtEnd ? m_chartCanvas.topRight() : m_chartCanvas.topLeft();
-				pos.y += (line.m_pos - m_displayCeiling) * valueFactor;
+				pos.y += spx(mapper.position(line.m_pos));
 
 				pos += _sideLabelOffset(&line);
 				line.m_labelGeo.setPos(Util::align(pos));
@@ -608,7 +661,7 @@ namespace wg
 
 		for (auto& line : yLines)
 		{
-			if (line.m_bVisible)
+			if (line.m_bVisible && std::isfinite(line.m_pos))
 			{
 				CoordSPX pos = line.m_bLabelAtEnd ? m_chartCanvas.topLeft() : m_chartCanvas.bottomLeft();
 				pos.x += line.m_pos * m_chartCanvas.w;

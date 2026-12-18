@@ -111,6 +111,38 @@ too and should be checked for the same kind of mismatch.
 
 `wondergui/source/widgets/panels/wg_tablepanel.cpp`
 
+### Adding several entries at once to an `AreaScrollChart` or a `PlotChart` crashes later
+
+`_didAddEntries(pEntry, nb)` sets `pEntry->m_pDisplay` for each of the `nb` entries, where it
+should be `pEntry[i].m_pDisplay`. So with `pushBack()` or `insert()` of more than one entry only
+the first knows its chart, and the others crash when a color or anything else that needs the
+chart is set. Adding them one by one works. AreaChart has it right.
+
+`wondergui/source/widgets/wg_areascrollchart.cpp`, `wondergui/source/widgets/wg_plotchart.cpp`
+
+### Charts aren't updated when a label changes the size of the chart area
+
+`Chart::_didAddEntries()` and `_willEraseEntries()` of grid lines recalculate the chart area but
+don't call `_fullRefreshOfChart()`. So with a label added or removed after the chart has been
+drawn, an AreaChart keeps waves and a ScrollChart its scroll surface of the size they had, until
+the widget is resized or the display range is set. From reading the code.
+
+`wondergui/source/widgets/wg_chart.cpp`
+
+### `Knob` and `RangeSlider` with steps get the wrong value
+
+With `nbSteps` set, the value is set to `1.f / val`, where `val` is the number of the step, and not
+to `val / nbSteps` as in `Slider`. So step 4 of 5 is 0.25 and step 0 is infinite. From reading the
+code.
+
+`Knob::_setValue()`, `RangeSlider::_setRange()`
+
+### `wg_meter.h` isn't included by `wondergui.h`
+
+`Meter` has to be included on its own, which no other widget has to.
+
+`wondergui/wondergui.h`
+
 ## Layout
 
 ### `PackLayout`: `Factor::Ordered` expands far too much

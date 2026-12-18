@@ -24,6 +24,7 @@
 #include <wg_areascrollchart.h>
 
 #include <cstring>
+#include <cmath>
 #include <algorithm>
 
 namespace wg
@@ -165,7 +166,7 @@ namespace wg
 
 	//____ _updateWaveformEdge() _________________________________________________
 
-	void AreaScrollChart::_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples)
+	void AreaScrollChart::_updateWaveformEdge(EdgemapWave* pWave, int64_t beginUS, int pixelIncUS, bool bTopEdge, AreaScrollChartEntry::SampleSet* pSamples, const ValueMapper& mapper)
 	{
 		// TODO: Better interpolation, especially when shrinking.
 
@@ -175,10 +176,6 @@ namespace wg
 
 		spx * pConverted = (spx*) Base::memStackAlloc(wfSamples * sizeof(spx));
 
-		SizeSPX canvasSize = _canvasSize();
-
-		float valueFactor = canvasSize.h / (m_displayFloor - m_displayCeiling);
-
 		int64_t	pixelUS = beginUS;
 
 		for (int i = 0; i < wfSamples; i++)
@@ -186,11 +183,17 @@ namespace wg
 			while( pSamples[1].timestamp < pixelUS )
 				pSamples++;
 
-			float frac2 = int(pixelUS - pSamples[0].timestamp) / float(pSamples[1].timestamp - pSamples[0].timestamp);
+			// We are after the first sample and not after the second, unless we have no sample
+			// from before the wave. So what we divide by is never 0, not even if several samples
+			// have the same timestamp.
+
+			float frac2 = 0.f;
+			if( pixelUS > pSamples[0].timestamp )
+				frac2 = float(pixelUS - pSamples[0].timestamp) / float(pSamples[1].timestamp - pSamples[0].timestamp);
 			float frac1 = 1.f - frac2;
 
-			float val1 = (pSamples[0].samples[sampleIdx] - m_displayCeiling) * valueFactor;
-			float val2 = (pSamples[1].samples[sampleIdx] - m_displayCeiling) * valueFactor;
+			float val1 = mapper.position( mapper.finite(pSamples[0].samples[sampleIdx]) );
+			float val2 = mapper.position( mapper.finite(pSamples[1].samples[sampleIdx]) );
 
 			pConverted[i] = int(val1 * frac1 + val2 * frac2);
 
@@ -210,7 +213,7 @@ namespace wg
 
 	void AreaScrollChart::_renderOnScrollSurface( GfxDevice * pDevice, SizeSPX canvasSize, spx rightEdgeOfs, int64_t rightEdgeTimestamp, spx dirtLen )
 	{
-		int microsecPerPixel = m_displayTime / (canvasSize.w / 64);
+		int microsecPerPixel = _microsecPerPixel();
 
 		for( auto& entry : entries )
 		{
@@ -290,8 +293,10 @@ namespace wg
 
 			// Update wave and its edgemap
 
-			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, true, &(*pSample));
-			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, false, &(*pSample));
+			const ValueMapper mapper = _valueMapper(canvasSize.h, _outlineMargin(entry.m_topOutlineThickness, entry.m_bottomOutlineThickness));
+
+			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, true, &(*pSample), mapper);
+			_updateWaveformEdge(pWave, firstEdgeTimestamp, microsecPerPixel, false, &(*pSample), mapper);
 
 			pWave->generate();
 
@@ -355,9 +360,7 @@ namespace wg
 	{
 		int64_t	timestampStillDisplayed = m_latestTimestamp - m_maxDisplayTime - m_latency;
 
-		SizeSPX canvasSize = _canvasSize();
-
-		int microsecPerPixel = canvasSize.w > 0 ? m_displayTime / (canvasSize.w / 64) : 0;
+		int microsecPerPixel = _microsecPerPixel();
 
 		for( auto& entry : entries )
 		{
@@ -461,6 +464,15 @@ namespace wg
 
 	void AreaScrollChartEntry::addSamples(int nbSamples, float sampleRate, const float* pTopSamples, const float * pBottomSamples, float rateTweak )
 	{
+		if( nbSamples <= 0 )
+			return;
+
+		if( !std::isfinite(sampleRate) || sampleRate <= 0.f )
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Sample rate needs to be greater than 0. Samples ignored.", m_pDisplay, &AreaScrollChart::TYPEINFO, __func__, __FILE__, __LINE__);
+			return;
+		}
+
         if(m_samples.empty())
             m_pDisplay->_initEntrySamples(this);
 

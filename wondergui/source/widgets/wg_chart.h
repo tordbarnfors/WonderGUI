@@ -26,8 +26,12 @@
 #include <wg_widget.h>
 #include <wg_dynamicvector.h>
 #include <wax_transitions.h>
+#include <wax_edgemap.h>
 #include <wg_dynamictext.h>
 #include <wg_glow.h>
+
+#include <algorithm>
+#include <cmath>
 
 namespace wg
 {
@@ -157,6 +161,20 @@ class Chart;
 	typedef	StrongPtr<Chart>	Chart_p;
 	typedef	WeakPtr<Chart>		Chart_wp;
 
+	//____ Chart ____________________________________________________________
+	/**
+	 * @brief Base class for charts.
+	 *
+	 * What is displayed is the range of values from displayFloor() to displayCeiling(). The
+	 * floor is at the bottom (before any flip) and the ceiling at the top, and either of them
+	 * can be the greater one. They can't be the same and have to be finite.
+	 *
+	 * Values outside the range are fine and end up outside the chart. That goes for infinite
+	 * values too, such as the -inf dB of silence: they are placed right outside the edge of
+	 * the chart on their side of the range, whatever the range is. NaN is placed right
+	 * outside the floor, except for in a PlotChart where it isn't drawn.
+	 */
+
 	class Chart : public Widget, private DynamicVector<GridLine>::Holder
 	{
 		friend class GridLine;
@@ -211,8 +229,14 @@ class Chart;
 		template<class BP> Chart( const BP& bp ) : xLines(this), yLines(this), glow(this),
 			m_displaySkin(this), m_labelSkin(this), Widget(bp)
 		{
-			m_displayCeiling = bp.displayCeiling;
-			m_displayFloor = bp.displayFloor;
+			// Our default range is kept if the one given is not valid.
+
+			if( _isValidDisplayRange(bp.displayCeiling, bp.displayFloor) )
+			{
+				m_displayCeiling = bp.displayCeiling;
+				m_displayFloor = bp.displayFloor;
+			}
+
 			m_displaySkin.set(bp.displaySkin);
 
 			m_gridColor		= bp.gridColor;
@@ -239,8 +263,40 @@ class Chart;
 
 		virtual ~Chart();
 
+		//____ ValueMapper ____________________________________________________
+		/*
+			Maps values to where they are between ceiling and floor, in spx from the ceiling.
+
+			position() can be given anything and returns something that is safe to convert to
+			spx and to do some calculations on. But values that are to be interpolated can't be
+			infinite, so finite() gives the value to use in the place of one that is: right
+			outside the display range, by the margin. Finite values are left as they are however
+			far outside they might be, since moving them would change the slope of the lines
+			that go from them to what is displayed.
+		*/
+
+		class ValueMapper
+		{
+		public:
+			ValueMapper( float ceiling, float floor, spx length, spx margin );
+
+			inline float	finite( float value ) const;
+			inline float	position( float value ) const;
+
+		private:
+			float	m_ceiling;
+			float	m_factor;			// Spx per value, 0 if there is no display range.
+
+			float	m_aboveRange;		// Replaces inf.
+			float	m_belowRange;		// Replaces -inf.
+			float	m_outsideFloor;		// Replaces NaN.
+		};
+
 		virtual void	_fullRefreshOfChart() = 0;
 		virtual void	_renderCharts(GfxDevice* pDevice, const RectSPX& canvas) = 0;
+
+		ValueMapper		_valueMapper( spx length, spx margin = 0 ) const { return ValueMapper(m_displayCeiling, m_displayFloor, length, margin); }
+		spx				_outlineMargin( pts topOutlineThickness, pts bottomOutlineThickness ) const;
 
 		void			_renderGridLines(GfxDevice* pDevice, const RectSPX& canvas, float rangeMin, float rangeMax);
 
@@ -264,6 +320,8 @@ class Chart;
 		bool			m_bOpaqueChart = false;			// Set if the chart area is fully covered by chart graphics.
 
 	private:
+
+		static bool	_isValidDisplayRange( float ceiling, float floor );
 
 		bool		_recalcChartCanvas();
 		void		_repositionAllLabels();
@@ -301,6 +359,25 @@ class Chart;
 
 		bool			m_bGridLinesOnTop = false;
 	};
+
+	//____ Chart::ValueMapper::finite() __________________________________________
+
+	float Chart::ValueMapper::finite( float value ) const
+	{
+		if( std::isfinite(value) )
+			return value;
+
+		return value > 0.f ? m_aboveRange : value < 0.f ? m_belowRange : m_outsideFloor;
+	}
+
+	//____ Chart::ValueMapper::position() ________________________________________
+
+	float Chart::ValueMapper::position( float value ) const
+	{
+		const float max = float(Edgemap::maxSamplePosition());
+
+		return std::min(std::max(-max, (value - m_ceiling) * m_factor), max);		// In this order NaN is limited too.
+	}
 
 
 

@@ -24,6 +24,7 @@
 #include	<wg_base.h>
 
 #include	<cstring>
+#include	<cmath>
 #include 	<algorithm>
 
 namespace wg
@@ -282,6 +283,9 @@ namespace wg
 														graph.m_endBottomSamples.data(),
 														graph.m_bottomSamples.data());
 
+					_transitionInfiniteSamples(graph, timestamp, graph.m_startTopSamples, graph.m_endTopSamples, graph.m_topSamples);
+					_transitionInfiniteSamples(graph, timestamp, graph.m_startBottomSamples, graph.m_endBottomSamples, graph.m_bottomSamples);
+
 					transitionsActive = true;
 				}
 
@@ -447,6 +451,29 @@ namespace wg
 		return bSamplesChanged;
 	}
 
+	//____ _entryValueMapper() ___________________________________________________
+
+	Chart::ValueMapper AreaChart::_entryValueMapper(const AreaChartEntry& entry) const
+	{
+		return _valueMapper( m_bAxisSwapped ? m_chartCanvas.w : m_chartCanvas.h, _outlineMargin(entry.m_topOutlineThickness, entry.m_bottomOutlineThickness) );
+	}
+
+	//____ _transitionInfiniteSamples() __________________________________________
+	// There is nothing halfway to infinity, so a transition gives us infinite samples and NaN
+	// for samples that start or end there. We have them go from or to where infinite samples
+	// are displayed.
+
+	void AreaChart::_transitionInfiniteSamples(const AreaChartEntry& entry, int timestamp, const std::vector<float>& start, const std::vector<float>& end, std::vector<float>& output)
+	{
+		const ValueMapper mapper = _entryValueMapper(entry);
+
+		for( size_t i = 0 ; i < output.size() ; i++ )
+		{
+			if( !std::isfinite(output[i]) )
+				output[i] = entry.m_pSampleTransition->snapshot(timestamp, mapper.finite(start[i]), mapper.finite(end[i]));
+		}
+	}
+
 	//____ _updateWaveformEdge() _________________________________________________
 
 	void AreaChart::_updateWaveformEdge(int entry, EdgemapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped )
@@ -455,13 +482,13 @@ namespace wg
 
 		int wfSamples = pWave->nbSamples();
 
-		int height = bAxisSwapped ? m_chartCanvas.w : m_chartCanvas.h;
+		const ValueMapper mapper = _entryValueMapper(entries[entry]);
 
 		if (nSamples <= 1)
 		{
 			float sample = nSamples == 0 ? 0.f : pSamples[0];
 
-			spx spxSample = (sample - m_displayCeiling) / (m_displayFloor - m_displayCeiling) * height;
+			spx spxSample = spx(mapper.position(mapper.finite(sample)));
 
 			if (bTopEdge)
 				pWave->setFlatTopLine(0, wfSamples, spxSample);
@@ -471,8 +498,6 @@ namespace wg
 		else
 		{
 			spx * pConverted = (spx*) Base::memStackAlloc(wfSamples * sizeof(spx));
-
-			float valueFactor = height / (m_displayFloor - m_displayCeiling);
 
 			bool bResampled = false;
 
@@ -489,7 +514,7 @@ namespace wg
 					// Convert intermediate samples to spx in correct range.
 
 					for (int i = 0; i < wfSamples; i++)
-						pConverted[i] = (pIntermediate[i] - m_displayCeiling) * valueFactor;
+						pConverted[i] = spx(mapper.position(mapper.finite(pIntermediate[i])));
 				}
 
 				Base::memStackFree(wfSamples * sizeof(float));
@@ -511,18 +536,18 @@ namespace wg
 					float frac2 = sample - ofs;
 					float frac1 = 1.f - frac2;
 
-					float interpolated = pSamples[ofs] * frac1 + pSamples[ofs+1] * frac2;
+					float interpolated = mapper.finite(pSamples[ofs]) * frac1 + mapper.finite(pSamples[ofs+1]) * frac2;
 
-					pConverted[i] = int((interpolated - m_displayCeiling) * valueFactor);
+					pConverted[i] = spx(mapper.position(interpolated));
 				}
 
 				if( m_bPreservePeaks )
 				{
 					for( int i = 1 ; i < nSamples-1 ; i++ )
 					{
-						float sample = pSamples[i];
-						float neighbour1 = pSamples[i-1];
-						float neighbour2 = pSamples[i+1];
+						float sample = mapper.finite(pSamples[i]);
+						float neighbour1 = mapper.finite(pSamples[i-1]);
+						float neighbour2 = mapper.finite(pSamples[i+1]);
 						if( neighbour1 > neighbour2 )
 							std::swap( neighbour1, neighbour2 );
 
@@ -530,7 +555,7 @@ namespace wg
 						{
 							int x = int( i * (float)(wfSamples-1) /(float)(nSamples-1) + 0.5f );
 
-							spx v = int((sample - m_displayCeiling) * valueFactor);
+							spx v = spx(mapper.position(sample));
 
 							pConverted[x] = v;
 /*

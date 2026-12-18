@@ -221,7 +221,7 @@ namespace wg
 
 			bool			preservePeaks = false;
 
-			std::function<bool(int,bool,int,float*,int,float*)>	resampler;
+			std::function<bool(int,bool,int,float*,int,float*)>	resampler;		// Gets the samples as they were set, with any that are infinite or NaN.
 
 			Placement		rightLabelPlacement = Placement::East;
 			pts				rightLabelSpacing = 4;
@@ -289,6 +289,8 @@ namespace wg
 		void		_willEraseEntries(AreaChartEntry* pEntry, int nb) override;
 
 		void		_updateWaveformEdge(int entry, EdgemapWave* pWave, bool bTopEdge, int nSamples, float* pSamples, bool bAxisSwapped);
+		void		_transitionInfiniteSamples(const AreaChartEntry& entry, int timestamp, const std::vector<float>& start, const std::vector<float>& end, std::vector<float>& output);
+		ValueMapper	_entryValueMapper(const AreaChartEntry& entry) const;
 
 		void		_update(int microPassed, int64_t microsecTimestamp) override;
 

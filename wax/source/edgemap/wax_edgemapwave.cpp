@@ -25,6 +25,7 @@
 #include <wax_util.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace wax
@@ -239,12 +240,32 @@ namespace wax
 		m_bColorsChanged = true;
 	}
 
+	//____ _limitSample() ________________________________________________________
+	// Samples may be anything, but edges can't be further away than this. It also leaves room
+	// for what is added to and subtracted from samples on their way to become edges.
+
+	spx EdgemapWave::_limitSample( spx sample )
+	{
+		const spx max = Edgemap::maxSamplePosition();
+
+		return std::min(std::max(-max, sample), max);
+	}
+
+	spx EdgemapWave::_limitSample( float sample )
+	{
+		const float max = float(Edgemap::maxSamplePosition());
+
+		return spx(std::min(std::max(-max, sample), max));				// In this order NaN is limited too.
+	}
+
 	//____ _convertSample() ______________________________________________________
 	// A sample as given, from the origo of the wave, to spx from its top.
 
 	spx EdgemapWave::_convertSample( spx sample ) const
 	{
 		const spx height = m_size.h * 64;
+
+		sample = _limitSample(sample);
 
 		switch( m_origo )
 		{
@@ -265,16 +286,19 @@ namespace wax
 
 		const spx height = m_size.h * 64;
 
+		if( std::isnan(sample) )
+			sample = 0.f;
+
 		switch( m_origo )
 		{
 			case SampleOrigo::MiddleUp:
-				return spx(sample * -(height / 2) + height / 2);
+				return _limitSample(sample * -(height / 2) + height / 2);
 			case SampleOrigo::MiddleDown:
-				return spx(sample * (height / 2) + height / 2);
+				return _limitSample(sample * (height / 2) + height / 2);
 			case SampleOrigo::Bottom:
-				return spx(sample * -height + height);
+				return _limitSample(sample * -height + height);
 			default:
-				return spx(sample * height);
+				return _limitSample(sample * height);
 		}
 	}
 

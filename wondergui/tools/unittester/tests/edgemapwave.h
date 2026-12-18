@@ -16,6 +16,7 @@ private:
 	bool flipTest(std::ostream& output);
 	bool tintTest(std::ostream& output);
 	bool origoTest(std::ostream& output);
+	bool outsideTest(std::ostream& output);
 	bool updateTest(std::ostream& output);
 	bool areaChartTest(std::ostream& output);
 };

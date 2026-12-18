@@ -37,6 +37,12 @@ namespace wg
 	typedef	WeakPtr<BasicNumberLayout>		BasicNumberLayout_wp;
 
 	//____ BasicNumberLayout __________________________________________________________
+	/**
+	 * @brief Displays a number in digits, with prefix, suffix, decimals and grouping.
+	 *
+	 * An infinite value is displayed as "inf" and NaN as "nan" in the place of the digits. They
+	 * get prefix and suffix like any other value, so silence in dB may be displayed as "-inf dB".
+	 */
 
 	class BasicNumberLayout : public NumberLayout
 	{

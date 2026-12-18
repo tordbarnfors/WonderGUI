@@ -342,6 +342,28 @@ Left to do, in the names of today:
 - **Minimum size along a scrolled axis** comes only from the scrollbar, not the child, and is
   0 if the scrollbar can't be displayed.
 
+### Values that aren't finite (2026-12-17)
+
+Came from a customer whose loudness meters send -inf dB for silence to an AreaScrollChart.
+
+- **Infinite values are ordinary input where values are displayed,** not errors: -inf is what
+  silence is in dB. The widgets take them, so that not every user has to clamp first.
+- **In charts an infinite sample is right outside the display range,** far enough for its outline
+  not to be seen, and lines go to its neighbours from there. NaN is right outside the floor.
+  `Chart::ValueMapper` does this for all charts. Samples are kept as they are given, as where
+  infinity is displayed changes with the range.
+- **Finite samples outside the range are not moved to its edge,** which was suggested. It would
+  change the slope of the lines from them to what is displayed, so that a curve of few samples
+  would bend at the edges of the range when zoomed in. So a line to -1000 dB is steeper than one
+  to -inf.
+- **No assert for a display range where ceiling and floor are the same,** which also was
+  suggested. A transition that turns a chart upside down passes through it. Setting one is an
+  error by `throwError()` and is ignored, and `ValueMapper` handles the moment in a transition.
+- **EdgemapWave and Edgemap limit what they are given** to `Edgemap::maxSamplePosition()`, as
+  they are used without the charts too. There NaN is 0 for a wave.
+- **`limit()` makes NaN its min,** which covers Meter, Slider, Knob and the rest that limit what
+  they are given.
+
 ### Warpmaps (2026-11)
 
 - **Positions in the source and periods are in spx of the source.**
