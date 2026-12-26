@@ -3063,7 +3063,7 @@ bool TextSystemTest::simpleRulesTest(std::ostream& output)
 	TEST_ASSERT( !Unicode::hasUnicodeRules() );
 
 	{
-		std::string text = "e\xCC\x81x \xD8\xB3\xD9\x84a-b";			// e with an accent, x, space, Arabic, a-b
+		std::string text = "e\xCC\x81x \xD8\xB3\xD9\x84" "a-b";			// e with an accent, x, space, Arabic, a-b
 		int len = int(text.size());
 
 		std::vector<uint8_t> boundaries(len);
