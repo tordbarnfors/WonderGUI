@@ -31,6 +31,9 @@ inline StreamWriter* getPtr(wax_obj obj) {
 wax_obj wax_createStreamWriter(wax_writeStream_func dispatcher)
 {
 	auto p = StreamWriter::create(dispatcher);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

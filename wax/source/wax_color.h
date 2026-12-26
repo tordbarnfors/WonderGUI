@@ -59,7 +59,7 @@ namespace wax
 		//.____ Creation __________________________________________
 
 		inline constexpr Color8() : argb(0) {};
-		inline constexpr Color8( const Color8& col );
+		inline constexpr Color8( const Color8& col ) = default;		// Trivially copyable, so arrays of Color8 can be memcpy:d.
 		inline constexpr Color8( uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255 );
 		inline constexpr Color8( uint32_t argb );
 		inline constexpr Color8( uint32_t rgb, uint8_t a );
@@ -390,11 +390,6 @@ namespace wax
 
 	//____ Color8::Color8() _________________________________________________________________
 
-	inline constexpr Color8::Color8( const Color8& _col )
-	: argb(_col.argb)
-	{
-	}
-
 	inline constexpr Color8::Color8( uint32_t _argb )
 	: argb(_argb)
 	{
@@ -479,6 +474,17 @@ namespace wax
 
 		return false;
 	}
+
+	//-------------------------------------------------------------------
+	// Comparing a Color8 with a Color, such as a named one. Compared as Color.
+	//
+	// Without these it is ambiguous which of the two to convert. Newer compilers still accept
+	// some of those comparisons in C++20, while others don't.
+
+	inline bool operator==(const Color8& a, const Color& b) { return Color(a) == b; }
+	inline bool operator==(const Color& a, const Color8& b) { return a == Color(b); }
+	inline bool operator!=(const Color8& a, const Color& b) { return Color(a) != b; }
+	inline bool operator!=(const Color& a, const Color8& b) { return a != Color(b); }
 
 
 

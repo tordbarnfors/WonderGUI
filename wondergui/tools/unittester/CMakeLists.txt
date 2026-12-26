@@ -5,6 +5,8 @@ set( SOURCES
 	main.cpp
 	testframework.cpp
 	testframework.h
+	tests/charts.cpp
+	tests/charts.h
 	tests/gfxstream.cpp
 	tests/gfxstream.h
 	tests/softgfxdevice.cpp

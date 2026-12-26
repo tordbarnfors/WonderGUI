@@ -42,6 +42,9 @@ wax_obj wax_createSurfaceWriter(const wax_surfaceWriterBP* blueprint)
 	bp.saveInfo.canvas = (blueprint->saveInfo & WAX_SAVE_CANVAS_FLAG);
 	
 	auto pWriter = SurfaceWriter::create(bp);
+	if( !pWriter )
+		return nullptr;
+
 	pWriter->retain();
 	return static_cast<Object*>(pWriter);
 }
@@ -50,6 +53,9 @@ wax_obj	wax_writeSurfaceToBlob( wax_obj surfaceWriter, wax_obj surface, int extr
 {
 	auto pSurface = static_cast<Surface*>(reinterpret_cast<Object*>(surface));
 	auto pBlob = getPtr(surfaceWriter)->writeSurfaceToBlob(pSurface);
+	if( !pBlob )
+		return nullptr;
+
 	pBlob->retain();
 	return static_cast<Object*>(pBlob);
 }

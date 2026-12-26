@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "tests/charts.h"
 #include "tests/gfxstream.h"
 #include "tests/softgfxdevice.h"
 #include "tests/softtint.h"
@@ -32,6 +33,7 @@
 TestFramework::TestFramework( std::ostream& output ) :
 	m_log(output)
 {
+	addCollection( new ChartTest() );
 	addCollection( new GfxStreamTest() );
 	addCollection( new SoftGfxDeviceTest() );
 	addCollection( new SoftTintTest() );

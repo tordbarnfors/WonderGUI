@@ -36,8 +36,12 @@
 //
 //     using GfxDevice = wax::Device;
 //
-// Wax extensions, like SoftBackend or StreamEncoder, are not brought in.
-// Refer to them as wax::SoftBackend etc.
+// The backends are Wax extensions and are not brought in here, as not every
+// project builds them. Include wg_softgfx.h, wg_gfxstream.h, wg_openglgfx.h,
+// wg_metalgfx.h, wg_dx12gfx.h, wg_vulkangfx.h or wg_sdlgpugfx.h for the ones
+// you use, to get them as wg::SoftSurface etc. The Stream classes of gfxstream
+// are GfxStream in wg: wax::StreamEncoder is wg::GfxStreamEncoder. Likewise
+// wg_freetypefont.h gives wg::FreeTypeFont.
 //
 // Don't forward-declare wax classes inside namespace wg, that conflicts with
 // the declarations here. Forward-declare them in namespace wax instead.

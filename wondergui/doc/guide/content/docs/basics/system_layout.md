@@ -30,7 +30,7 @@ Wax uses the namespace 'wax' and WonderGUI the namespace 'wg'. The Wax classes t
 
 Any part of the system that is not necessary for the rest to work or is platform dependent is provided as an extension. These are built as separate libraries and will need to be linked to your project individually.
 
-The extensions to Wax use the namespace 'wax' and are not brought into the wg namespace, so they are referred to as wax::SoftBackend and so on.
+The extensions to Wax use the namespace 'wax'. For each backend WonderGUI has a header that includes all of it and brings it into the wg namespace: wg_softgfx.h, wg_gfxstream.h, wg_openglgfx.h, wg_metalgfx.h, wg_dx12gfx.h, wg_vulkangfx.h and wg_sdlgpugfx.h. With them you write wg::SoftSurface, wg::MetalBackend and so on. The classes of GfxStream are renamed in wg, Stream becoming GfxStream, so wax::StreamEncoder is wg::GfxStreamEncoder. wg_freetypefont.h does the same for FreeTypeFont. Without these headers, refer to them as wax::SoftBackend and so on.
 
 Here is a short description of some of the extensions:
 

@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <wg_scroller.h>
+#include <algorithm>
 
 
 namespace wg

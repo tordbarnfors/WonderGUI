@@ -225,6 +225,16 @@ namespace wg
 			bNegative = true;
 		}
 
+		// There are no digits for a value that isn't finite, and we have no use for more of
+		// them than an int64_t has.
+
+		const char * pNotFinite = std::isnan(value) ? "nan" : std::isinf(value) ? "inf" : nullptr;
+
+		if( pNotFinite )
+			value = 0.0;
+
+		value = std::min(value, 9e18);
+
 		int64_t	intpart = value;
 		int64_t fracpart = (value - intpart) * pow(m_blueprint.base, m_blueprint.decimalMax) + 0.5f;
 
@@ -293,9 +303,9 @@ namespace wg
 		if( !prefix.empty() )
 			pSegments[nbSegments++] = { prefix, m_blueprint.prefixStyle };
 
-		pSegments[nbSegments++] = { std::string_view(pIntegers, intLen), bNegative ? m_blueprint.styleNegative : m_blueprint.style };
+		pSegments[nbSegments++] = { pNotFinite ? std::string_view(pNotFinite) : std::string_view(pIntegers, intLen), bNegative ? m_blueprint.styleNegative : m_blueprint.style };
 
-		if( decLen > 0 )
+		if( decLen > 0 && !pNotFinite )
 			pSegments[nbSegments++] = { std::string_view(pDecimals, decLen), bNegative ? m_blueprint.styleNegativeDecimals : m_blueprint.styleDecimals };
 
 		if( !suffix.empty() )

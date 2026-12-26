@@ -27,6 +27,7 @@
 #include <wg_panel.impl.h>
 
 #include <assert.h>
+#include <algorithm>
 
 namespace wg
 {

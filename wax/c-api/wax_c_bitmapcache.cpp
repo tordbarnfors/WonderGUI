@@ -22,6 +22,7 @@
 #include <wax_c_bitmapcache.h>
 #include <wax_bitmapcache.h>
 #include <wax_base.h>
+#include <algorithm>
 
 using namespace wax;
 
@@ -59,6 +60,9 @@ wax_obj wax_createBitmapCache( int maxSize, wax_obj surfaceFactory )
 	SurfaceFactory * pFactory = surfaceFactory == 0 ? nullptr : static_cast<SurfaceFactory*>(reinterpret_cast<Object*>(surfaceFactory));
 
 	auto p = BitmapCache::create(maxSize,pFactory);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return static_cast<Object*>(p.rawPtr());
 }

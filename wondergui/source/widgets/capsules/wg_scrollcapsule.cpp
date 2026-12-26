@@ -23,6 +23,7 @@
 #include <wg_scrollcapsule.h>
 #include <wg_base.h>
 #include <wg_inputhandler.h>
+#include <algorithm>
 
 namespace wg
 {
@@ -282,8 +283,22 @@ namespace wg
 
 	void ScrollCapsule::_childRequestResize(StaticSlot * pSlot)
 	{
+		RectSPX oldCanvas = m_childCanvas;
+		SizeSPX oldSize = m_size;
+		int oldScale = m_scale;
+
 		m_bChildRequestedResize = true;
 		_requestResize();
+
+		// Not every parent calls _resize() when it keeps our size, so then we lay out our child ourselves.
+
+		if( m_bChildRequestedResize )
+			_resize(m_size, m_scale);
+
+		// With our size kept our parent rendered nothing, but our child's canvas changed within it.
+
+		if( m_size == oldSize && m_scale == oldScale && m_childCanvas != oldCanvas )
+			_requestRender();
 	}
 
 	//____ _childRequestInView() _________________________________________________
@@ -405,7 +420,7 @@ namespace wg
 		CoordSPX offset = align(_offset);
 
 		auto oldChildCanvas = m_childCanvas;
-		auto wantedChildCanvasPos = -offset;
+		auto wantedChildCanvasPos = m_viewRegion.pos() - offset;
 
 		m_childCanvas.setPos(wantedChildCanvasPos);
 
@@ -502,6 +517,18 @@ namespace wg
 		m_scale = scale;
 
 		_updateRegions();
+
+		// Our view offsets are in pixels, so they are rescaled to stay the same in points.
+
+		if( scale != oldScale )
+		{
+			float factor = scale / (float) oldScale;
+
+			m_childCanvas.setPos( m_viewRegion.pos() - align((oldView.pos() - oldCanvas.pos()) * factor) );
+			m_startViewOfs = align(m_startViewOfs * factor);
+			m_endViewOfs = align(m_endViewOfs * factor);
+		}
+
 		_childCanvasCorrection();
 
 		if (m_autoScrollAxis == Axis::X)

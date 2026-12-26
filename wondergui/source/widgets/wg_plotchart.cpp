@@ -24,6 +24,7 @@
 #include	<wg_base.h>
 
 #include	<cstring>
+#include	<cmath>
 
 namespace wg
 {
@@ -158,6 +159,8 @@ namespace wg
 
 				SizeSPX center = entry.m_sprite->pixelSize() * 32;
 
+				const ValueMapper mapper = _valueMapper(canvas.h);
+
 				pDevice->setBlitSource(entry.m_sprite);
 
 				if (entry.m_pTint)
@@ -165,10 +168,18 @@ namespace wg
 
 				for (auto coord : entry.m_samples)
 				{
-					spx coordX = coord.x * canvas.w;
-					spx coordY = (coord.y - m_displayCeiling) / (m_displayFloor - m_displayCeiling) * canvas.h;
+					// Skip what has no position, is infinitely far away or just outside the canvas.
 
-					CoordSPX spxCoord = Util::align(CoordSPX( coordX - center.w, coordY - center.h ));
+					if( !std::isfinite(coord.x) || !std::isfinite(coord.y) )
+						continue;
+
+					const float x = coord.x * canvas.w;
+					const float y = mapper.position(coord.y);
+
+					if( x < -center.w - 64 || x > canvas.w + center.w + 64 || y < -center.h - 64 || y > canvas.h + center.h + 64 )
+						continue;
+
+					CoordSPX spxCoord = Util::align(CoordSPX( spx(x) - center.w, spx(y) - center.h ));
 					pDevice->blit(spxCoord);
 				}
 
@@ -213,6 +224,28 @@ namespace wg
 														graph.m_startSamples.data(),
 														graph.m_endSamples.data(), 
 														graph.m_samples.data());	
+
+					// There is nothing halfway to infinity, so a point that comes from there or goes
+					// there does so from or to where it is right outside the chart.
+
+					const ValueMapper mapper = _valueMapper(m_chartCanvas.h, spx((graph.m_radius + graph.m_outlineThickness) * m_scale) + 64);
+
+					for( size_t i = 0 ; i < graph.m_samples.size() ; i++ )
+					{
+						CoordF start = graph.m_startSamples[i];
+						CoordF end = graph.m_endSamples[i];
+
+						if( std::isinf(start.y) || std::isinf(end.y) )
+						{
+							if( std::isinf(start.y) )
+								start.y = mapper.finite(start.y);
+
+							if( std::isinf(end.y) )
+								end.y = mapper.finite(end.y);
+
+							graph.m_samples[i] = graph.m_pSampleTransition->snapshot(timestamp, start, end);
+						}
+					}
 
 					transitionsActive = true;
 				}

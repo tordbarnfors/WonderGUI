@@ -207,7 +207,7 @@ namespace wax
 				spx position;
 
 				if constexpr (std::is_floating_point_v<T>)
-					position = spx(std::min(std::max(*pSrc * width, T(-c_maxSamplePosition)), T(c_maxSamplePosition)));
+					position = spx(std::min(std::max(T(-c_maxSamplePosition), *pSrc * width), T(c_maxSamplePosition)));		// In this order NaN is furthest to the left.
 				else
 					position = *pSrc;
 

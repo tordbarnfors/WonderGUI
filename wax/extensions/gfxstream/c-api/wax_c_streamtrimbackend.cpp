@@ -31,6 +31,9 @@ inline StreamTrimBackend* getPtr(wax_obj obj) {
 wax_obj wax_createStreamTrimBackend(wax_obj backend)
 {
 	auto p = StreamTrimBackend::create(static_cast<Backend*>(reinterpret_cast<Object*>(backend)));
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return static_cast<Object*>(p.rawPtr());
 }

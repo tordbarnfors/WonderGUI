@@ -292,7 +292,7 @@ namespace wg
 
 	Coord ScrollCapsule::viewOffset() const
 	{
-		return Util::spxToPts(m_childCanvas.pos() - m_viewRegion.pos(), m_scale);
+		return Util::spxToPts(m_viewRegion.pos() - m_childCanvas.pos(), m_scale);
 	}
 
 	//____ viewSize() ____________________________________________________________

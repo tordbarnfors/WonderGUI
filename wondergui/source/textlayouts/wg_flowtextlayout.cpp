@@ -2289,11 +2289,15 @@ namespace wg
 			bool bCluster = walker.valid() && walker.begin < regionEnd;
 			int clusterBeg = bCluster ? walker.begin : textLen;
 
+			// We include trailing whitespace in non-wrapped lines.
+
+			spx hardLineWidth = (bWrap ? width : potentialWidth) + eolCaretWidth;
+
 			// Handle hard line break
 
 			if( nextNewline < textLen && nextNewline < clusterBeg )
 			{
-				finishLine( nextNewline + 1, width + eolCaretWidth, true );
+				finishLine( nextNewline + 1, hardLineWidth, true );
 				startLine( nextNewline + 1, false );
 				continue;
 			}
@@ -2302,7 +2306,7 @@ namespace wg
 
 			if( !bCluster )
 			{
-				finishLine( regionEnd < textLen ? regionEnd + 1 : textLen + 1, width + eolCaretWidth, true );
+				finishLine( regionEnd < textLen ? regionEnd + 1 : textLen + 1, hardLineWidth, true );
 				break;
 			}
 

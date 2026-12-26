@@ -206,7 +206,8 @@ namespace wax
 		//
 		// A sample may be outside the edgemap, left of it or right of it, as an edge may
 		// leave it between two samples: what is outside is not drawn. They are kept within
-		// maxSamplePosition() of its left side.
+		// maxSamplePosition() of its left side, which goes for infinite floats too. NaN is taken
+		// as infinitely far to the left.
 		//
 		// Edges are kept in order from the left, at every sample. Among those imported
 		// together an edge left of the one before it is moved to it. The

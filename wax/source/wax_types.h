@@ -80,7 +80,9 @@ namespace wax
 //-----------------------------------------------------------------------------
 
 
-template<typename T, typename T2, typename T3> inline void limit(T& x, T2 min, T3 max) { if( x < min) x = min; if( x > max) x = max; }
+// A floating point value that is NaN becomes min.
+
+template<typename T, typename T2, typename T3> inline void limit(T& x, T2 min, T3 max) { if( !(x >= min) ) x = min; if( x > max) x = max; }
 
 #define WAXBP(T, ...)\
 	([&]{ wax::T::Blueprint _{}; __VA_ARGS__; return _; }())

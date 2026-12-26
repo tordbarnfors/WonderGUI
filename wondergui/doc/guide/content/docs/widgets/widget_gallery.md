@@ -230,6 +230,12 @@ Displays data from samples as one or two lines from left to right where the samp
 
 Similar to AreaChart, but the content is scrolled and new samples are added on the right side.
 
+### Values outside the chart
+
+A chart displays the range of values between its floor and its ceiling, and samples can be anywhere outside of it. They can also be infinite, so there is no need to limit values in dB where silence is -inf: an infinite sample is right outside the edge of the chart, whatever the range is, and a line from it goes to its neighbour from there. Samples that are finite but far outside are where they are, so lines from them are steeper. NaN is treated as a sample right outside the floor.
+
+The floor and the ceiling themselves need to be finite and different from each other.
+
 
 
 ## Special widgets

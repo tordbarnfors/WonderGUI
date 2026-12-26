@@ -38,6 +38,9 @@ wax_obj wax_createStreamPlayer(wax_obj backend, wax_obj surfaceFactory, wax_obj 
 	EdgemapFactory* pEdgemapFactory = static_cast<EdgemapFactory*>(reinterpret_cast<Object*>(edgemapFactory));
 
 	auto p = StreamPlayer::create(pBackend, pSurfaceFactory, pEdgemapFactory);
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return p.rawPtr();
 }

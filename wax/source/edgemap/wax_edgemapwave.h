@@ -54,7 +54,9 @@ namespace wax
 	 * is a column of the wave, as the edges of an edgemap go from row to row. So what draws
 	 * edgemap() itself is to draw it flipped by edgemapFlip().
 	 *
-	 * Samples are given from origo, which is the top of the wave unless set otherwise.
+	 * Samples are given from origo, which is the top of the wave unless set otherwise. They
+	 * can be any distance outside the wave, infinite for samples that are floats. NaN is
+	 * taken as 0.
 	 *
 	 * Samples, size, colors and tints can be set at any time, but reach the edgemap only when
 	 * generate() is called, which draw() does first. It updates the edgemap where samples have
@@ -160,8 +162,20 @@ namespace wax
 			spx		influenceSlope[32*4+4];			// Max 64 pixels wide brush with 4x oversampling + room for 4 zeroes.
 		};
 
-		spx			_convertSample( spx sample ) const;
-		spx			_convertSample( float sample ) const;
+		// The origo as a transform: a sample becomes offset + factor * sample, spx from the top.
+
+		struct SampleTransform
+		{
+			spx		offset;
+			spx		spxFactor;			// 1 or -1.
+			float	floatFactor;		// The height, or half of it from the middle, either way.
+		};
+
+		SampleTransform	_sampleTransform() const;
+		static spx	_convertSample( spx sample, const SampleTransform& transform );
+		static spx	_convertSample( float sample, const SampleTransform& transform );
+		static spx	_limitSample( spx sample );
+		static spx	_limitSample( float sample );
 
 		void 		_setFlatLine( spx * pSamples, int sampleBegin, int sampleEnd, spx sample );
 		void 		_drawLine(spx * pSrc, spx * pDestTop, spx * pDestBottom, int nPoints, Brush& brush);

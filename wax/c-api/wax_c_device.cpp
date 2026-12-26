@@ -43,6 +43,9 @@ inline Edgemap* getEdgemapPtr(wax_obj obj) {
 wax_obj wax_createDevice( wax_obj backend )
 {
 	auto p = DeviceGen2::create( static_cast<Backend*>(reinterpret_cast<Object*>(backend)) );
+	if( !p )
+		return nullptr;
+
 	p->retain();
 	return static_cast<Object*>(p);
 }

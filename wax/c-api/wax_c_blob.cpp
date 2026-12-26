@@ -32,6 +32,9 @@ inline Blob* getPtr(wax_obj obj) {
 wax_obj wax_createBlob( int size )
 {
   auto pBlob = Blob::create(size);
+  if( !pBlob )
+    return nullptr;
+
   pBlob->retain();
   return static_cast<Object*>(pBlob);
 }
@@ -39,6 +42,9 @@ wax_obj wax_createBlob( int size )
 wax_obj 	wax_createBlobFromData( void * pData, int size, void(*destructor)() )
 {
   auto pBlob = Blob::create(pData,size,destructor);
+  if( !pBlob )
+    return nullptr;
+
   pBlob->retain();
 	return static_cast<Object*>(pBlob);
 }

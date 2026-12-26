@@ -5,6 +5,7 @@
 
 #include <wondergui.h>
 #include <waxgfxstream.h>
+#include <algorithm>
 
 
 using namespace wg;

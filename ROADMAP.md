@@ -581,6 +581,18 @@ Left to do, in the names of today:
 - **Legacy GUI** keeps the old `Char`, `CharBuffer`, `CharSeq`, `String` and `TextTool`
   classes, moved into `wondergui/extensions/legacygui`. It is not getting new text features.
 
+### Backends in `wg` (2026-12-09)
+
+- **Users of WonderGUI should rarely need to tell Wax and WonderGUI apart.** Each backend has a
+  header in `wondergui/source/base` (`wg_softgfx.h`, `wg_gfxstream.h`, `wg_openglgfx.h`,
+  `wg_metalgfx.h`, `wg_dx12gfx.h`, `wg_vulkangfx.h`, `wg_sdlgpugfx.h`) that includes it and brings
+  its classes and functions into `wg`. They are not in `wg_wax.h` or `wondergui.h`, as not every
+  project builds every backend.
+- **Only gfxstream is renamed:** its `Stream*` classes are `GfxStream*` in `wg`.
+- **Left out:** helpers internal to a backend (`SoftShapes`, `SoftTint`, `DX12BufferPool`, the
+  shader namespaces, the `.impl.h` kernel templates).
+- **FreeTypeFont too:** `wg_freetypefont.h` brings it into `wg` the same way.
+
 ### ScrollCapsule (2026-11)
 
 - **Scrolling doesn't need scrollbars.** `scrollX` and `scrollY` alone decide if an axis scrolls.
@@ -588,6 +600,46 @@ Left to do, in the names of today:
   and the scrollbar takes no space.
 - **Minimum size along a scrolled axis** comes only from the scrollbar, not the child, and is
   0 if the scrollbar can't be displayed.
+
+### Values that aren't finite (2026-12-17)
+
+Came from a customer whose loudness meters send -inf dB for silence to an AreaScrollChart.
+
+- **Infinite values are ordinary input where values are displayed,** not errors: -inf is what
+  silence is in dB. The widgets take them, so that not every user has to clamp first.
+- **In charts an infinite sample is right outside the display range,** far enough for its outline
+  not to be seen, and lines go to its neighbours from there. NaN is right outside the floor.
+  `Chart::ValueMapper` does this for all charts. Samples are kept as they are given, as where
+  infinity is displayed changes with the range.
+- **Finite samples outside the range are not moved to its edge,** which was suggested. It would
+  change the slope of the lines from them to what is displayed, so that a curve of few samples
+  would bend at the edges of the range when zoomed in. So a line to -1000 dB is steeper than one
+  to -inf.
+- **No assert for a display range where ceiling and floor are the same,** which also was
+  suggested. A transition that turns a chart upside down passes through it. Setting one is an
+  error by `throwError()` and is ignored, and `ValueMapper` handles the moment in a transition.
+- **EdgemapWave and Edgemap limit what they are given** to `Edgemap::maxSamplePosition()`, as
+  they are used without the charts too. There NaN is 0 for a wave.
+- **`limit()` makes NaN its min,** which covers Meter, Slider, Knob and the rest that limit what
+  they are given.
+
+### EdgemapWave speed (2026-12-18)
+
+- **NaN is checked with `std::isnan()`, not `x != x`, decided with Tord,** although `x != x` made
+  converting float samples 20% faster with MSVC: the library is to be used in many projects, and
+  `x != x` is false under fast-math. GCC and Clang may take `std::isnan()` as false too under
+  `-ffinite-math-only`, so only a test of the bits of the float would hold there.
+- **The origo of the samples is an offset and a factor,** `EdgemapWave::SampleTransform`, taken
+  once for each call to `setSamples()` and not switched on for each sample. Converting is 25 to
+  50% faster and the same for all origos.
+- **`_drawLine()` applies one entry of the brush to all points before the next,** with a quarter
+  of the step between two samples taken once for each sample. Before, each point went through
+  the brush and divided again for every group of four entries. The loops have no branches and
+  compare with `?:`, as MSVC doesn't vectorize `std::min()` and `std::max()` here, and it then does
+  on plain SSE2. What it draws is the same to the spx, checked against the old code for every
+  thickness. A 1 px outline went from 5.9 to 1.9 ns a point on a Core i5-12500T, a frame of a
+  1000 px wave with two outlines from 18.7 to 11.1 us. The rest of the frame is mostly
+  `importSamples()`.
 
 ### Warpmaps (2026-11)
 

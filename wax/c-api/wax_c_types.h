@@ -282,10 +282,15 @@ typedef enum
 
 //____ wax_pixelDescription _____________________________________________________
 
+// Binary equivalent to wax::PixelDescription, pointers are cast between the two.
+// The type is therefore an int and not a wax_pixelType, since the size of a
+// C enum depends on compiler and settings (one byte with -fshort-enums, which
+// is default for ARM bare-metal toolchains).
+
 typedef struct wax_pixelDescription_struct
 {
 	int				bits;			///< Number of bits for the pixel, includes any non-used padding bits.
-	wax_pixelType	type;
+	int				type;			///< One of the values of wax_pixelType.
 	uint8_t			bigEndian;		///< Byte order of the pixels (of the 16-bit words for bitplanes).
 
 	uint64_t		R_mask;			///< bitmask for getting the red bits out of chunky pixel

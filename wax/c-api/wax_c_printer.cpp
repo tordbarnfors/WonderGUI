@@ -30,6 +30,9 @@ inline Printer* getPtr(wax_obj obj) {
 wax_obj wax_createPrinter()
 {
   auto pPrinter = Printer::create();
+  if( !pPrinter )
+    return nullptr;
+
   pPrinter->retain();
   return static_cast<Object*>(pPrinter);
 }

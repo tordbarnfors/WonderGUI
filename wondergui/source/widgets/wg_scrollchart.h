@@ -154,6 +154,10 @@ namespace wg
 
 		SizeSPX		_canvasSize() const { return m_bAxisSwapped ? SizeSPX( m_chartCanvas.h, m_chartCanvas.w ) : SizeSPX( m_chartCanvas.w, m_chartCanvas.h ); }
 
+		// Never 0, however short the display time, so it is safe to divide by.
+
+		int			_microsecPerPixel() const;
+
 		//
 
 	protected:

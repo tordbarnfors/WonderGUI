@@ -25,6 +25,7 @@
 #include <wg_widget.h>
 
 #include <cstring>
+#include <algorithm>
 
 namespace wg
 {
