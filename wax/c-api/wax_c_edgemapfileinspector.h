@@ -50,6 +50,7 @@ WAX_EXPORT wax_obj			wax_createEdgemapFileInspector( const void * pData, int nBy
 WAX_EXPORT wax_obj			wax_createEdgemapFileInspectorFromBlob( wax_obj blob );
 
 WAX_EXPORT wax_edgemapBP	wax_edgemapFileBlueprint( wax_obj edgemapFileInspector );
+WAX_EXPORT wax_gfxFlip		wax_edgemapFileFlip( wax_obj edgemapFileInspector );
 WAX_EXPORT int				wax_edgemapFileRenderEdges( wax_obj edgemapFileInspector );
 WAX_EXPORT int				wax_edgemapFileMaxEdges( wax_obj edgemapFileInspector );
 WAX_EXPORT int				wax_edgemapFileBytes( wax_obj edgemapFileInspector );

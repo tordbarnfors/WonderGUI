@@ -370,10 +370,15 @@ Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and Edgem
   are much of it. LZ alone gave 50-74%, and more than the plain file for the wave. Deltas as int32
   and then LZ gave 40-47%, so the filter writes variable length integers itself.
 - **A file is not trusted.** All of it is checked before the edgemap is made, and content goes
-  through `Edgemap::importContent()`. Which now also refuses an edge with a color the edgemap
-  doesn't have, as does `setEdgeColor()`: drawing looks colors up by them, and SoftBackend reads
-  beyond its table of colors otherwise. Compressed data is trusted as far as the Decompressor
-  goes, see KNOWN_ISSUES.md.
+  through `Edgemap::importContent()`. An edge with a color beyond the palette is let through, as
+  everywhere: all backends take it for no color. Compressed data is trusted as far as the
+  Decompressor goes, see KNOWN_ISSUES.md.
+- **A flip in the upper half of the flags** (2026-12-31), the GfxFlip to draw the edgemap with,
+  for one made turned: a line of text turned a quarter has at most 6 edges in a band where it
+  has 228 upright, and takes a quarter of the bytes. The edgemap itself doesn't know of it, so
+  it is a parameter of the writer and comes back from the reader and the inspector. The numbers
+  of GfxFlip are part of the format by this. Unused flags and flips there are none of are
+  refused.
 - **Extra data is left by the reader, given by EdgemapFileInspector,** as for surfaces: it is at
   the end of the file, its bytes in the header. The inspector also gives the blueprint and where
   each section is, and checks a file as the reader does, but doesn't need a Decompressor until

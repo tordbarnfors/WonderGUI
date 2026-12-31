@@ -43,6 +43,9 @@ namespace wax
 	 * Base if there is none, and gets the colors, Tints, render edges and content of the file.
 	 * Extra data is left for the application to read, see EdgemapFileInspector.
 	 *
+	 * An edgemap can have been saved with a flip it is to be drawn with, see EdgemapWriter. pFlip,
+	 * if given, gets it, GfxFlip::None for a file without one. It is left as it is on failure.
+	 *
 	 * A file is not trusted. All of it is checked before the edgemap is made, and what is not
 	 * as it should be is reported as an error, and nothing is returned. What a Decompressor
 	 * writes is not checked until it has written it, see KNOWN_ISSUES.md.
@@ -72,16 +75,16 @@ namespace wax
 
 		//.____ Misc ______________________________________________________________
 
-		Edgemap_p		readEdgemapFromStream( std::istream& stream );
-		Edgemap_p		readEdgemapFromBlob( const Blob * pBlob );
-		Edgemap_p		readEdgemapFromMemory( const char * pData, int nBytes );
+		Edgemap_p		readEdgemapFromStream( std::istream& stream, GfxFlip * pFlip = nullptr );
+		Edgemap_p		readEdgemapFromBlob( const Blob * pBlob, GfxFlip * pFlip = nullptr );
+		Edgemap_p		readEdgemapFromMemory( const char * pData, int nBytes, GfxFlip * pFlip = nullptr );
 
 	protected:
 
 		EdgemapReader( const Blueprint& bp );
 		virtual ~EdgemapReader() {}
 
-		Edgemap_p		_createEdgemap( const EdgemapFileHeader& header, const char * pData );
+		Edgemap_p		_createEdgemap( const EdgemapFileHeader& header, const char * pData, GfxFlip * pFlip );
 		bool			_error( const char * pMessage );
 
 		EdgemapFactory_p	m_pFactory;

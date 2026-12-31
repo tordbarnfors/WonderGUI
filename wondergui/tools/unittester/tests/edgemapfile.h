@@ -16,6 +16,7 @@ private:
 	bool streamTest(std::ostream& output);
 	bool filterTest(std::ostream& output);
 	bool edgeColorsTest(std::ostream& output);
+	bool flipTest(std::ostream& output);
 	bool damagedTest(std::ostream& output);
 	bool inspectorTest(std::ostream& output);
 	bool cApiTest(std::ostream& output);

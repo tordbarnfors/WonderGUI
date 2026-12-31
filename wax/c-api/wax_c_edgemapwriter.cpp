@@ -41,10 +41,10 @@ wax_obj wax_createEdgemapWriter( const wax_edgemapWriterBP* blueprint )
 	return static_cast<Object*>(pWriter);
 }
 
-wax_obj	wax_writeEdgemapToBlob( wax_obj edgemapWriter, wax_obj edgemap, int extraDataSize, const char * pExtraData )
+wax_obj	wax_writeEdgemapToBlob( wax_obj edgemapWriter, wax_obj edgemap, int extraDataSize, const char * pExtraData, wax_gfxFlip flip )
 {
 	auto pEdgemap = static_cast<Edgemap*>(reinterpret_cast<Object*>(edgemap));
-	auto pBlob = getPtr(edgemapWriter)->writeEdgemapToBlob(pEdgemap, extraDataSize, pExtraData);
+	auto pBlob = getPtr(edgemapWriter)->writeEdgemapToBlob(pEdgemap, extraDataSize, pExtraData, (GfxFlip) flip);
 	if( !pBlob )
 		return nullptr;
 

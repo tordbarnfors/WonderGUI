@@ -24,6 +24,7 @@
 #include <wax_tint.h>
 #include <wax_tinttools.h>
 #include <wax_base.h>
+#include <wax_enumextras.h>
 
 #include <cstring>
 #include <climits>
@@ -182,6 +183,9 @@ namespace EdgemapFile
 		if( header.layout > uint8_t(Edgemap::Layout::Simple) )
 			return "Edgemap file has a layout that edgemaps don't have.";
 
+		if( (header.flags & c_unusedFlags) != 0 || (header.flags >> c_flipShift) >= GfxFlip_size )
+			return "Edgemap file has flags or a flip that there are none of.";
+
 		const bool bSimple = header.layout == uint8_t(Edgemap::Layout::Simple);
 		const int storedSections = (header.headerBytes - c_sectionsOffset) / int(sizeof(EdgemapFileSection));
 
@@ -239,7 +243,7 @@ namespace EdgemapFile
 
 		if( bSimple )
 		{
-			const int64_t nSamples = header.tiling ? int64_t(header.height) : int64_t(header.height) + 1;
+			const int64_t nSamples = isTiling(header) ? int64_t(header.height) : int64_t(header.height) + 1;
 
 			if( header.maxEdges < 1 || pSections[Rows].entries != 0 || pSections[Bands].entries != 0 ||
 				pSections[ColorIndex].entries != header.maxEdges || int64_t(pSections[Positions].entries) != nSamples * header.maxEdges )

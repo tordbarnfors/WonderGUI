@@ -41,21 +41,29 @@ wax_obj wax_createEdgemapReader( const wax_edgemapReaderBP* blueprint )
 	return static_cast<Object*>(pReader);
 }
 
-wax_obj wax_readEdgemapFromBlob( wax_obj edgemapReader, wax_obj blob )
+wax_obj wax_readEdgemapFromBlob( wax_obj edgemapReader, wax_obj blob, wax_gfxFlip * pFlip )
 {
-	auto pEdgemap = getPtr(edgemapReader)->readEdgemapFromBlob(static_cast<Blob*>(reinterpret_cast<Object*>(blob)));
+	GfxFlip flip = GfxFlip::None;
+	auto pEdgemap = getPtr(edgemapReader)->readEdgemapFromBlob(static_cast<Blob*>(reinterpret_cast<Object*>(blob)), &flip);
 	if( !pEdgemap )
 		return nullptr;
+
+	if( pFlip )
+		*pFlip = (wax_gfxFlip) flip;
 
 	pEdgemap->retain();
 	return static_cast<Object*>(pEdgemap);
 }
 
-wax_obj wax_readEdgemapFromMemory( wax_obj edgemapReader, const char * pData, int nBytes )
+wax_obj wax_readEdgemapFromMemory( wax_obj edgemapReader, const char * pData, int nBytes, wax_gfxFlip * pFlip )
 {
-	auto pEdgemap = getPtr(edgemapReader)->readEdgemapFromMemory(pData, nBytes);
+	GfxFlip flip = GfxFlip::None;
+	auto pEdgemap = getPtr(edgemapReader)->readEdgemapFromMemory(pData, nBytes, &flip);
 	if( !pEdgemap )
 		return nullptr;
+
+	if( pFlip )
+		*pFlip = (wax_gfxFlip) flip;
 
 	pEdgemap->retain();
 	return static_cast<Object*>(pEdgemap);

@@ -61,6 +61,11 @@ wax_edgemapBP wax_edgemapFileBlueprint( wax_obj edgemapFileInspector )
 	return out;
 }
 
+wax_gfxFlip wax_edgemapFileFlip( wax_obj edgemapFileInspector )
+{
+	return (wax_gfxFlip) getPtr(edgemapFileInspector)->flip();
+}
+
 int wax_edgemapFileRenderEdges( wax_obj edgemapFileInspector )
 {
 	return getPtr(edgemapFileInspector)->renderEdges();

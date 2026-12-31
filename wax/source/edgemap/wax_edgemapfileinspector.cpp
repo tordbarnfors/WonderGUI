@@ -95,7 +95,7 @@ namespace wax
 		bp.edges = bSimple ? m_header.maxEdges : 0;
 		bp.layout = Edgemap::Layout(m_header.layout);
 		bp.size = { m_header.width, m_header.height };
-		bp.tiling = m_header.tiling != 0;
+		bp.tiling = EdgemapFile::isTiling(m_header);
 		return bp;
 	}
 

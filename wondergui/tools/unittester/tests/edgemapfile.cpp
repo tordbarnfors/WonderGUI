@@ -2,6 +2,10 @@
 
 #include <wondergui.h>
 #include <wax_softedgemapfactory.h>
+#include <wax_device_gen2.h>
+#include <wax_softbackend.h>
+#include <wax_softkernels_default.h>
+#include <wax_softsurface.h>
 #include <wax_edgemap.h>
 #include <wax_edgemapfigure.h>
 #include <wax_edgemapreader.h>
@@ -161,6 +165,7 @@ EdgemapFileTest::EdgemapFileTest()
 	ADD_TEST(streamTest);
 	ADD_TEST(filterTest);
 	ADD_TEST(edgeColorsTest);
+	ADD_TEST(flipTest);
 	ADD_TEST(damagedTest);
 	ADD_TEST(inspectorTest);
 	ADD_TEST(cApiTest);
@@ -425,39 +430,102 @@ bool EdgemapFileTest::filterTest(std::ostream& output)
 
 //____ edgeColorsTest() _______________________________________________________
 //
-// An edge can only have a color the edgemap has: content and edge colors with one beyond its
-// colors are refused, as that is where drawing looks up the color.
+// An edge with a color beyond those of the edgemap has none right of it. It is kept as it is
+// in a file, and drawn as if it was 0.
 
 bool EdgemapFileTest::edgeColorsTest(std::ostream& output)
 {
 	auto pFactory = SoftEdgemapFactory::create();
-	auto pEdgemap = pFactory->createEdgemap(WGBP(Edgemap, _.colors = 2, _.size = { 10, 1 }));
+	auto pReader = EdgemapReader::create(WGBP(EdgemapReader, _.factory = pFactory));
 
-	const uint32_t rows[1] = { 1 };
-	const uint32_t bands[2] = { 0, (1u << 18) | (63u << 26) };
-	const spx positions[2] = { 64, 128 };
-	uint8_t colors[1] = { 2 };
+	auto pBackend = SoftBackend::create();
+	addDefaultSoftKernels(pBackend);
+	auto pDevice = GfxDeviceGen2::create(pBackend);
+
+	const uint32_t rows[2] = { 1, 1 };
+	const uint32_t bands[2] = { 0, (2u << 18) | (63u << 26) };
+	const spx positions[4] = { 64 * 2, 64 * 5, 64 * 2, 64 * 5 };
+	const uint8_t colors[2] = { 1, 200 };
 
 	Edgemap::Content content;
 	content.pRows = rows;
-	content.nRows = 1;
+	content.nRows = 2;
 	content.pBands = bands;
 	content.nBands = 1;
 	content.pPositions = positions;
-	content.nPositions = 2;
+	content.nPositions = 4;
 	content.pEdgeColors = colors;
-	content.nEdgeColors = 1;
+	content.nEdgeColors = 2;
 
-	TEST_ASSERT(pEdgemap->importContent(content));
+	auto pComplex = pFactory->createEdgemap(WGBP(Edgemap, _.size = { 8, 2 }));
+	auto pSimple = pFactory->createEdgemap(WGBP(Edgemap, _.edges = 2, _.layout = Edgemap::Layout::Simple, _.size = { 8, 2 }));
 
+	const spx samples[2] = { 64 * 2, 64 * 5 };
+	for (int i = 0; i < 3; i++)
+		pSimple->importSamples(samples, 0, 2, i, i + 1, 1, 2);
+
+	TEST_ASSERT(pComplex->importContent(content) && pSimple->setEdgeColor(0, 1) && pSimple->setEdgeColor(1, 200) && !pSimple->setEdgeColor(1, 256));
+
+	for (Edgemap* pEdgemap : { pComplex.rawPtr(), pSimple.rawPtr() })
 	{
-		ErrorCounter errors;
-		colors[0] = 3;
-		TEST_ASSERT(!pEdgemap->importContent(content) && errors.nErrors == 1 && pEdgemap->nbBands() == 0);
+		pEdgemap->setColor(0, Color::White);
+
+		auto pRead = pReader->readEdgemapFromBlob(EdgemapWriter::create()->writeEdgemapToBlob(pEdgemap));
+		TEST_ASSERT(sameEdgemap(pEdgemap, pRead));
+
+		auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = { 8, 2 }, _.format = PixelFormat::ARGB_8, _.canvas = true));
+
+		pDevice->beginRender();
+		pDevice->beginCanvasUpdate(pCanvas);
+		pDevice->fill(Color::Black);
+		pDevice->drawEdgemap({ 0, 0 }, pRead);
+		pDevice->endCanvasUpdate();
+		pDevice->endRender();
+
+		auto buffer = pCanvas->allocPixelBuffer();
+		pCanvas->pushPixels(buffer);
+		for (int x = 0; x < 8; x++)
+			TEST_ASSERT(buffer.pixels[x * 4] == (x >= 2 && x < 5 ? 255 : 0));
+		pCanvas->freePixelBuffer(buffer);
 	}
 
-	auto pSimple = simpleEdgemap(pFactory, false);
-	TEST_ASSERT(pSimple->setEdgeColor(0, 2) && !pSimple->setEdgeColor(0, 3) && pSimple->content().pEdgeColors[0] == 2);
+	return true;
+}
+
+//____ flipTest() _____________________________________________________________
+//
+// The flip given to the writer is in the upper half of the flags, whatever else is there, and
+// comes back from the reader and the inspector.
+
+bool EdgemapFileTest::flipTest(std::ostream& output)
+{
+	auto pFactory = SoftEdgemapFactory::create();
+	auto pReader = EdgemapReader::create(WGBP(EdgemapReader, _.factory = pFactory));
+	auto pWriter = EdgemapWriter::create();
+	auto pComplex = figureEdgemap(pFactory);
+	auto pTiling = simpleEdgemap(pFactory, true);
+
+	for (int i = 0; i < GfxFlip_size; i++)
+	{
+		const GfxFlip flip = GfxFlip(i);
+
+		for (Edgemap* pEdgemap : { pComplex.rawPtr(), pTiling.rawPtr() })
+		{
+			auto pBlob = pWriter->writeEdgemapToBlob(pEdgemap, 0, nullptr, flip);
+			TEST_ASSERT(((const uint8_t*) pBlob->data())[45] == i * 16 + (pEdgemap->isTiling() ? 1 : 0));
+
+			GfxFlip fromBlob = GfxFlip::Rot270FlipY, fromStream = GfxFlip::Rot270FlipY;
+			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob, &fromBlob)) && fromBlob == flip);
+			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob)));
+
+			std::stringstream stream;
+			TEST_ASSERT(pWriter->writeEdgemapToStream(stream, pEdgemap, 0, nullptr, flip));
+			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromStream(stream, &fromStream)) && fromStream == flip);
+
+			auto pInspector = EdgemapFileInspector::create(pBlob);
+			TEST_ASSERT(pInspector && pInspector->flip() == flip && pInspector->edgemapBlueprint().tiling == pEdgemap->isTiling());
+		}
+	}
 
 	return true;
 }
@@ -518,12 +586,8 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 
 			auto pRead = pReader->readEdgemapFromMemory(changed.data(), size);
 
-			if (pRead && pRead->layout() == Edgemap::Layout::Complex)
-			{
-				const Edgemap::Content content = pRead->content();
-				for (int i = 0; i < content.nEdgeColors; i++)
-					TEST_ASSERT(content.pEdgeColors[i] <= pRead->nbColors());
-			}
+			if (pRead)
+				TEST_ASSERT(pRead->nbColors() > 0);
 		}
 	}
 
@@ -548,22 +612,20 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 	TEST_ASSERT(refused(changed(36, 0)));										// Width.
 	TEST_ASSERT(refused(changed(40, readI32((const uint8_t*) plain.data() + 40) + 1)));		// Height, not as many rows.
 	TEST_ASSERT(refused(changed8(44, 2)));										// Layout.
+	TEST_ASSERT(refused(changed8(45, 0x02)));									// A flag there is none of.
+	TEST_ASSERT(refused(changed8(45, 0xC0)));									// A flip there is none of.
 	TEST_ASSERT(refused(changed(48, readI32((const uint8_t*) plain.data() + 48) + 1)));		// Positions not as many as their bytes.
 	TEST_ASSERT(refused(changed(52, 0x44474445)));								// A filter positions without it don't have.
 	TEST_ASSERT(refused(changed(56, 0x5A5A5A5A)));								// A compression nobody knows.
 	TEST_ASSERT(refused(changed(80, 0)));										// No colors.
 	TEST_ASSERT(refused(changed(128, 3)));										// Tints, not as many as colors.
 
-	// A color index beyond the palette, and a color beyond 4096.
+	// A color beyond 4096.
 
 	{
 		auto p = (const uint8_t*) plain.data();
 		const int headerBytes = readU16(p + 6);
 		std::vector<char> data = plain;
-		data[headerBytes + readI32(p + 8)] = char(5);
-		TEST_ASSERT(refused(data));
-
-		data = plain;
 		writeI32((uint8_t*) data.data() + headerBytes + readI32(p + 8) + readI32(p + 12), 4097);
 		TEST_ASSERT(refused(data));
 	}
@@ -682,7 +744,7 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 	wax_obj writer = wax_createEdgemapWriter(&writerBP);
 
 	const char extra[] = "C";
-	wax_obj blob = wax_writeEdgemapToBlob(writer, handle(pEdgemap), sizeof(extra), extra);
+	wax_obj blob = wax_writeEdgemapToBlob(writer, handle(pEdgemap), sizeof(extra), extra, WAX_GFXFLIP_ROT90_FLIP_X);
 	TEST_ASSERT(blob != nullptr);
 
 	auto pBlob = static_cast<Blob*>(reinterpret_cast<Object*>(blob));
@@ -702,16 +764,17 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 	wax_obj extraBlob = wax_edgemapFileExtraData(inspector);
 	TEST_ASSERT(extraBlob && std::memcmp(static_cast<Blob*>(reinterpret_cast<Object*>(extraBlob))->data(), extra, sizeof(extra)) == 0);
 	wax_release(extraBlob);
-	wax_release(inspector);
-
-	wax_obj fromBlob = wax_readEdgemapFromBlob(reader, blob);
-	wax_obj fromMemory = wax_readEdgemapFromMemory(reader, (const char*) pBlob->data(), int(pBlob->size()));
+	wax_gfxFlip flip = WAX_GFXFLIP_NORMAL;
+	wax_obj fromBlob = wax_readEdgemapFromBlob(reader, blob, &flip);
+	TEST_ASSERT(flip == WAX_GFXFLIP_ROT90_FLIP_X && wax_edgemapFileFlip(inspector) == flip);
+	wax_obj fromMemory = wax_readEdgemapFromMemory(reader, (const char*) pBlob->data(), int(pBlob->size()), nullptr);
 
 	TEST_ASSERT(sameEdgemap(pEdgemap, static_cast<Edgemap*>(reinterpret_cast<Object*>(fromBlob))));
 	TEST_ASSERT(sameEdgemap(pEdgemap, static_cast<Edgemap*>(reinterpret_cast<Object*>(fromMemory))));
 
 	wax_release(fromBlob);
 	wax_release(fromMemory);
+	wax_release(inspector);
 	wax_release(blob);
 	wax_release(reader);
 	wax_release(writer);

@@ -37,7 +37,7 @@ typedef struct wax_edgemapWriterBP_struct			// NOT BINARY EQUIVALENT!
 } wax_edgemapWriterBP;
 
 WAX_EXPORT wax_obj 	wax_createEdgemapWriter( const wax_edgemapWriterBP* blueprint );
-WAX_EXPORT wax_obj	wax_writeEdgemapToBlob( wax_obj edgemapWriter, wax_obj edgemap, int extraDataSize, const char * pExtraData );
+WAX_EXPORT wax_obj	wax_writeEdgemapToBlob( wax_obj edgemapWriter, wax_obj edgemap, int extraDataSize, const char * pExtraData, wax_gfxFlip flip );
 
 #ifdef __cplusplus
 }
