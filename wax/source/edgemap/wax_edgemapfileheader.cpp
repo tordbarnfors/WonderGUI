@@ -25,6 +25,7 @@
 #include <wax_tinttools.h>
 #include <wax_base.h>
 
+#include <cstdio>
 #include <cstring>
 #include <climits>
 
@@ -79,6 +80,16 @@ namespace EdgemapFile
 			swap32( &pSections[i].entries, 1 );
 			swap16( &pSections[i].decompressMargin, 1 );
 		}
+	}
+
+	//____ unknownToken() _____________________________________________________
+
+	const char* unknownToken( char * pMessage, const char * pWhat, uint32_t token )
+	{
+		char name[5] = {};
+		std::memcpy( name, &token, 4 );
+		std::snprintf( pMessage, c_messageRoom, "Don't know how to %s '%s'.", pWhat, name );
+		return pMessage;
 	}
 
 	//____ tintBytes() ________________________________________________________
@@ -174,7 +185,7 @@ namespace EdgemapFile
 		be told without decoding them, and that dataBytes holds them.
 	*/
 
-	const char* checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecompressors, char * pMessage )
+	const char* checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecoders, char * pMessage )
 	{
 		if( header.versionNumber != 1 )
 			return "Unsupported version of edgemap file.";
@@ -205,23 +216,19 @@ namespace EdgemapFile
 				section.entries < 0 || section.decompressMargin < 0 || (section.entries == 0) != (bytes == 0) )
 				return "Edgemap file has a section that doesn't add up.";
 
-			if( section.filter != c_tokenNone && !(i == Positions && section.filter == c_tokenPositionFilter) )
-				return "Edgemap file has a section with a filter it can't have.";
+			if( bDecoders && section.filter != c_tokenNone && !Base::getUnfilter( section.filter ) )
+				return unknownToken( pMessage, "unfilter", section.filter );
 
-			if( bDecompressors && section.compression != c_tokenNone && !Base::getDecompressor( section.compression ) )
-			{
-				const char msg[] = "Don't know how to decompress 'XXXX'.";
-				std::memcpy( pMessage, msg, sizeof(msg) );
-				std::memcpy( &pMessage[30], &section.compression, 4 );
-				return pMessage;
-			}
+			if( bDecoders && section.compression != c_tokenNone && !Base::getDecompressor( section.compression ) )
+				return unknownToken( pMessage, "decompress", section.compression );
 
 			if( section.compression == c_tokenNone && section.filter == c_tokenNone && c_entryBytes[i] > 0 &&
 				int64_t(section.entries) * c_entryBytes[i] != bytes - section.paddingBytes )
 				return "Edgemap file has a section with another number of bytes than its entries take.";
 
-			if( section.filter == c_tokenPositionFilter && section.compression == c_tokenNone && section.entries > bytes - section.paddingBytes )
-				return "Edgemap file has fewer bytes of filtered positions than positions.";
+			if( section.compression == c_tokenNone && section.filter != c_tokenNone &&
+				int64_t(section.entries) * c_entryBytes[i] > bytes - section.paddingBytes )
+				return "Edgemap file has a filtered section with fewer bytes than its entries take.";
 
 			if( int64_t(section.entries) * (c_entryBytes[i] > 0 ? c_entryBytes[i] : TintTools::c_maxSerializedTintBytes) > INT_MAX / 2 )
 				return "Edgemap file has a section with more entries than can be read.";
@@ -265,146 +272,6 @@ namespace EdgemapFile
 			offset += pBytes[i];
 
 		return offset;
-	}
-
-	//____ _walkPositions() ___________________________________________________
-	/*
-		Goes through the positions in the order the 'EDGD' filter has them, see
-		wax_edgemapfileheader.h, calling visit(index, predictor) for each, where predictor is the
-		index of the position that predicts it, or -1 for 0. A predictor is always visited before
-		what it predicts. Stops and returns false if visit() does or a band has its lists outside
-		the positions.
-	*/
-
-	template<class Visit>
-	static bool _walkPositions( int nPositions, const uint32_t * pBands, int nBands, int simpleEdges, uint8_t * pVisited, Visit&& visit )
-	{
-		if( !pBands )
-		{
-			for( int i = 0 ; i < nPositions ; i++ )
-			{
-				if( !visit( i, i >= simpleEdges ? i - simpleEdges : i - 1 ) )
-					return false;
-			}
-
-			return true;
-		}
-
-		std::memset( pVisited, 0, nPositions );
-
-		int prevBottom = -1;					// Bottom list of the last band with edges...
-		int prevEdges = 0;						// ...and how many edges it has.
-
-		for( int b = 0 ; b < nBands ; b++ )
-		{
-			const int64_t top = pBands[b * 2];
-			const int nEdges = int((pBands[b * 2 + 1] >> 18) & 0xFF);
-
-			if( nEdges == 0 )
-				continue;
-
-			if( top + nEdges * 2 > nPositions )
-				return false;
-
-			for( int i = 0 ; i < nEdges ; i++ )
-			{
-				const int index = int(top) + i;
-
-				if( pVisited[index] )
-					continue;
-
-				int predictor;
-				if( prevEdges == nEdges )
-					predictor = prevBottom + i;
-				else if( i == 0 )
-					predictor = prevBottom;
-				else
-					predictor = index - 1;
-
-				if( !visit( index, predictor ) )
-					return false;
-
-				pVisited[index] = 1;
-			}
-
-			for( int i = 0 ; i < nEdges ; i++ )
-			{
-				const int index = int(top) + nEdges + i;
-
-				if( pVisited[index] )
-					continue;
-
-				if( !visit( index, int(top) + i ) )
-					return false;
-
-				pVisited[index] = 1;
-			}
-
-			prevBottom = int(top) + nEdges;
-			prevEdges = nEdges;
-		}
-
-		for( int i = 0 ; i < nPositions ; i++ )
-		{
-			if( !pVisited[i] && !visit( i, i - 1 ) )
-				return false;
-		}
-
-		return true;
-	}
-
-	//____ encodePositions() __________________________________________________
-
-	int encodePositions( uint8_t * pDest, const spx * pPositions, int nPositions, const uint32_t * pBands, int nBands, int simpleEdges, uint8_t * pVisited )
-	{
-		uint8_t * p = pDest;
-
-		_walkPositions( nPositions, pBands, nBands, simpleEdges, pVisited, [&]( int index, int predictor )
-		{
-			const uint32_t diff = uint32_t(pPositions[index]) - (predictor >= 0 ? uint32_t(pPositions[predictor]) : 0u);
-			uint32_t zigzag = (diff << 1) ^ (0u - (diff >> 31));
-
-			while( zigzag >= 0x80 )
-			{
-				*p++ = uint8_t(zigzag | 0x80);
-				zigzag >>= 7;
-			}
-
-			*p++ = uint8_t(zigzag);
-			return true;
-		});
-
-		return int(p - pDest);
-	}
-
-	//____ decodePositions() __________________________________________________
-
-	bool decodePositions( spx * pDest, int nPositions, const uint8_t * pSource, const uint8_t * pSourceEnd, const uint32_t * pBands, int nBands, int simpleEdges, uint8_t * pVisited )
-	{
-		const uint8_t * p = pSource;
-
-		bool bOk = _walkPositions( nPositions, pBands, nBands, simpleEdges, pVisited, [&]( int index, int predictor )
-		{
-			uint32_t zigzag = 0;
-
-			for( int shift = 0 ; ; shift += 7 )
-			{
-				if( p == pSourceEnd || shift > 28 )
-					return false;
-
-				const uint32_t byte = *p++;
-				zigzag |= (byte & 0x7F) << shift;
-
-				if( (byte & 0x80) == 0 )
-					break;
-			}
-
-			const uint32_t diff = (zigzag >> 1) ^ (0u - (zigzag & 1));
-			pDest[index] = spx( (predictor >= 0 ? uint32_t(pDest[predictor]) : 0u) + diff );
-			return true;
-		});
-
-		return bOk && p == pSourceEnd;
 	}
 
 } // namespace EdgemapFile

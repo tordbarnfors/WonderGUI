@@ -28,6 +28,7 @@
 #include <wax_edgemapfileheader.h>
 #include <wax_edgemap.h>
 #include <wax_compression.h>
+#include <wax_filter.h>
 #include <wax_blob.h>
 
 namespace wax
@@ -44,12 +45,15 @@ namespace wax
 	 * its edges are drawn and its content. Extra data of the application can be written with
 	 * it, which EdgemapReader leaves for the application to read, see EdgemapFileInspector.
 	 *
-	 * Nothing is filtered or compressed unless asked for. filterPositions has the positions
-	 * stored as how far each is from where it is predicted, which takes them to a quarter to a
-	 * half of their bytes, and a compressor can be given for each section. They compress
-	 * the data as it is in the file, which is little-endian: a compressor that reads values
-	 * rather than bytes, as SPXCompressor does, makes files that are only read right on
-	 * little-endian machines when written on a big-endian one.
+	 * Nothing is filtered or compressed unless asked for. A filter and a compressor can be given
+	 * for each section. A filter doesn't make the file smaller by itself, but has the compressor
+	 * do better: a DeltaFilter and an LZCompressor for positions, rows and bands take most files
+	 * to between a tenth and a third of their bytes. Primitives of four bytes, the default of
+	 * DeltaFilter, suit all three.
+	 *
+	 * Filters and compressors get the data as it is in the file, which is little-endian: a
+	 * compressor that reads values rather than bytes, as SPXCompressor does, makes files that are
+	 * only read right on little-endian machines when written on a big-endian one.
 	 */
 
 	class EdgemapWriter : public Object
@@ -61,14 +65,20 @@ namespace wax
 		struct Blueprint
 		{
 			Compressor_p		bandCompressor;
+			Filter_p			bandFilter;
 			Compressor_p		colorIndexCompressor;
+			Filter_p			colorIndexFilter;
 			Compressor_p		extrasCompressor;
-			bool				filterPositions = false;
+			Filter_p			extrasFilter;
 			Finalizer_p			finalizer = nullptr;
 			Compressor_p		paletteCompressor;
+			Filter_p			paletteFilter;
 			Compressor_p		positionCompressor;
+			Filter_p			positionFilter;
 			Compressor_p		rowCompressor;
+			Filter_p			rowFilter;
 			Compressor_p		tintCompressor;
+			Filter_p			tintFilter;
 		};
 
 		//.____ Creation __________________________________________________________
@@ -98,7 +108,7 @@ namespace wax
 		char *			_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, int& fileBytes, int& bufferBytes );
 
 		Compressor_p	m_pCompressors[EdgemapFile::c_nbSections];		// In order of the sections.
-		bool			m_bFilterPositions;
+		Filter_p		m_pFilters[EdgemapFile::c_nbSections];
 	};
 
 } // namespace wax

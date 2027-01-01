@@ -74,6 +74,10 @@ set( SOURCES
 	source/wax_weakptr.h
 	source/compression/wax_compression.cpp
 	source/compression/wax_compression.h
+	source/compression/wax_deltafilter.cpp
+	source/compression/wax_deltafilter.h
+	source/compression/wax_filter.cpp
+	source/compression/wax_filter.h
 	source/compression/wax_lzcompression.cpp
 	source/compression/wax_lzcompression.h
 	source/compression/wax_meshcompression.cpp
@@ -170,6 +174,8 @@ set( SOURCES
 	c-api/wax_c_canvaslayers.h
 	c-api/wax_c_circularwarp.cpp
 	c-api/wax_c_circularwarp.h
+	c-api/wax_c_compression.cpp
+	c-api/wax_c_compression.h
 	c-api/wax_c_cylinderwarp.cpp
 	c-api/wax_c_cylinderwarp.h
 	c-api/wax_c_lenswarp.cpp

@@ -34,6 +34,7 @@
 #include <wax_c_blurbrush.h>
 #include <wax_c_canvaslayers.h>
 #include <wax_c_color.h>
+#include <wax_c_compression.h>
 #include <wax_c_edgemap.h>
 #include <wax_c_edgemapfactory.h>
 #include <wax_c_edgemapfileinspector.h>

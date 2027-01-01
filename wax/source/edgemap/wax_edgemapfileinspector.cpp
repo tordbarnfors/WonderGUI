@@ -21,6 +21,7 @@
 =========================================================================*/
 #include <wax_edgemapfileinspector.h>
 #include <wax_compression.h>
+#include <wax_filter.h>
 #include <wax_base.h>
 
 #include <cstring>
@@ -144,8 +145,8 @@ namespace wax
 
 	//____ extraData() ________________________________________________________
 	/*
-		Decompressed into a Blob of the size the header says, with room for the margin of the
-		Decompressor, which the Blob then doesn't have.
+		Decompressed into a buffer, if it is compressed, and then unfiltered or copied into a Blob
+		of the size the header says.
 	*/
 
 	Blob_p EdgemapFileInspector::extraData() const
@@ -155,40 +156,59 @@ namespace wax
 		if( section.entries == 0 )
 			return nullptr;
 
-		const uint8_t * pBegin = m_pFile + sectionOffset( Section::ExtraData );
-		const uint8_t * pEnd = pBegin + sectionBytes( Section::ExtraData );
+		const bool bFiltered = section.filter != EdgemapFile::c_tokenNone;
+		const bool bCompressed = section.compression != EdgemapFile::c_tokenNone;
 
-		if( section.compression == EdgemapFile::c_tokenNone )
+		Unfilter_p pUnfilter = bFiltered ? Base::getUnfilter( section.filter ) : nullptr;
+		Decompressor_p pDecompressor = bCompressed ? Base::getDecompressor( section.compression ) : nullptr;
+
+		if( (bFiltered && !pUnfilter) || (bCompressed && !pDecompressor) )
 		{
-			Blob_p pBlob = Blob::create( section.entries );
-			std::memcpy( pBlob->data(), pBegin, section.entries );
-			return pBlob;
-		}
+			char message[EdgemapFile::c_messageRoom];
 
-		Decompressor_p pDecompressor = Base::getDecompressor( section.compression );
+			if( bFiltered && !pUnfilter )
+				EdgemapFile::unknownToken( message, "unfilter", section.filter );
+			else
+				EdgemapFile::unknownToken( message, "decompress", section.compression );
 
-		if( !pDecompressor )
-		{
-			char message[] = "Don't know how to decompress 'XXXX'.";
-			std::memcpy( &message[30], &section.compression, 4 );
 			Base::throwError( ErrorLevel::Error, ErrorCode::FailedPrerequisite, message, this, &TYPEINFO, __func__, __FILE__, __LINE__ );
 			return nullptr;
 		}
 
-		char * pBuffer = Base::memStackAlloc( section.entries + section.decompressMargin );
-		const int bytes = pDecompressor->decompress( pBuffer, pBegin, pEnd );
+		const uint8_t * pBegin = m_pFile + sectionOffset( Section::ExtraData );
+		int bytes = sectionBytes( Section::ExtraData );
+
+		const int maxBytes = bFiltered ? pUnfilter->maxFilteredSize( section.entries ) : section.entries;		// Decompressed.
+		const int bufferBytes = bCompressed ? maxBytes + section.decompressMargin : 0;
+		char * pBuffer = bCompressed ? Base::memStackAlloc( bufferBytes ) : nullptr;
+
+		if( bCompressed )
+		{
+			bytes = pDecompressor->decompress( pBuffer, pBegin, pBegin + bytes );
+			pBegin = (const uint8_t*) pBuffer;
+		}
 
 		Blob_p pBlob;
 
-		if( bytes == section.entries )
+		if( bytes >= 0 && bytes <= maxBytes )
 		{
 			pBlob = Blob::create( section.entries );
-			std::memcpy( pBlob->data(), pBuffer, section.entries );
-		}
-		else
-			Base::throwError( ErrorLevel::Error, ErrorCode::InvalidParam, "Extra data of the edgemap file decompresses to another size than it should.", this, &TYPEINFO, __func__, __FILE__, __LINE__ );
 
-		Base::memStackFree( section.entries + section.decompressMargin );
+			if( bFiltered )
+				bytes = pUnfilter->unfilter( pBlob->data(), section.entries, pBegin, pBegin + bytes );
+			else if( bytes == section.entries )
+				std::memcpy( pBlob->data(), pBegin, bytes );
+		}
+
+		if( bCompressed )
+			Base::memStackFree( bufferBytes );
+
+		if( bytes != section.entries )
+		{
+			Base::throwError( ErrorLevel::Error, ErrorCode::InvalidParam, "Extra data of the edgemap file decodes to another size than it should.", this, &TYPEINFO, __func__, __FILE__, __LINE__ );
+			return nullptr;
+		}
+
 		return pBlob;
 	}
 

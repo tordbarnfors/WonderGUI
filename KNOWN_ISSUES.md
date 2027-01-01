@@ -241,8 +241,10 @@ into further: the rows got their spacing from `rowSpacing` instead.
 EdgemapReader and EdgemapWriter swap bytes on big-endian machines, as files are little-endian,
 but have only been run on little-endian ones: there is no big-endian compiler on the machine
 they were written on. The swapping is compiled on every machine, as `if( WAX_IS_BIG_ENDIAN )`.
+DeltaFilter reads and writes its little-endian values the same way, and is not tested there either.
 
-`wax/source/edgemap/wax_edgemapfileheader.cpp`, `wax_edgemapreader.cpp`, `wax_edgemapwriter.cpp`
+`wax/source/edgemap/wax_edgemapfileheader.cpp`, `wax_edgemapreader.cpp`, `wax_edgemapwriter.cpp`,
+`wax/source/compression/wax_deltafilter.cpp`
 
 ### Text system rewrite on macOS
 

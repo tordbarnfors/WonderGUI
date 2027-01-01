@@ -33,7 +33,20 @@ extern "C" {
 
 typedef struct wax_edgemapWriterBP_struct			// NOT BINARY EQUIVALENT!
 {
-	int			filterPositions;				// Non-zero to store positions with the 'EDGD' filter.
+	wax_obj		bandCompressor;					// All can be null, for a section that is not compressed or filtered.
+	wax_obj		bandFilter;
+	wax_obj		colorIndexCompressor;
+	wax_obj		colorIndexFilter;
+	wax_obj		extrasCompressor;
+	wax_obj		extrasFilter;
+	wax_obj		paletteCompressor;
+	wax_obj		paletteFilter;
+	wax_obj		positionCompressor;
+	wax_obj		positionFilter;
+	wax_obj		rowCompressor;
+	wax_obj		rowFilter;
+	wax_obj		tintCompressor;
+	wax_obj		tintFilter;
 } wax_edgemapWriterBP;
 
 WAX_EXPORT wax_obj 	wax_createEdgemapWriter( const wax_edgemapWriterBP* blueprint );

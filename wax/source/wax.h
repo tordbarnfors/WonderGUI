@@ -48,6 +48,8 @@
 #include <wax_lenswarp.h>
 #include <wax_color.h>
 #include <wax_compression.h>
+#include <wax_deltafilter.h>
+#include <wax_filter.h>
 #include <wax_dummyfont.h>
 #include <wax_edgemap.h>
 #include <wax_edgemapfactory.h>

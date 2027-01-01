@@ -143,8 +143,8 @@ Left to do, in the names of today:
    over another or over a Tint, instead of the top one covering what is under it. Keeps each
    pixel blended once and has no seams. Not for a gradient over another gradient.
 8. **Edgemap files in streams:** the content of an edgemap is sent through a stream as it is
-   kept, see "Edgemaps: what is not as it is to be yet" in KNOWN_ISSUES.md. The 'EDGD' filter of
-   edgemap files would take it to a third or less.
+   kept, see "Edgemaps: what is not as it is to be yet" in KNOWN_ISSUES.md. A DeltaFilter and
+   an LZCompressor, as for edgemap files, would take it to a third or less.
 
 ### Warpmaps
 
@@ -448,14 +448,26 @@ Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and Edgem
 - **maxEdges is information,** the most edges in a band, except with Layout::Simple, where it is
   the edges of a row.
 - **The writer filters and compresses nothing unless asked.** `EdgemapWriter::Blueprint` has a
-  compressor for each section and `filterPositions`.
-- **The 'EDGD' filter** stores each position as how far it is from where it is predicted, as a
-  variable length integer: a band's bottom list from its top list, a top list from the bottom
-  list before it. Measured 2026-12-10 on edgemaps made by the generators, with LZ on all other
-  sections, files were 29-32% of the plain file for text and polylines, 36% for a wave of
-  Layout::Simple and 47% for a figure of an ellipse, a ring and a rectangle, where rows and bands
-  are much of it. LZ alone gave 50-74%, and more than the plain file for the wave. Deltas as int32
-  and then LZ gave 40-47%, so the filter writes variable length integers itself.
+  filter and a compressor for each section.
+- **Filters are generic and don't compress,** decided with Tord 2027-01-01. `Filter` and
+  `Unfilter` are to filters what `Compressor` and `Decompressor` are to compressors: bytes in,
+  bytes out, an `idToken()`, found with `Base::getUnfilter()`, and an application can add its own
+  with `Base::addUnfilter()`. Settings the Unfilter needs are in the filtered data, not in the
+  header. Filtered data is never fewer bytes than the data, which the reader relies on to refuse
+  damaged files. Unlike a Decompressor, an Unfilter is told how much room it has.
+- **DeltaFilter is the only standard filter:** the difference to the value 1-255 steps back, the
+  lag stored for each block of 32 values, with the bytes of the differences grouped so that LZ
+  finds the zeros. It replaces the 'EDGD' filter, which needed the bands to predict positions and
+  packed the differences in 1-5 bytes each. Not needing them, it also works for rows and bands.
+  Prototypes, measured 2027-01-01 on 24 edgemaps, positions in % of their bytes with LZ after the
+  filter: 'EDGD' 22.4, DeltaFilter 22.5, DeltaFilter packing instead of grouping 21.6, LZ alone
+  59.2. Whole files as written now, with LZ on positions, colors, rows and bands: 59.7 without
+  filters, 28.3 with positions filtered and 24.1 with rows and bands too. Filtering the color
+  indexes gains nothing.
+- **Packing as a compressor of its own, left out for now.** Differences in 1-5 bytes each and runs
+  of zeros as a count, on a DeltaFilter with `groupBytes` off: positions 25.3% and files 29.3%,
+  against 22.5% and 24.3% with LZ. It unpacks at 2200 MB/s against 850, which matters little on a
+  PC: the largest edgemap, 1.7 MB, takes LZ 2 ms. Can be added without changing the file format.
 - **A file is not trusted.** All of it is checked before the edgemap is made, and content goes
   through `Edgemap::importContent()`. An edge with a color beyond the palette is let through, as
   everywhere: all backends take it for no color. Compressed data is trusted as far as the

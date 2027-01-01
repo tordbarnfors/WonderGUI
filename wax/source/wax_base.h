@@ -37,6 +37,7 @@
 #include <wax_device.h>
 #include <wax_devicefactory.h>
 #include <wax_compression.h>
+#include <wax_filter.h>
 
 namespace wax
 {
@@ -142,6 +143,9 @@ namespace wax
 		static Decompressor_p		getDecompressor( uint32_t idToken );
 		static void					addDecompressor( Decompressor * pDecompressor );
 
+		static Unfilter_p			getUnfilter( uint32_t idToken );
+		static void					addUnfilter( Unfilter * pUnfilter );
+
 		//.____ Misc ________________________________________________
 
 		const static TypeInfo	TYPEINFO;
@@ -210,6 +214,7 @@ namespace wax
 		static int 					s_curveTab[c_nCurveTabEntries];
 
 		static std::vector<Decompressor_p>	s_decompressors;
+		static std::vector<Unfilter_p>		s_unfilters;
 	};
 
 

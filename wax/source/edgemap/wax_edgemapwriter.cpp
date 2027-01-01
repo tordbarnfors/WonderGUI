@@ -49,7 +49,13 @@ namespace wax
 		m_pCompressors[5] = bp.tintCompressor;
 		m_pCompressors[6] = bp.extrasCompressor;
 
-		m_bFilterPositions = bp.filterPositions;
+		m_pFilters[0] = bp.positionFilter;
+		m_pFilters[1] = bp.colorIndexFilter;
+		m_pFilters[2] = bp.paletteFilter;
+		m_pFilters[3] = bp.rowFilter;
+		m_pFilters[4] = bp.bandFilter;
+		m_pFilters[5] = bp.tintFilter;
+		m_pFilters[6] = bp.extrasFilter;
 
 		if( bp.finalizer )
 			setFinalizer( bp.finalizer );
@@ -97,10 +103,10 @@ namespace wax
 
 	//____ _encode() __________________________________________________________
 	/*
-		One buffer, in three parts: room for the whole header, the data of the sections after
-		it, and a scratch area where each section is made little-endian, and filtered, before
-		it is compressed or copied to its place. The header is stored last, right before the
-		data, as only then is it known how much of it is stored.
+		One buffer, in four parts: room for the whole header, the data of the sections after
+		it, a scratch area where each section is made little-endian, and one where it is filtered
+		if it is to be compressed too. The header is stored last, right before the data, as only
+		then is it known how much of it is stored.
 	*/
 
 	char * EdgemapWriter::_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, int& fileBytes, int& bufferBytes )
@@ -146,24 +152,29 @@ namespace wax
 			{ pExtraData, extraDataSize, 1 }
 		};
 
-		const bool bFilter = m_bFilterPositions && nPositions > 0;
-
-		// Most each section can take, before and after compression.
+		// Most each section can take, as it is, filtered and compressed.
 
 		int scratchBytes = 0;
+		int filteredBytes = 0;
 		int dataBytes = 0;
 
 		for( int i = 0 ; i < c_nbSections ; i++ )
 		{
 			int bytes;
-			if( i == 0 && bFilter )
-				bytes = nPositions * 5;
-			else if( i == 5 )
+			if( i == 5 )
 				bytes = sources[i].entries * TintTools::c_maxSerializedTintBytes;
 			else
 				bytes = sources[i].entries * sources[i].entryBytes;
 
 			scratchBytes = std::max( scratchBytes, bytes );
+
+			if( bytes > 0 && m_pFilters[i] )
+			{
+				bytes = m_pFilters[i]->maxFilteredSize( bytes );
+
+				if( m_pCompressors[i] )
+					filteredBytes = std::max( filteredBytes, bytes );
+			}
 
 			if( bytes > 0 && m_pCompressors[i] )
 				bytes = m_pCompressors[i]->maxCompressedSize( bytes );
@@ -171,15 +182,14 @@ namespace wax
 			dataBytes += bytes + 3;
 		}
 
-		const int visitedBytes = (bFilter && !bSimple) ? nPositions : 0;
-
 		const int headerRoom = int(sizeof(EdgemapFileHeader));
 		const int scratchOffset = (headerRoom + dataBytes + 7) & ~7;
-		bufferBytes = scratchOffset + scratchBytes + visitedBytes;
+		const int filteredOffset = (scratchOffset + scratchBytes + 7) & ~7;
+		bufferBytes = filteredOffset + filteredBytes;
 
 		char * pBuffer = Base::memStackAlloc( bufferBytes );
 		uint8_t * pScratch = (uint8_t*) pBuffer + scratchOffset;
-		uint8_t * pVisited = pScratch + scratchBytes;
+		uint8_t * pFiltered = (uint8_t*) pBuffer + filteredOffset;
 
 		// The sections.
 
@@ -197,16 +207,11 @@ namespace wax
 			if( source.entries == 0 )
 				continue;
 
-			// Little-endian and filtered, into the scratch area.
+			// Little-endian, into the scratch area.
 
 			int rawBytes;
 
-			if( i == 0 && bFilter )
-			{
-				rawBytes = encodePositions( pScratch, pPositions, nPositions, bSimple ? nullptr : content.pBands, content.nBands, bSimple ? pEdgemap->rowEdges() : 0, pVisited );
-				pSections[i].filter = c_tokenPositionFilter;
-			}
-			else if( i == 5 )
+			if( i == 5 )
 			{
 				uint8_t * p = pScratch;
 
@@ -236,13 +241,32 @@ namespace wax
 				}
 			}
 
-			// Compressed or copied to its place.
+			// Filtered, directly to its place if it isn't to be compressed.
 
-			int storedBytes;
+			const uint8_t * pData = pScratch;
+			int storedBytes = rawBytes;
+
+			if( m_pFilters[i] )
+			{
+				uint8_t * pDest = m_pCompressors[i] ? pFiltered : pWrite;
+
+				storedBytes = m_pFilters[i]->filter( pDest, pScratch, pScratch + rawBytes );
+				pSections[i].filter = m_pFilters[i]->idToken();
+				pData = pDest;
+
+				if( storedBytes < rawBytes )
+				{
+					Base::memStackFree( bufferBytes );
+					Base::throwError(ErrorLevel::Error, ErrorCode::Other, "A filter failed to filter a section of the edgemap, or made it smaller, which filters may not.", this, &TYPEINFO, __func__, __FILE__, __LINE__);
+					return nullptr;
+				}
+			}
+
+			// Compressed or copied to its place.
 
 			if( m_pCompressors[i] )
 			{
-				storedBytes = m_pCompressors[i]->compress( pWrite, pScratch, pScratch + rawBytes );
+				storedBytes = m_pCompressors[i]->compress( pWrite, pData, pData + storedBytes );
 				pSections[i].compression = m_pCompressors[i]->idToken();
 
 				if( storedBytes <= 0 )
@@ -252,11 +276,8 @@ namespace wax
 					return nullptr;
 				}
 			}
-			else
-			{
-				std::memcpy( pWrite, pScratch, rawBytes );
-				storedBytes = rawBytes;
-			}
+			else if( pData != pWrite )
+				std::memcpy( pWrite, pData, storedBytes );
 
 			const int padding = (4 - (storedBytes & 3)) & 3;
 

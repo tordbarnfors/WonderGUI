@@ -12,11 +12,13 @@
 #include <wax_edgemapwriter.h>
 #include <wax_edgemapfileinspector.h>
 #include <wax_tinttools.h>
+#include <wax_deltafilter.h>
 #include <wax_lzcompression.h>
 #include <wax_rlecompression.h>
 #include <wax_c.h>
 #include <wax_c_object.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <sstream>
@@ -124,16 +126,66 @@ namespace
 	{
 		Compressor_p pLZ = LZCompressor::create();
 		Compressor_p pRLE = RLECompressor::create(WGBP(RLECompressor, _.primSize = 4));
+		Filter_p pDelta = DeltaFilter::create();
+		Filter_p pDelta1 = DeltaFilter::create(WGBP(DeltaFilter, _.primSize = 1));
+		Filter_p pDelta2 = DeltaFilter::create(WGBP(DeltaFilter, _.groupBytes = false, _.primSize = 2));
 
 		return {
 			EdgemapWriter::create(),
-			EdgemapWriter::create(WGBP(EdgemapWriter, _.filterPositions = true)),
-			EdgemapWriter::create(WGBP(EdgemapWriter, _.filterPositions = true, _.positionCompressor = pLZ)),
+			EdgemapWriter::create(WGBP(EdgemapWriter, _.positionFilter = pDelta)),
+			EdgemapWriter::create(WGBP(EdgemapWriter, _.positionCompressor = pLZ, _.positionFilter = pDelta)),
 			EdgemapWriter::create(WGBP(EdgemapWriter, _.bandCompressor = pLZ, _.colorIndexCompressor = pLZ, _.extrasCompressor = pLZ, _.paletteCompressor = pLZ,
 									   _.positionCompressor = pLZ, _.rowCompressor = pLZ, _.tintCompressor = pLZ)),
-			EdgemapWriter::create(WGBP(EdgemapWriter, _.bandCompressor = pRLE, _.paletteCompressor = pRLE, _.positionCompressor = pRLE, _.rowCompressor = pRLE))
+			EdgemapWriter::create(WGBP(EdgemapWriter, _.bandCompressor = pRLE, _.paletteCompressor = pRLE, _.positionCompressor = pRLE, _.rowCompressor = pRLE)),
+			EdgemapWriter::create(WGBP(EdgemapWriter, _.bandFilter = pDelta, _.colorIndexFilter = pDelta1, _.extrasFilter = pDelta1, _.paletteFilter = pDelta2,
+									   _.positionFilter = pDelta, _.rowFilter = pDelta, _.tintFilter = pDelta)),
+			EdgemapWriter::create(WGBP(EdgemapWriter, _.bandCompressor = pLZ, _.bandFilter = pDelta, _.colorIndexCompressor = pLZ, _.colorIndexFilter = pDelta1,
+									   _.extrasCompressor = pLZ, _.extrasFilter = pDelta1, _.paletteCompressor = pLZ, _.paletteFilter = pDelta2,
+									   _.positionCompressor = pLZ, _.positionFilter = pDelta, _.rowCompressor = pLZ, _.rowFilter = pDelta, _.tintCompressor = pLZ, _.tintFilter = pDelta))
 		};
 	}
+
+	//____ ReverseFilter / ReverseUnfilter ____________________________________
+	// A filter as an application can have: the bytes backwards, after one that says so. With
+	// bShrink it leaves that one and more out, which filters may not.
+
+	const uint32_t c_reverseToken = wax::Util::makeEndianSpecificToken('R', 'E', 'V', 'S');
+
+	class ReverseFilter : public Filter
+	{
+	public:
+		ReverseFilter(bool bShrink) : m_bShrink(bShrink) {}
+
+		uint32_t idToken() const override { return c_reverseToken; }
+		int maxFilteredSize(int unfilteredSize) override { return unfilteredSize + 1; }
+
+		int filter(void* pDest, const void* pBegin, const void* pEnd) override
+		{
+			auto p = (uint8_t*) pDest;
+			*p++ = 'R';
+			std::reverse_copy((const uint8_t*) pBegin, (const uint8_t*) pEnd, p);
+			const int bytes = int((const uint8_t*) pEnd - (const uint8_t*) pBegin);
+			return m_bShrink ? bytes - 1 : bytes + 1;
+		}
+
+		bool	m_bShrink;
+	};
+
+	class ReverseUnfilter : public Unfilter
+	{
+	public:
+		uint32_t idToken() const override { return c_reverseToken; }
+		int maxFilteredSize(int unfilteredSize) override { return unfilteredSize + 1; }
+
+		int unfilter(void* pDest, int destSize, const void* pBegin, const void* pEnd) override
+		{
+			const int bytes = int((const uint8_t*) pEnd - (const uint8_t*) pBegin) - 1;
+			if (bytes < 0 || bytes > destSize || *(const uint8_t*) pBegin != 'R')
+				return -1;
+			std::reverse_copy((const uint8_t*) pBegin + 1, (const uint8_t*) pEnd, (uint8_t*) pDest);
+			return bytes;
+		}
+	};
 
 	//____ readU16() / readI32() ______________________________________________
 	// Little-endian, whatever the machine.
@@ -375,15 +427,19 @@ bool EdgemapFileTest::streamTest(std::ostream& output)
 
 //____ filterTest() ___________________________________________________________
 //
-// The 'EDGD' filter takes fewer bytes than the positions, also for edgemaps with lists shared
-// in ways the generators don't make: written by hand, with lists no band has.
+// Sections filtered by DeltaFilter compress to less than without it, also those of edgemaps with
+// lists shared in ways the generators don't make are read back the same, and filters can be of
+// our own.
 
 bool EdgemapFileTest::filterTest(std::ostream& output)
 {
 	auto pFactory = SoftEdgemapFactory::create();
 	auto pReader = EdgemapReader::create(WGBP(EdgemapReader, _.factory = pFactory));
+	Compressor_p pLZ = LZCompressor::create();
+	Filter_p pDelta = DeltaFilter::create();
 	auto pPlain = EdgemapWriter::create();
-	auto pFiltered = EdgemapWriter::create(WGBP(EdgemapWriter, _.filterPositions = true));
+	auto pCompressed = EdgemapWriter::create(WGBP(EdgemapWriter, _.positionCompressor = pLZ));
+	auto pFiltered = EdgemapWriter::create(WGBP(EdgemapWriter, _.positionCompressor = pLZ, _.positionFilter = pDelta));
 
 	auto positionBytes = [](const Blob* pBlob) { return readI32((const uint8_t*) pBlob->data() + 8); };
 
@@ -391,7 +447,8 @@ bool EdgemapFileTest::filterTest(std::ostream& output)
 	{
 		auto pBlob = pFiltered->writeEdgemapToBlob(pEdgemap);
 		TEST_ASSERT(positionBytes(pBlob) * 2 < positionBytes(pPlain->writeEdgemapToBlob(pEdgemap)));
-		TEST_ASSERT(std::memcmp((const uint8_t*) pBlob->data() + 52, "EDGD", 4) == 0);
+		TEST_ASSERT(positionBytes(pBlob) * 3 < positionBytes(pCompressed->writeEdgemapToBlob(pEdgemap)) * 2);
+		TEST_ASSERT(std::memcmp((const uint8_t*) pBlob->data() + 52, "DLTALZWG", 8) == 0);
 		TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob)));
 	}
 
@@ -424,6 +481,26 @@ bool EdgemapFileTest::filterTest(std::ostream& output)
 
 	for (auto& pWriter : writers())
 		TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pWriter->writeEdgemapToBlob(pEdgemap))));
+
+	// A filter of our own, read only once Base has its Unfilter, and one that makes data smaller.
+
+	{
+		const char extra[] = "extra";
+		Filter_p pReverse(new ReverseFilter(false)), pShrink(new ReverseFilter(true));
+		auto pBlob = EdgemapWriter::create(WGBP(EdgemapWriter, _.bandCompressor = pLZ, _.bandFilter = pReverse, _.extrasFilter = pReverse, _.positionFilter = pReverse))->writeEdgemapToBlob(pEdgemap, sizeof(extra), extra);
+		auto pInspector = EdgemapFileInspector::create(pBlob);
+
+		ErrorCounter errors;
+		TEST_ASSERT(pInspector && pInspector->isSectionFiltered(EdgemapFileInspector::Section::Bands));
+		TEST_ASSERT(pReader->readEdgemapFromBlob(pBlob) == nullptr && errors.nErrors == 1);
+		TEST_ASSERT(pInspector->extraData() == nullptr && errors.nErrors == 2);
+
+		wax::Base::addUnfilter(Unfilter_p(new ReverseUnfilter()));
+		TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob)));
+		TEST_ASSERT(std::memcmp(pInspector->extraData()->data(), extra, sizeof(extra)) == 0 && errors.nErrors == 2);
+
+		TEST_ASSERT(EdgemapWriter::create(WGBP(EdgemapWriter, _.positionFilter = pShrink))->writeEdgemapToBlob(pEdgemap) == nullptr && errors.nErrors == 3);
+	}
 
 	return true;
 }
@@ -564,7 +641,7 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 	for (Edgemap* pEdgemap : { pComplex.rawPtr(), pSimple.rawPtr() })
 	{
 		files.push_back(EdgemapWriter::create()->writeEdgemapToBlob(pEdgemap, sizeof(extra), extra));
-		files.push_back(EdgemapWriter::create(WGBP(EdgemapWriter, _.filterPositions = true))->writeEdgemapToBlob(pEdgemap, sizeof(extra), extra));
+		files.push_back(writers()[5]->writeEdgemapToBlob(pEdgemap, sizeof(extra), extra));		// All sections filtered, none compressed.
 	}
 
 	ErrorCounter errors;
@@ -630,7 +707,8 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 	TEST_ASSERT(refused(changed8(45, 0x04)));									// A flag there is none of.
 	TEST_ASSERT(refused(changed8(45, 0x02)));									// The other axis, with as many rows as it was high.
 	TEST_ASSERT(refused(changed(48, readI32((const uint8_t*) plain.data() + 48) + 1)));		// Positions not as many as their bytes.
-	TEST_ASSERT(refused(changed(52, 0x44474445)));								// A filter positions without it don't have.
+	TEST_ASSERT(refused(changed(52, 0x41544C44)));								// Filtered by DeltaFilter, which the positions aren't.
+	TEST_ASSERT(refused(changed(52, 0x5A5A5A5A)));								// A filter nobody knows.
 	TEST_ASSERT(refused(changed(56, 0x5A5A5A5A)));								// A compression nobody knows.
 	TEST_ASSERT(refused(changed(80, 0)));										// No colors.
 	TEST_ASSERT(refused(changed(128, 3)));										// Tints, not as many as colors.
@@ -699,9 +777,9 @@ bool EdgemapFileTest::inspectorTest(std::ostream& output)
 			TEST_ASSERT(pInspector->sectionEntries(Section::Rows) == (bSimple ? 0 : content.nRows) && pInspector->sectionEntries(Section::Bands) == (bSimple ? 0 : content.nBands));
 			TEST_ASSERT(pInspector->sectionEntries(Section::Tints) == (pEdgemap->hasTints() ? pEdgemap->nbColors() : 0));
 
-			TEST_ASSERT(pInspector->isSectionFiltered(Section::Positions) == (writer == 1 || writer == 2) && !pInspector->isSectionFiltered(Section::Palette));
-			TEST_ASSERT(pInspector->isSectionCompressed(Section::Positions) == (writer >= 2) && pInspector->isExtraDataCompressed() == (writer == 3));
-			TEST_ASSERT(pInspector->sectionBytes(Section::ExtraData) == (writer == 3 ? pInspector->sectionBytes(Section::ExtraData) : int(sizeof(extra))));
+			TEST_ASSERT(pInspector->isSectionFiltered(Section::Positions) == (writer == 1 || writer == 2 || writer >= 5) && pInspector->isSectionFiltered(Section::Palette) == (writer >= 5));
+			TEST_ASSERT(pInspector->isSectionCompressed(Section::Positions) == (writer >= 2 && writer != 5) && pInspector->isExtraDataCompressed() == (writer == 3 || writer == 6));
+			TEST_ASSERT(pInspector->sectionBytes(Section::ExtraData) == (writer == 3 || writer >= 5 ? pInspector->sectionBytes(Section::ExtraData) : int(sizeof(extra))));
 
 			// The extra data, decompressed, also from the file in memory.
 
@@ -755,15 +833,25 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 	auto pFactory = SoftEdgemapFactory::create();
 	auto pEdgemap = figureEdgemap(pFactory);
 
-	wax_edgemapWriterBP writerBP = { 1 };
+	wax_deltaFilterBP filterBP = { 1, 4 };
+	wax_obj filter = wax_createDeltaFilter(&filterBP);
+	wax_obj compressor = wax_createLZCompressor();
+	TEST_ASSERT(filter != nullptr && compressor != nullptr);
+
+	wax_edgemapWriterBP writerBP = {};
+	writerBP.positionCompressor = compressor;
+	writerBP.positionFilter = filter;
+	writerBP.rowFilter = filter;
 	wax_obj writer = wax_createEdgemapWriter(&writerBP);
+	wax_release(filter);
+	wax_release(compressor);
 
 	const char extra[] = "C";
 	wax_obj blob = wax_writeEdgemapToBlob(writer, handle(pEdgemap), sizeof(extra), extra);
 	TEST_ASSERT(blob != nullptr);
 
 	auto pBlob = static_cast<Blob*>(reinterpret_cast<Object*>(blob));
-	TEST_ASSERT(std::memcmp((const char*) pBlob->data() + 52, "EDGD", 4) == 0);
+	TEST_ASSERT(std::memcmp((const char*) pBlob->data() + 52, "DLTALZWG", 8) == 0);
 
 	wax_edgemapReaderBP readerBP = { handle(pFactory) };
 	wax_obj reader = wax_createEdgemapReader(&readerBP);

@@ -30,6 +30,7 @@
 #include <wax_compression.h>
 #include <wax_q565compression.h>
 #include <wax_qoicompression.h>
+#include <wax_deltafilter.h>
 #include <wax_lzcompression.h>
 #include <wax_spxcompression.h>
 #include <wax_meshcompression.h>
@@ -61,6 +62,7 @@ namespace wax
 	int 						Base::s_curveTab[c_nCurveTabEntries];
 
 	std::vector<Decompressor_p> Base::s_decompressors;
+	std::vector<Unfilter_p> Base::s_unfilters;
 
 
 	namespace PixelTools
@@ -123,6 +125,7 @@ namespace wax
 		PixelTools::_releaseTables();
 
 		s_decompressors.clear();
+		s_unfilters.clear();
 
 		if( !s_pPtrPool->isEmpty() )
 		{
@@ -373,6 +376,32 @@ namespace wax
 	void Base::addDecompressor( Decompressor * pDecompressor )
 	{
 		s_decompressors.push_back(pDecompressor);
+	}
+
+	//____ getUnfilter() ___________________________________________________________
+
+	Unfilter_p Base::getUnfilter( uint32_t idToken )
+	{
+		for( auto& p : s_unfilters )
+			if( p->idToken() == idToken )
+				return p;
+
+		Unfilter_p pUnfilter;
+
+		if( idToken == DeltaUnfilter::ID_TOKEN )
+			pUnfilter = DeltaUnfilter::create();
+
+		if( pUnfilter )
+			s_unfilters.push_back(pUnfilter);
+
+		return pUnfilter;
+	}
+
+	//____ addUnfilter() ___________________________________________________________
+
+	void Base::addUnfilter( Unfilter * pUnfilter )
+	{
+		s_unfilters.push_back(pUnfilter);
 	}
 
 	//____ _genCurveTab() ___________________________________________________________

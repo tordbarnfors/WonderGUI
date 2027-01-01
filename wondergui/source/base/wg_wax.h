@@ -143,6 +143,15 @@ namespace wg
 	using wax::Dataset_wp;
 	using wax::Dataset;
 
+	//____ wax_deltafilter.h _______________________________________________________
+
+	using wax::DeltaFilter_p;
+	using wax::DeltaFilter_wp;
+	using wax::DeltaUnfilter_p;
+	using wax::DeltaUnfilter_wp;
+	using wax::DeltaFilter;
+	using wax::DeltaUnfilter;
+
 	//____ wax_dummyfont.h _________________________________________________________
 
 	using wax::DummyFont_p;
@@ -290,6 +299,15 @@ namespace wg
 	using wax::Compression_size;
 	using wax::LineCapShape_size;
 	using wax::toString;
+
+	//____ wax_filter.h ____________________________________________________________
+
+	using wax::Filter_p;
+	using wax::Filter_wp;
+	using wax::Unfilter_p;
+	using wax::Unfilter_wp;
+	using wax::Filter;
+	using wax::Unfilter;
 
 	//____ wax_font.h ______________________________________________________________
 

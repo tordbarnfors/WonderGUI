@@ -47,8 +47,10 @@ namespace wax
 
 	Data of each section follows the one before it, padded to a multiple of four bytes. The bytes
 	of a section include its padding, and paddingBytes of the section says how much of it that is.
-	Data is filtered first, if the section has a filter, then compressed, if it has a compression:
-	the token of a Compressor, which the reader needs a Decompressor of, see Base::getDecompressor().
+	Data is filtered first, if the section has a filter, then compressed, if it has a compression.
+	They are the tokens of a Filter and a Compressor, which the reader needs an Unfilter and a
+	Decompressor of, see Base::getUnfilter() and Base::getDecompressor(). Filters and compressors
+	get the data as it is in the file, little-endian. A filter never makes data fewer bytes.
 	decompressMargin is how many bytes beyond the data the Decompressor may write.
 
 	What the sections hold, decoded, and what their entries are:
@@ -67,19 +69,6 @@ namespace wax
 
 	Width and height are as the edgemap is seen. Its rows are columns of pixels if the flags have
 	Axis::Y, see Edgemap: as many as it is wide, and as long as it is high.
-
-	The filter 'EDGD' is for Positions only. Each position is stored as how far it is from where
-	it is predicted to be, as a variable length integer (zigzag, seven bits a byte, the least
-	significant first). Positions are gone through band by band, the top list of a band and then
-	its bottom list, each list only the first time a band has it, and after the bands the
-	positions no band has, in order, each predicted by the one before it. The bottom list of a band
-	is predicted by its top list, edge by edge. A top list is predicted by the bottom list of the
-	last band before it with edges: edge by edge if they have as many edges, otherwise its first
-	position by the first of that list and the others each by the one before it in the list.
-	Where there is nothing to predict by, the prediction is 0. With Layout::Simple, where each row
-	is a band with the samples of the row at its top and those of the next row at its bottom, a
-	position is predicted by the same edge at the sample before, and at the first sample by the
-	edge left of it.
 */
 
 //____ EdgemapFileSection _____________________________________________________
@@ -148,7 +137,6 @@ namespace EdgemapFile
 	const int		c_nbSections = 7;
 
 	const uint32_t	c_tokenNone = Util::makeEndianSpecificToken( 'N','O','N','E' );
-	const uint32_t	c_tokenPositionFilter = Util::makeEndianSpecificToken( 'E','D','G','D' );
 
 	const uint8_t	c_flagTiling = 0x01;
 	const uint8_t	c_flagAxisY = 0x02;
@@ -180,11 +168,11 @@ namespace EdgemapFile
 
 	// Checks that a header is one that can be read, with dataBytes of data after it: that its
 	// sections are as their entries say, as far as can be told without decoding them, and are
-	// in the data. With bDecompressors, also that Base has a Decompressor for each compression.
-	// Returns null, or what is wrong, written into pMessage, which is to have room for
-	// c_messageRoom characters, where it says which compression.
+	// in the data. With bDecoders, also that Base has an Unfilter for each filter and a
+	// Decompressor for each compression. Returns null, or what is wrong, written into pMessage,
+	// which is to have room for c_messageRoom characters, where it says which one is missing.
 
-	const char*	checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecompressors, char * pMessage );
+	const char*	checkHeader( const EdgemapFileHeader& header, int dataBytes, bool bDecoders, char * pMessage );
 
 	// Swaps the byte order of all but the identifier and the tokens. For big-endian machines,
 	// done to a header as it is read and before it is written.
@@ -196,20 +184,15 @@ namespace EdgemapFile
 	void		swap16( void * pData, int nEntries );
 	void		swap32( void * pData, int nEntries );
 
+	// Writes that there is nothing to do what with a token into pMessage, for c_messageRoom
+	// characters, and returns it.
+
+	const char*	unknownToken( char * pMessage, const char * pWhat, uint32_t token );
+
 	// Bytes of a Tint as TintTools::serializeTint() writes it, from p, or -1 if it isn't one or
 	// ends after pEnd. With bSwap the byte order of its values is swapped, in place.
 
 	int			tintBytes( uint8_t * p, const uint8_t * pEnd, bool bSwap );
-
-	// The 'EDGD' filter. With pBands null the positions are those of Layout::Simple with
-	// simpleEdges edges. encodePositions() writes to pDest, which is to have room for five
-	// bytes a position, and returns how many it wrote. decodePositions() writes nPositions
-	// positions to pDest from what pSource up to pSourceEnd has, and returns false if it does
-	// not hold them, ends before them or is more than them, or a band has its lists outside
-	// them. pVisited is room for a byte a position, for both.
-
-	int			encodePositions( uint8_t * pDest, const spx * pPositions, int nPositions, const uint32_t * pBands, int nBands, int simpleEdges, uint8_t * pVisited );
-	bool		decodePositions( spx * pDest, int nPositions, const uint8_t * pSource, const uint8_t * pSourceEnd, const uint32_t * pBands, int nBands, int simpleEdges, uint8_t * pVisited );
 }
 
 } // namespace wax

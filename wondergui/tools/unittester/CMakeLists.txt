@@ -35,6 +35,8 @@ set( SOURCES
 	tests/edgemap.h
 	tests/edgemapfile.cpp
 	tests/edgemapfile.h
+	tests/filter.cpp
+	tests/filter.h
 	tests/edgemapshape.cpp
 	tests/edgemapshape.h
 	tests/edgemapwave.cpp

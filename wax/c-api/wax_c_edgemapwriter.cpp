@@ -28,10 +28,31 @@ inline EdgemapWriter* getPtr(wax_obj obj) {
 	return static_cast<EdgemapWriter*>(reinterpret_cast<Object*>(obj));
 }
 
+inline Compressor* getCompressor(wax_obj obj) {
+	return static_cast<Compressor*>(reinterpret_cast<Object*>(obj));
+}
+
+inline Filter* getFilter(wax_obj obj) {
+	return static_cast<Filter*>(reinterpret_cast<Object*>(obj));
+}
+
 wax_obj wax_createEdgemapWriter( const wax_edgemapWriterBP* blueprint )
 {
 	EdgemapWriter::Blueprint bp;
-	bp.filterPositions = (blueprint->filterPositions != 0);
+	bp.bandCompressor = getCompressor(blueprint->bandCompressor);
+	bp.bandFilter = getFilter(blueprint->bandFilter);
+	bp.colorIndexCompressor = getCompressor(blueprint->colorIndexCompressor);
+	bp.colorIndexFilter = getFilter(blueprint->colorIndexFilter);
+	bp.extrasCompressor = getCompressor(blueprint->extrasCompressor);
+	bp.extrasFilter = getFilter(blueprint->extrasFilter);
+	bp.paletteCompressor = getCompressor(blueprint->paletteCompressor);
+	bp.paletteFilter = getFilter(blueprint->paletteFilter);
+	bp.positionCompressor = getCompressor(blueprint->positionCompressor);
+	bp.positionFilter = getFilter(blueprint->positionFilter);
+	bp.rowCompressor = getCompressor(blueprint->rowCompressor);
+	bp.rowFilter = getFilter(blueprint->rowFilter);
+	bp.tintCompressor = getCompressor(blueprint->tintCompressor);
+	bp.tintFilter = getFilter(blueprint->tintFilter);
 
 	auto pWriter = EdgemapWriter::create(bp);
 	if( !pWriter )

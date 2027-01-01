@@ -40,12 +40,12 @@ namespace wax
 	 * The blueprint of the edgemap, how many of its edges are drawn, and where the data of
 	 * each section is in the file, how much there is and whether it is filtered or compressed.
 	 * See wax_edgemapfileheader.h for the sections. extraData() gives the extra data of the
-	 * application, decompressed.
+	 * application, decompressed and unfiltered.
 	 *
 	 * The file is checked as EdgemapReader checks it before decoding it: create() reports an
 	 * error and returns null if its header is not as it should be or its sections end beyond
-	 * it. Unlike EdgemapReader it doesn't need a Decompressor for its compressions, except for
-	 * extraData() to decompress the extra data.
+	 * it. Unlike EdgemapReader it doesn't need a Decompressor for its compressions or an Unfilter
+	 * for its filters, except for extraData() to decode the extra data.
 	 *
 	 * Made of a file in memory, which the inspector reads from and is to outlive it, or of a
 	 * Blob, which the inspector keeps.
@@ -96,10 +96,10 @@ namespace wax
 		bool		isSectionCompressed( Section section ) const;
 
 		int			extraDataOffset() const { return sectionOffset( Section::ExtraData ); }
-		int			extraDataBytes() const { return sectionEntries( Section::ExtraData ); }		// Decompressed.
+		int			extraDataBytes() const { return sectionEntries( Section::ExtraData ); }		// Decoded.
 		bool		isExtraDataCompressed() const { return isSectionCompressed( Section::ExtraData ); }
 
-		Blob_p		extraData() const;			// Decompressed, null if there is none or it can't be decompressed.
+		Blob_p		extraData() const;			// Decoded, null if there is none or it can't be decoded.
 
 		const EdgemapFileHeader&	header() const { return m_header; }		// In the byte order of the machine.
 

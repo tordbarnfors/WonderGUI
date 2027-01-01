@@ -23,6 +23,7 @@
 #include <wax_edgemap.h>
 #include <wax_tinttools.h>
 #include <wax_compression.h>
+#include <wax_filter.h>
 #include <wax_base.h>
 
 #include <cstring>
@@ -182,8 +183,8 @@ namespace wax
 
 	//____ _createEdgemap() ___________________________________________________
 	/*
-		Sections are decoded into one buffer, each made the byte order of the machine, bands
-		before positions, as the filter of the positions needs them. pData is not changed.
+		Sections are decompressed and unfiltered into one buffer, each made the byte order of the
+		machine. pData is not changed.
 	*/
 
 	Edgemap_p EdgemapReader::_createEdgemap( const EdgemapFileHeader& header, const char * pData )
@@ -194,7 +195,6 @@ namespace wax
 		const int32_t * pSectionBytes = sectionBytes(header);
 
 		const bool bSimple = header.layout == uint8_t(Edgemap::Layout::Simple);
-		const bool bFiltered = pSections[Positions].filter == c_tokenPositionFilter;
 
 		// Where each section is in the file, how much it decodes to at most and where it goes.
 
@@ -202,9 +202,11 @@ namespace wax
 		int				storedBytes[c_nbSections];
 		int				decodedBytes[c_nbSections];
 		int				decodedOffset[c_nbSections];
+		Unfilter_p		pUnfilters[c_nbSections];
 
 		const uint8_t * p = (const uint8_t*) pData;
 		int64_t bufferBytes = 0;
+		int filteredBytes = 0;					// Most that a section to both decompress and unfilter takes in between.
 
 		for( int i = 0 ; i < c_nbSections ; i++ )
 		{
@@ -217,26 +219,26 @@ namespace wax
 			if( i == ExtraData )
 				decodedBytes[i] = 0;
 			else if( i == Tints )
-				decodedBytes[i] = section.compression == c_tokenNone ? storedBytes[i] : section.entries * TintTools::c_maxSerializedTintBytes;
+				decodedBytes[i] = (section.compression == c_tokenNone && section.filter == c_tokenNone) ? storedBytes[i] : section.entries * TintTools::c_maxSerializedTintBytes;
 			else
 				decodedBytes[i] = section.entries * c_entryBytes[i];
 
 			decodedOffset[i] = int(bufferBytes);
 			bufferBytes += (decodedBytes[i] + section.decompressMargin + 7) & ~7;
+
+			if( section.filter != c_tokenNone && section.entries > 0 && i != ExtraData )
+			{
+				pUnfilters[i] = Base::getUnfilter( section.filter );
+
+				if( section.compression != c_tokenNone )
+					filteredBytes = std::max( filteredBytes, pUnfilters[i]->maxFilteredSize( decodedBytes[i] ) );
+			}
 		}
 
-		// The filtered positions, if they are compressed, and a byte for each position for the filter.
+		const int64_t filteredOffset = bufferBytes;
 
-		const int filteredBytes = pSections[Positions].entries * 5;
-		const int filteredOffset = int(bufferBytes);
-
-		if( bFiltered && pSections[Positions].compression != c_tokenNone )
-			bufferBytes += (int64_t(filteredBytes) + pSections[Positions].decompressMargin + 7) & ~7;
-
-		const int visitedOffset = int(bufferBytes);
-
-		if( bFiltered )
-			bufferBytes += pSections[Positions].entries;
+		if( filteredBytes > 0 )
+			bufferBytes += int64_t(filteredBytes) + SHRT_MAX;		// As much as a decompressMargin can be.
 
 		if( bufferBytes > INT_MAX - 8 )
 		{
@@ -247,56 +249,55 @@ namespace wax
 		MemStackBytes buffer( int(bufferBytes) + 8 );
 		uint8_t * pBuffer = (uint8_t*) buffer.pBytes;
 
-		// Decompressed or copied, in the order positions need.
-
-		const uint8_t * pFilteredBegin = nullptr;
-		const uint8_t * pFilteredEnd = nullptr;
-
-		const int order[c_nbSections - 1] = { ColorIndex, Palette, Rows, Bands, Tints, Positions };
-
-		for( int i : order )
+		for( int i = 0 ; i < ExtraData ; i++ )
 		{
 			const EdgemapFileSection& section = pSections[i];
 
 			if( section.entries == 0 )
 				continue;
 
-			const bool bFilteredHere = (i == Positions && bFiltered);
-			uint8_t * pDest = bFilteredHere ? pBuffer + filteredOffset : pBuffer + decodedOffset[i];
-			const int maxBytes = bFilteredHere ? filteredBytes : decodedBytes[i];
+			const uint8_t * pBegin = pStored[i];
+			int bytes = storedBytes[i];
 
-			int bytes;
+			uint8_t * pDecoded = pBuffer + decodedOffset[i];
+
+			// Decompressed, to its place if it isn't to be unfiltered.
 
 			if( section.compression != c_tokenNone )
 			{
-				Decompressor_p pDecompressor = Base::getDecompressor( section.compression );
-				bytes = pDecompressor->decompress( pDest, pStored[i], pStored[i] + storedBytes[i] );
+				uint8_t * pDest = pUnfilters[i] ? pBuffer + filteredOffset : pDecoded;
+				const int maxBytes = pUnfilters[i] ? pUnfilters[i]->maxFilteredSize( decodedBytes[i] ) : decodedBytes[i];
 
-				if( bytes > maxBytes + section.decompressMargin )
+				Decompressor_p pDecompressor = Base::getDecompressor( section.compression );
+				bytes = pDecompressor->decompress( pDest, pBegin, pBegin + bytes );
+
+				if( bytes < 0 || bytes > maxBytes )
 				{
-					_error( "Edgemap file has a section that decompresses to more than it should." );
+					_error( "Edgemap file has a section that decompresses to another size than it should." );
+					return nullptr;
+				}
+
+				pBegin = pDest;
+			}
+
+			// Unfiltered or copied to its place.
+
+			if( pUnfilters[i] )
+			{
+				bytes = pUnfilters[i]->unfilter( pDecoded, decodedBytes[i], pBegin, pBegin + bytes );
+
+				if( bytes < 0 )
+				{
+					_error( "Edgemap file has a section that can't be unfiltered." );
 					return nullptr;
 				}
 			}
-			else if( bFilteredHere )
-			{
-				pDest = (uint8_t*) pStored[i];			// Read where it is.
-				bytes = storedBytes[i];
-			}
-			else
-			{
-				std::memcpy( pDest, pStored[i], storedBytes[i] );
-				bytes = storedBytes[i];
-			}
+			else if( pBegin != pDecoded )
+				std::memcpy( pDecoded, pBegin, bytes );
 
-			if( bFilteredHere )
+			if( i != Tints && bytes != decodedBytes[i] )
 			{
-				pFilteredBegin = pDest;
-				pFilteredEnd = pDest + bytes;
-			}
-			else if( i == Tints ? bytes > maxBytes : bytes != maxBytes )
-			{
-				_error( "Edgemap file has a section that decompresses to another size than it should." );
+				_error( "Edgemap file has a section that decodes to another size than it should." );
 				return nullptr;
 			}
 
@@ -314,26 +315,13 @@ namespace wax
 		const int nColors = pSections[Palette].entries;
 		const int nBands = pSections[Bands].entries;
 
-		// In the byte order of the machine, positions last as their filter needs the bands.
-
 		if( WAX_IS_BIG_ENDIAN )
 		{
 			swap16( pPalette, nColors * 4 );
 			swap32( pRows, pSections[Rows].entries );
 			swap32( pBands, nBands * 2 );
-		}
-
-		if( bFiltered )
-		{
-			if( !decodePositions( pPositions, nPositions, pFilteredBegin, pFilteredEnd, bSimple ? nullptr : pBands, nBands,
-								  bSimple ? header.maxEdges : 0, pBuffer + visitedOffset ) )
-			{
-				_error( "Edgemap file has positions that the filter can't make out." );
-				return nullptr;
-			}
-		}
-		else if( WAX_IS_BIG_ENDIAN )
 			swap32( pPositions, nPositions );
+		}
 
 		// Colors and Tints.
 
