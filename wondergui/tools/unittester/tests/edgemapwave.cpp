@@ -61,7 +61,7 @@ namespace
 
 		auto pDevice = GfxDeviceGen2::create(pBackend);
 
-		auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true));
+		auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true, _.fillColor = Color::Black));
 
 		pDevice->beginRender();
 		pDevice->beginCanvasUpdate(pCanvas);
@@ -911,7 +911,7 @@ bool EdgemapWaveTest::areaChartTest(std::ostream& output)
 			addDefaultSoftKernels(pBackend);
 			auto pDevice = GfxDeviceGen2::create(pBackend);
 
-			auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true));
+			auto pCanvas = SoftSurface::create(WGBP(Surface, _.size = c_canvasSize, _.format = PixelFormat::ARGB_8, _.colorSpace = ColorSpace::Linear, _.canvas = true, _.fillColor = Color::Black));
 
 			pDevice->beginRender();
 			pDevice->beginCanvasUpdate(pCanvas);
