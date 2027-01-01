@@ -619,8 +619,7 @@ plugin. What is short of that, or slower than it might be, is here.
   where needed.
 - **On GPU the whole rectangle of an edgemap is drawn,** so a wire going across costs its
   bounding box, and a thin ring all that is inside it. Only drawing where there is anything was
-  tried 2026-12-31: 18 wires took a fifth of the time and a thin ring a quarter, and a figure
-  that fills its rectangle 7-9% more.
+  tried and put off, see "Edgemaps on GPUs: drawing only where there is anything" in ROADMAP.md.
 - **On GPU a figure of many bands in a row is slow,** as the shader goes through all bands of
   the row for each pixel, though no longer all edges: 300 triangles over each other take 4 ms
   on an Intel UHD 770 with VulkanBackend. Through a Warpmap the edges are gone through from the

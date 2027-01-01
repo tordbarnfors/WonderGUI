@@ -120,8 +120,8 @@ Left to do, in the names of today:
    the first.
 2. **Faster for figures of many shapes,** see "Edgemaps: figures of many shapes are slow" in
    KNOWN_ISSUES.md: looking for crossings when a figure is generated, and rows of many short
-   runs in many colors when it is drawn. On GPU, drawing only where an edgemap has anything,
-   and skip tables for Warpmaps, see "Edgemaps on GPUs: skip tables" under Decided.
+   runs in many colors when it is drawn. On GPU, skip tables for Warpmaps, see "Edgemaps on GPUs: skip tables"
+   under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
 4. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
@@ -365,6 +365,30 @@ Left to do, in the names of today:
       | Chart with three Tints   | 3397 -> 1850 us     |                     |
 
   Most that was lost is 3%, by a small figure with a Tint and a few more than 4 edges in a row.
+
+### Edgemaps on GPUs: drawing only where there is anything, put off (2027-01-01)
+
+A GPU draws the whole rectangle of an edgemap. It could be given rectangles that cover what has a
+color instead. Put off by Tord until there is a case for it: it pays for large edgemaps that are
+mostly empty and drawn often, as long wires going across or thin rings that move, and nothing in
+WonderGUI draws such. AreaChart only redraws where its lines have moved, AreaScrollChart what has
+scrolled in, and meters are small.
+
+- **Measured with a prototype,** GlBackend on an Intel UHD 770: a diagonal wire of 500 pixels 110 to
+  13 us, a thin ring as large 149 to 39 us, both with the shader for flat colors, and 18 wires 1549
+  to 296 us with the shader of the time. Figures that fill their rectangle took 7-9% longer.
+- **Made by GpuEdgemap, not by generators and not part of an edgemap.** SoftBackend has no use for
+  it, a list that is wrong would have parts of a figure missing, and it would go into files,
+  streams and the C API. Making it takes 3-5 us for a wire, a ring, a wave and a line of text, where
+  generating them takes 17-280, and 25 us for a chart that takes 3700.
+- **How:** spans with a color other than 0 in blocks of 16 rows, blocks that are alike joined, at
+  most some 32 rectangles, and none if they cover more than about 3/4 of the edgemap. Made when the
+  edgemap is first drawn. `_drawEdgemap()` turns them by `contentFlip()`, clips them to each patch
+  and adds a quad for each, in one draw and with no change to shaders.
+- **Vertices are reserved when a session begins,** before the edgemaps drawn in it are known. So some
+  quads extra for each edgemap draw, and a draw that would take more than are left draws its whole
+  rectangle.
+- **Not for Layout::Simple,** so that waves don't pay for it each time their samples change.
 
 ### Edgemaps have an axis (2027-01-01)
 
