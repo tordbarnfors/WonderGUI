@@ -50,6 +50,8 @@ PIXEL_SHADERS = [
 	('paletteBlurPS',		PIXEL + ['ps_blur_palette.hlsl']),
 	('linePS',				PIXEL + ['ps_line.hlsl']),
 	('edgemapPS',			PIXEL + ['ps_edgemap.hlsl']),
+	('edgemapFlatPS',		PIXEL + ['edgemap_flat.hlsl', 'ps_edgemap.hlsl']),
+	('edgemapSkipPS',		PIXEL + ['edgemap_skip.hlsl', 'ps_edgemap.hlsl']),
 	('shapeBoxPS',			PIXEL + ['shape.hlsl', 'ps_shape_box.hlsl']),
 	('shapeRingPS',			PIXEL + ['shape.hlsl', 'ps_shape_ring.hlsl']),
 	('shapeLinePS',			PIXEL + ['shape.hlsl', 'ps_shape_line.hlsl']),

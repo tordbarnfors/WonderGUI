@@ -35,6 +35,9 @@ public:
 		addTest("Axis::Y, turned and mirrored in all twelve ways", &EdgemapFigureTests::allFlipsAxisY);
 		addTest("Axis::Y, tiled", &EdgemapFigureTests::tiledAxisY);
 		addTest("Chart with Axis::Y", &EdgemapFigureTests::chartAxisY);
+		addTest("Chart, tinted", &EdgemapFigureTests::chartTinted);
+		addTest("Chart, tinted and tiled", &EdgemapFigureTests::chartTiled);
+		addTest("Forty samples a row, changed in part", &EdgemapFigureTests::manySamples);
 		addTest("Shapes, generated each time", &EdgemapFigureTests::shapesEachTime);
 		addTest("Landscape, generated each time", &EdgemapFigureTests::landscapeEachTime);
 		addTest("Mosaic, generated each time", &EdgemapFigureTests::mosaicEachTime);
@@ -56,6 +59,7 @@ public:
 	{
 		m_pFactory = nullptr;
 		m_figures.clear();
+		m_pManySamples = nullptr;
 		return true;
 	}
 
@@ -117,6 +121,57 @@ public:
 		return true;
 	}
 
+	// Many edges in a row in colors that are Tints.
+
+	bool chartTinted(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->drawEdgemap({ 64 * 4, 64 * 4 }, tintedChart());
+		return true;
+	}
+
+	bool chartTiled(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->flipTileEdgemap(canvas, tintedChart(), GfxFlip::Rot270, CoordSPX(64 * 117, 64 * 205));
+		return true;
+	}
+
+	// An edgemap of samples with 41 edges in each row, of which some are set again after all
+	// have been, and the last of which are not drawn. Its edges lean and wander across it.
+
+	bool manySamples(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		const int nEdges = 41;
+
+		if (!m_pManySamples)
+		{
+			m_pManySamples = m_pFactory->createEdgemap(WGBP(Edgemap, _.size = { 500, 240 }, _.colors = nEdges, _.edges = nEdges, _.layout = Edgemap::Layout::Simple));
+
+			std::vector<spx> samples(nEdges);
+
+			auto set = [&](int begin, int end, double turn)
+			{
+				for (int y = begin; y < end; y++)
+				{
+					for (int e = 0; e < nEdges; e++)
+						samples[e] = spx(64 * (8 + e * 11.3 + 40 * std::sin(y * 0.03 + turn)));
+
+					m_pManySamples->importSamples(samples.data(), 0, nEdges, y, y + 1, 1, nEdges);
+				}
+			};
+
+			for (int i = 0; i < nEdges; i++)
+				m_pManySamples->setColor(i, rgb((i * 1000) % 4096, (i * 2300) % 4096, 4000 - (i * 700) % 4000));
+
+			set(0, 241, 0);
+			set(60, 131, 2);
+			m_pManySamples->setRenderEdges(37);
+		}
+
+		pDevice->drawEdgemap({ 64 * 6, 64 * 6 }, m_pManySamples);
+		pDevice->flipDrawEdgemap({ 64 * 6, 64 * 262 }, m_pManySamples, GfxFlip::Rot180);
+		return true;
+	}
+
 	// The shapes in transparent colors, on stripes: a shape covers those under it, so the
 	// stripes show through each shape but no shape shows through another.
 
@@ -133,6 +188,24 @@ private:
 	static constexpr double c_pi = 3.14159265358979323846;
 
 	using Maker = std::function<void(EdgemapFigure*)>;
+
+	Edgemap * tintedChart()
+	{
+		EdgemapFigure_p& pFigure = m_figures[9];
+
+		if (!pFigure)
+		{
+			pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::X, _.factory = m_pFactory));
+			makeChart(pFigure);
+			pFigure->generate();
+
+			pFigure->edgemap()->setTint(1, Tint::create(rgb(4096, 4096, 3000), rgb(2000, 3000, 4096), { 0.f, 0.1f }, { 1.f, 0.8f }));
+			pFigure->edgemap()->setTint(4, Tint::create(rgb(200, 300, 2000), rgb(300, 3600, 4096), { 0.f, 0.5f }, { 0.f, 0.1f }));
+			pFigure->edgemap()->setTint(5, Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.stops = { { 0.f, rgb(4096, 3900, 300) }, { 1.f, rgb(3000, 200, 200, 2500) } })));
+		}
+
+		return pFigure->edgemap();
+	}
 
 	Edgemap * flipFigure(int id, Axis axis)
 	{
@@ -566,4 +639,5 @@ private:
 
 	EdgemapFactory_p					m_pFactory;
 	std::map<int, EdgemapFigure_p>	m_figures;
+	Edgemap_p			m_pManySamples;
 };

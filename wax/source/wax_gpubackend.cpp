@@ -57,7 +57,7 @@ namespace wax
 
 	bool GpuBackend::_hasPartialCoverage( PipelineKind kind )
 	{
-		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || kind == PipelineKind::Edgemap || _isWarp(kind);
+		return kind == PipelineKind::FillAA || kind == PipelineKind::Line || kind == PipelineKind::ShapeBox || kind == PipelineKind::ShapeRing || kind == PipelineKind::ShapeLine || kind == PipelineKind::Edgemap || kind == PipelineKind::EdgemapFlat || kind == PipelineKind::EdgemapSkip || _isWarp(kind);
 	}
 
 	//____ _isWarp() _____________________________________________________________
@@ -89,6 +89,8 @@ namespace wax
 				return "lineVS";
 
 			case PipelineKind::Edgemap:
+			case PipelineKind::EdgemapFlat:
+			case PipelineKind::EdgemapSkip:
 				return "edgemapVS";
 
 			case PipelineKind::ShapeBox:
@@ -124,6 +126,8 @@ namespace wax
 			case PipelineKind::ShapeLine:		return bDualSource ? "shapeLinePSDual" : "shapeLinePS";
 			case PipelineKind::WarpBlit:		return bDualSource ? "warpBlitPSDual" : "warpBlitPS";
 			case PipelineKind::Edgemap:		return bDualSource ? "edgemapPSDual" : "edgemapPS";
+			case PipelineKind::EdgemapFlat:	return bDualSource ? "edgemapFlatPSDual" : "edgemapFlatPS";
+			case PipelineKind::EdgemapSkip:	return bDualSource ? "edgemapSkipPSDual" : "edgemapSkipPS";
 			case PipelineKind::WarpEdgemap:	return bDualSource ? "warpEdgemapPSDual" : "warpEdgemapPS";
 			case PipelineKind::WarpPaletteBlit:	return bDualSource ? "warpPaletteBlitPSDual" : "warpPaletteBlitPS";
 			default:							return nullptr;
@@ -1674,7 +1678,12 @@ namespace wax
 			_addQuad(float(patch.x), float(patch.y), float(patch.x + patch.w), float(patch.y + patch.h), colorOfs, extrasOfs);
 		}
 
-		if (!_setPipeline(PipelineKind::Edgemap))
+		// The one for Edgemap draws them all, only slower, so it is used if the backend can't make
+		// the other.
+
+		const PipelineKind kind = !pEdgemap->hasTints() ? PipelineKind::EdgemapFlat : pEdgemap->m_skipOfs != 0 ? PipelineKind::EdgemapSkip : PipelineKind::Edgemap;
+
+		if (!_setPipeline(kind) && (kind == PipelineKind::Edgemap || !_setPipeline(PipelineKind::Edgemap)))
 			return;
 
 		if (!_bindEdgemap(pEdgemap))

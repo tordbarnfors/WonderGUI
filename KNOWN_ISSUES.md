@@ -617,13 +617,14 @@ plugin. What is short of that, or slower than it might be, is here.
   Arc), without gradients, and 2.1-2.2 times as long through a Warpmap. Everything else was
   faster there. Not looked into, and measured before the index of a color was read only
   where needed.
-- **On GPU a figure of many edges in a row is slow,** as the shader goes through the edges of
-  a row from the left for every pixel, up to the pixel: 300 triangles over each other take
-  16 ms on an Intel UHD 770 where SoftBackend takes 4.9, and a EdgemapRing with slices up
-  to 1.2 times what a ring of the edgemaps that were did. A search for where to begin made 21 ms 7.6 but
-  needs a shader of its own, see "Rastermaps: the generators ported" in ROADMAP.md. And
-  the whole rectangle of an edgemap is drawn, so a wire going across costs its bounding
-  box. See "Rastermaps: GPU backends" in ROADMAP.md.
+- **On GPU the whole rectangle of an edgemap is drawn,** so a wire going across costs its
+  bounding box, and a thin ring all that is inside it. Only drawing where there is anything was
+  tried 2026-12-31: 18 wires took a fifth of the time and a thin ring a quarter, and a figure
+  that fills its rectangle 7-9% more.
+- **On GPU a figure of many bands in a row is slow,** as the shader goes through all bands of
+  the row for each pixel, though no longer all edges: 300 triangles over each other take 4 ms
+  on an Intel UHD 770 with VulkanBackend. Through a Warpmap the edges are gone through from the
+  left as well, as `ps_warp_edgemap.hlsl` has no use of the skip tables yet.
 - **A EdgemapPolyline makes a new Edgemap when its size in pixels changes,** so a wire being
   dragged allocates for most of its moves.
 - **A band of a complex edgemap has at most 255 edges, and its lists of colors 262144

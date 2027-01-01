@@ -120,8 +120,8 @@ Left to do, in the names of today:
    the first.
 2. **Faster for figures of many shapes,** see "Edgemaps: figures of many shapes are slow" in
    KNOWN_ISSUES.md: looking for crossings when a figure is generated, and rows of many short
-   runs in many colors when it is drawn. On GPU a search for the first edge at a pixel, as a
-   shader of its own, see "Rastermaps: the generators ported" under Decided.
+   runs in many colors when it is drawn. On GPU, drawing only where an edgemap has anything,
+   and skip tables for Warpmaps, see "Edgemaps on GPUs: skip tables" under Decided.
 3. **Time it on a CPU without FPU.** Rows are drawn in 32-bit math for that, see Decided, but
    nothing has been timed there, and EdgemapPolyline works out its outline in 64 bits.
 4. **Through a Warpmap on an Intel Arc** they took 2.1-2.2 times what the edgemaps that were
@@ -336,6 +336,35 @@ Left to do, in the names of today:
   byte one to one.
 - **Legacy GUI** keeps the old `Char`, `CharBuffer`, `CharSeq`, `String` and `TextTool`
   classes, moved into `wondergui/extensions/legacygui`. It is not getting new text features.
+
+### Edgemaps on GPUs: skip tables (2027-01-01)
+
+- **A table says where to begin among the edges of a band,** for every 32 pixels along it: the
+  first edge that isn't all to the left. The shader went through all edges left of a pixel.
+  GpuEdgemap makes the tables with the rest of its buffer, for rows that have more than 4 edges in
+  a band, and keeps them up to date as samples are imported. They take 4 bytes for each band and
+  32 pixels, where an edge takes 32.
+- **Over the search that was tried before,** see "Rastermaps: the generators ported": one read
+  for a band instead of up to eight, and few registers more.
+- **Three shaders of one source,** `ps_edgemap.hlsl`: EdgemapFlat without Tints, which has the
+  tables as well, Edgemap with Tints as it was, and EdgemapSkip with both. With the tables in the
+  shader that has Tints it no longer compiles for 16 pixels at a time on an Intel GPU, which made
+  boxes and waves 1.3-1.6 times as slow with VulkanBackend, while without the Tints it does.
+  GpuBackend chooses for each draw, and uses Edgemap, which draws them all, if a backend doesn't
+  have the other, as DX12Backend until its shaders are made again.
+- **Timed on an Intel UHD 770,** before and after:
+
+      |                          | VulkanBackend       | GlBackend           |
+      |--------------------------|---------------------|---------------------|
+      | Chart                    | 2117 ->  611 us     | 3889 ->  713 us     |
+      | Landscape                | 1158 ->  515 us     | 1805 ->  589 us     |
+      | 300 triangles            | 15.0 ->  4.0 ms     | 32.3 ->  6.0 ms     |
+      | DonutChart               |  279 ->  169 us     |  432 ->  176 us     |
+      | Wave                     |  168 ->  165 us     |  316 ->  177 us     |
+      | RoundedBox               |  163 ->  157 us     |  264 ->  137 us     |
+      | Chart with three Tints   | 3397 -> 1850 us     |                     |
+
+  Most that was lost is 3%, by a small figure with a Tint and a few more than 4 edges in a row.
 
 ### Edgemaps have an axis (2027-01-01)
 

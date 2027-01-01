@@ -114,7 +114,9 @@ namespace wax
 			ShapeLine,			// Lines with caps.
 			WarpBlit,			// Warps, coverage worked out per pixel, see warp.hlsl.
 			WarpPaletteBlit,
-			Edgemap,			// Edgemaps.
+			Edgemap,			// Edgemaps with Tints.
+			EdgemapFlat,		// Edgemaps without, a shader that doesn't have to work them out is faster.
+			EdgemapSkip,		// Edgemaps with Tints and skip tables, see GpuEdgemap.
 			WarpEdgemap,		// Edgemaps through Warpmaps.
 
 			Size

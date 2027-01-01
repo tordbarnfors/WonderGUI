@@ -1,0 +1,363 @@
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+struct type_CanvasInfo
+{
+    float2 canvasScale;
+    float2 _textureSize;
+    uint flags;
+    uint blurOfs;
+    uint edgemapEdges;
+    uint edgemapPitch;
+};
+
+struct type_PixelInfo
+{
+    int tintOfs;
+    uint outputMode;
+    uint canvasKind;
+    float morphFactor;
+};
+
+struct type_StructuredBuffer_v4float
+{
+    float4 _m0[1];
+};
+
+struct main0_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+};
+
+struct main0_in
+{
+    float4 in_var_COLOR [[user(locn0)]];
+    float2 in_var_TEXCOORD0 [[user(locn1)]];
+    float2 in_var_TEXCOORD2 [[user(locn3), flat]];
+};
+
+fragment main0_out main0(main0_in in [[stage_in]], constant type_CanvasInfo& CanvasInfo [[buffer(0)]], constant type_PixelInfo& PixelInfo [[buffer(1)]], const device type_StructuredBuffer_v4float& colors [[buffer(3)]], const device type_StructuredBuffer_v4float& edgemap [[buffer(4)]], float4 gl_FragCoord [[position]])
+{
+    main0_out out = {};
+    float2 _90;
+    if (in.in_var_TEXCOORD2.x > 0.0)
+    {
+        float2 _82 = float2(floor(in.in_var_TEXCOORD0.x), floor(in.in_var_TEXCOORD0.y + 0.5));
+        _90 = in.in_var_TEXCOORD0 + ((_82 - (in.in_var_TEXCOORD2 * floor((_82 + float2(0.5)) / in.in_var_TEXCOORD2))) - _82);
+    }
+    else
+    {
+        _90 = in.in_var_TEXCOORD0;
+    }
+    float _95 = floor(_90.y + 0.5);
+    uint _99 = uint(edgemap._m0[0u].x);
+    uint _101 = uint(edgemap._m0[0u].y);
+    uint _102 = 1u + uint(_90.x);
+    uint _106 = uint(edgemap._m0[_102].x);
+    uint _108 = uint(edgemap._m0[_102].y);
+    uint _110 = uint(edgemap._m0[_102].z);
+    uint _112 = uint(edgemap._m0[_102].w);
+    uint _118 = min((uint(precise::max(_95, 0.0)) >> 5u), (max(_112, 1u) - 1u));
+    float _123;
+    float4 _125;
+    _123 = 0.0;
+    _125 = float4(0.0);
+    uint _121;
+    float _124;
+    float4 _126;
+    for (uint _120 = _118, _127 = 0u; _127 < _108; _120 = _121, _123 = _124, _125 = _126, _127++)
+    {
+        uint _132 = _106 + _127;
+        uint _136 = uint(edgemap._m0[_132].x);
+        uint _141 = min(uint(edgemap._m0[_132].y), CanvasInfo.edgemapEdges);
+        uint _144 = uint(edgemap._m0[_132].w);
+        uint _156;
+        if (_110 != 0u)
+        {
+            _121 = _120 + _112;
+            _156 = min(uint(((device float*)&edgemap._m0[_110 + (_120 >> 2u)])[_120 & 3u]), _141);
+        }
+        else
+        {
+            _121 = _120;
+            _156 = 0u;
+        }
+        float _158;
+        float4 _161;
+        uint _163;
+        float _165;
+        _158 = _123;
+        _161 = _125;
+        _163 = _156;
+        _165 = 1.0;
+        uint _164;
+        float _166;
+        float _159;
+        float4 _162;
+        for (; (_163 < _141) && (_165 > 0.0); _158 = _159, _161 = _162, _163 = _164, _165 = _166)
+        {
+            uint _172 = _136 + _163;
+            float _178 = (_95 - edgemap._m0[_172].x) * edgemap._m0[_172].y;
+            float _191;
+            if (_178 < 0.0)
+            {
+                _191 = edgemap._m0[_172].z;
+            }
+            else
+            {
+                float _190;
+                if ((_178 + edgemap._m0[_172].y) > 1.000010013580322265625)
+                {
+                    _190 = edgemap._m0[_172].w;
+                }
+                else
+                {
+                    _190 = edgemap._m0[_172].y * 0.5;
+                }
+                _191 = _190;
+            }
+            _166 = precise::min(fast::clamp(_178 + _191, 0.0, 1.0), _165);
+            float _195 = (_165 - _166) * edgemap._m0[_132].z;
+            if ((_163 > 0u) && (_195 > 0.0))
+            {
+                uint _202 = (_144 + _163) - 1u;
+                uint _208 = uint(((device float*)&edgemap._m0[_99 + (_202 >> 2u)])[_202 & 3u]);
+                float _225;
+                float4 _226;
+                if (_208 != 0u)
+                {
+                    uint _212 = _101 + _208;
+                    _225 = _158 + _195;
+                    _226 = _161 + (float4(edgemap._m0[_212].xyz * edgemap._m0[_212].w, edgemap._m0[_212].w) * _195);
+                }
+                else
+                {
+                    _225 = _158;
+                    _226 = _161;
+                }
+                _159 = _225;
+                _162 = _226;
+            }
+            else
+            {
+                _159 = _158;
+                _162 = _161;
+            }
+            _164 = _163 + 1u;
+        }
+        float _227 = _165 * edgemap._m0[_132].z;
+        if ((_163 > 0u) && (_227 > 0.0))
+        {
+            uint _234 = (_144 + _163) - 1u;
+            uint _240 = uint(((device float*)&edgemap._m0[_99 + (_234 >> 2u)])[_234 & 3u]);
+            float _257;
+            float4 _258;
+            if (_240 != 0u)
+            {
+                uint _244 = _101 + _240;
+                _257 = _158 + _227;
+                _258 = _161 + (float4(edgemap._m0[_244].xyz * edgemap._m0[_244].w, edgemap._m0[_244].w) * _227);
+            }
+            else
+            {
+                _257 = _158;
+                _258 = _161;
+            }
+            _124 = _257;
+            _126 = _258;
+        }
+        else
+        {
+            _124 = _158;
+            _126 = _161;
+        }
+    }
+    float4 _445;
+    if (PixelInfo.tintOfs >= 0)
+    {
+        uint _266 = uint(max(PixelInfo.tintOfs, 0));
+        uint _269 = uint(((device float*)&colors._m0[_266])[0]);
+        uint _270 = _266 + 1u;
+        float4 _275;
+        _275 = float4(0.0);
+        uint _273;
+        float4 _276;
+        for (uint _272 = _270, _277 = 0u; _277 < _269; _272 = _273, _275 = _276, _277++)
+        {
+            uint _284 = _272 + 1u;
+            uint _291 = uint(colors._m0[_272].z);
+            uint _292 = _272 + 3u;
+            uint _295 = _292 + ((_291 + 3u) >> 2u);
+            if (_291 > 0u)
+            {
+                float _318;
+                if (colors._m0[_272].x < 0.5)
+                {
+                    _318 = ((colors._m0[_284].x * gl_FragCoord.x) + (colors._m0[_284].y * gl_FragCoord.y)) + colors._m0[_284].z;
+                }
+                else
+                {
+                    _318 = length((gl_FragCoord.xy - colors._m0[_284].xy) * colors._m0[_284].zw);
+                }
+                float _319 = fast::clamp(_318, -10000000.0, 10000000.0);
+                uint _321 = uint(colors._m0[_272].y);
+                float _341;
+                if (_321 == 0u)
+                {
+                    _341 = fast::clamp(_319, 0.0, 1.0);
+                }
+                else
+                {
+                    float _340;
+                    if (_321 == 1u)
+                    {
+                        _340 = _319 - floor(_319);
+                    }
+                    else
+                    {
+                        float _336 = _319 - (2.0 * floor(_319 * 0.5));
+                        _340 = (_336 > 1.0) ? (2.0 - _336) : _336;
+                    }
+                    _341 = _340;
+                }
+                int _343;
+                _343 = -1;
+                int _344;
+                for (uint _346 = 0u; _346 < _291; _343 = _344, _346++)
+                {
+                    uint _352 = _292 + (_346 >> 2u);
+                    uint _355 = _346 & 3u;
+                    if (((_355 == 0u) ? colors._m0[_352].x : ((_355 == 1u) ? colors._m0[_352].y : ((_355 == 2u) ? colors._m0[_352].z : colors._m0[_352].w))) <= _341)
+                    {
+                        _344 = int(_346);
+                    }
+                    else
+                    {
+                        _344 = _343;
+                    }
+                }
+                float4 _428;
+                if (_343 < 0)
+                {
+                    _428 = colors._m0[_295];
+                }
+                else
+                {
+                    uint _376 = uint(_343);
+                    float4 _427;
+                    if (_376 == (_291 - 1u))
+                    {
+                        _427 = colors._m0[_295 + _376];
+                    }
+                    else
+                    {
+                        uint _386 = _292 + (_376 >> 2u);
+                        uint _389 = _376 & 3u;
+                        float _399 = (_389 == 0u) ? colors._m0[_386].x : ((_389 == 1u) ? colors._m0[_386].y : ((_389 == 2u) ? colors._m0[_386].z : colors._m0[_386].w));
+                        uint _400 = _376 + 1u;
+                        uint _402 = _292 + (_400 >> 2u);
+                        uint _405 = _400 & 3u;
+                        uint _416 = _295 + _376;
+                        _427 = mix(colors._m0[_416], colors._m0[_416 + 1u], float4((_341 - _399) / (((_405 == 0u) ? colors._m0[_402].x : ((_405 == 1u) ? colors._m0[_402].y : ((_405 == 2u) ? colors._m0[_402].z : colors._m0[_402].w))) - _399)));
+                    }
+                    _428 = _427;
+                }
+                float4 _441;
+                if (((device float*)&colors._m0[_272 + 2u])[0] > 0.5)
+                {
+                    float3 _439 = mix(powr(abs((_428.xyz + float3(0.054999999701976776123046875)) * float3(0.947867333889007568359375)), float3(2.400000095367431640625)), _428.xyz * float3(0.077399380505084991455078125), step(_428.xyz, float3(0.040449999272823333740234375)));
+                    _441 = float4(_439.x, _439.y, _439.z, _428.w);
+                }
+                else
+                {
+                    _441 = _428;
+                }
+                _276 = _275 + (_441 * colors._m0[_272].w);
+            }
+            else
+            {
+                _276 = _275;
+            }
+            _273 = _295 + _291;
+        }
+        _445 = _275;
+    }
+    else
+    {
+        _445 = float4(1.0);
+    }
+    float4 _446 = in.in_var_COLOR * _445;
+    float _448 = _446.w;
+    float4 _454 = _125 * float4(_446.xyz * _448, _448);
+    float4 _532;
+    if (PixelInfo.canvasKind == 2u)
+    {
+        float _461 = _454.w;
+        float4 _481;
+        if (PixelInfo.outputMode == 2u)
+        {
+            _481 = float4((1.0 - _123) + _461);
+        }
+        else
+        {
+            float4 _480;
+            if (PixelInfo.outputMode == 1u)
+            {
+                _480 = float4(_461 * PixelInfo.morphFactor);
+            }
+            else
+            {
+                _480 = float4(_461);
+            }
+            _481 = _480;
+        }
+        _532 = _481;
+    }
+    else
+    {
+        float4 _531;
+        if (PixelInfo.outputMode == 3u)
+        {
+            float _488 = _454.x;
+            _531 = float4(_488, _454.yz, precise::max(_488, precise::max(_454.y, _454.z)));
+        }
+        else
+        {
+            float4 _530;
+            if (PixelInfo.outputMode == 2u)
+            {
+                _530 = float4(float3(1.0 - _454.w) + _454.xyz, 1.0);
+            }
+            else
+            {
+                float4 _529;
+                if (PixelInfo.outputMode == 1u)
+                {
+                    float _526;
+                    if (PixelInfo.canvasKind == 1u)
+                    {
+                        float _522 = (1.0 - PixelInfo.morphFactor) + (((_123 > 0.0) ? (_454.w / _123) : 0.0) * PixelInfo.morphFactor);
+                        _526 = (_522 > 0.0) ? (1.0 / _522) : 0.0;
+                    }
+                    else
+                    {
+                        _526 = 1.0;
+                    }
+                    _529 = _454 * (PixelInfo.morphFactor * _526);
+                }
+                else
+                {
+                    _529 = _454;
+                }
+                _530 = _529;
+            }
+            _531 = _530;
+        }
+        _532 = _531;
+    }
+    out.out_var_SV_Target0 = _532;
+    return out;
+}
+

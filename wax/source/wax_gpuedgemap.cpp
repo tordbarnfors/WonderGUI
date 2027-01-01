@@ -84,6 +84,11 @@ namespace wax
 			{
 				const spx* pTop = m_positions.data() + size_t(y) * nEdges;
 				_writeStrips(m_pGpuData + (size_t(m_stripsOfs) + size_t(y) * nEdges) * 4, pTop, pTop + nEdges, nEdges);
+
+				// All rows have a band of as many edges, so all have a table or none.
+
+				if (m_skipOfs != 0)
+					_writeSkipTables(m_pGpuData + (size_t(m_skipOfs) + size_t(y) * _skipEntries(1, _skipCells())) * 4, y);
 			}
 		};
 
@@ -159,7 +164,35 @@ namespace wax
 		m_tintTableOfs = m_flatColorsOfs + nColors + 1;
 		m_tintSlotsOfs = m_tintTableOfs + nColors + 1;
 
-		const size_t entries = size_t(m_tintSlotsOfs) + size_t(nSlots) * c_tintSlotSize;
+		size_t entries = size_t(m_tintSlotsOfs) + size_t(nSlots) * c_tintSlotSize;
+
+		// Skip tables, for rows that have many edges in a band.
+
+		const int nCells = _skipCells();
+
+		auto hasSkipTables = [this](int row)
+		{
+			for (int b = 0; b < rowBands(row); b++)
+			{
+				if (m_bands[(m_rows[row] >> 8) + b].nEdges() > c_maxUnskippedEdges)
+					return true;
+			}
+			return false;
+		};
+
+		m_skipOfs = 0;
+
+		for (int y = 0; y < m_contentSize.h; y += sameRows(y))
+		{
+			if (hasSkipTables(y))
+			{
+				if (m_skipOfs == 0)
+					m_skipOfs = int(entries);
+
+				entries += _skipEntries(rowBands(y), nCells);
+			}
+		}
+
 		const size_t bytes = entries * 4 * sizeof(float);
 
 		float * pNew = _allocBuffer(bytes);
@@ -182,13 +215,28 @@ namespace wax
 		// Rows: an empty one has no bands, wherever it says they are.
 
 		float * pRow = pNew + 4;
+		size_t skip = m_skipOfs;
 
-		for (int y = 0; y < m_contentSize.h; y++)
+		for (int y = 0; y < m_contentSize.h; )
 		{
-			*pRow++ = float(m_bandsOfs + int(m_rows[y] >> 8));
-			*pRow++ = float(m_rows[y] & 0xFF);
-			*pRow++ = 0.f;
-			*pRow++ = 0.f;
+			const int nSame = sameRows(y);
+			const bool bSkip = m_skipOfs != 0 && hasSkipTables(y);
+
+			for (int i = 0; i < nSame; i++)
+			{
+				*pRow++ = float(m_bandsOfs + int(m_rows[y] >> 8));
+				*pRow++ = float(m_rows[y] & 0xFF);
+				*pRow++ = bSkip ? float(skip) : 0.f;
+				*pRow++ = bSkip ? float(nCells) : 0.f;
+			}
+
+			if (bSkip)
+			{
+				_writeSkipTables(pNew + skip * 4, y);
+				skip += _skipEntries(rowBands(y), nCells);
+			}
+
+			y += nSame;
 		}
 
 		// Bands and their strips.
@@ -267,6 +315,36 @@ namespace wax
 			*pOut++ = increment;
 			*pOut++ = beginAdder;
 			*pOut++ = endAdder;
+		}
+	}
+
+	//____ _writeSkipTables() ____________________________________________________
+	// The tables of a row, one after the other for each band. An edge that is not all to the left
+	// of a cell ends the search for it, so edges after it that are, as they can be where edges
+	// are not in order, are left for the shader to go through.
+
+	void GpuEdgemap::_writeSkipTables(float* pOut, int row) const
+	{
+		const int nCells = _skipCells();
+		const BandData* pBand = m_bands.data() + (m_rows[row] >> 8);
+
+		for (int b = 0; b < rowBands(row); b++, pBand++)
+		{
+			const int nEdges = pBand->nEdges();
+			const spx* pTop = m_positions.data() + pBand->top;
+			const spx* pBottom = pTop + nEdges;
+
+			int edge = 0;
+
+			for (int cell = 0; cell < nCells; cell++)
+			{
+				const spx begin = cell * c_skipCell * 64;
+
+				while (edge < nEdges && pTop[edge] <= begin && pBottom[edge] <= begin)
+					edge++;
+
+				*pOut++ = float(edge);
+			}
 		}
 	}
 

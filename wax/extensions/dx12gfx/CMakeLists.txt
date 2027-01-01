@@ -28,6 +28,8 @@ set(SHADER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../hlsl)
 set(SHADERS
 
 	../hlsl/constants.hlsl
+	../hlsl/edgemap_flat.hlsl
+	../hlsl/edgemap_skip.hlsl
 	../hlsl/output.hlsl
 	../hlsl/ps_blit.hlsl
 	../hlsl/ps_blit_palette.hlsl

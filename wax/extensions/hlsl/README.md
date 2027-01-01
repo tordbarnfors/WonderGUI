@@ -13,6 +13,8 @@ Each shader is a few of these files put one after the other, listed in
 - `output.hlsl` and `tint.hlsl` next, for the pixel shaders that draw into canvases.
 - `warp.hlsl` before the warp pixel shaders.
 - `shape.hlsl` before the shape pixel shaders, one for each kind of shape.
+- `edgemap_flat.hlsl` or `edgemap_skip.hlsl` before `ps_edgemap.hlsl`, for two of its three
+  variants.
 - Then the `vs_*.hlsl` or `ps_*.hlsl` file itself.
 
 DX12Backend gets them as bytecode, compiled by FXC of the Windows SDK into

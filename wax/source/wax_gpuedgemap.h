@@ -44,7 +44,8 @@ namespace wax
 	 *
 	 *   Header, one entry: where the color indexes, the flat colors and the tint table are,
 	 *   and how far after its strip the positions of an edge are.
-	 *   Rows, one each: where the bands of the row are and how many.
+	 *   Rows, one each: where the bands of the row are and how many, where its skip tables are,
+	 *   0 for none, and how many cells they have.
 	 *   Bands, one each: where its edge strips are, its number of edges, its height as a part
 	 *   of a row, and where the colors of its edges are among the color indexes.
 	 *   Edge strips, one for each edge of each band: where the edge begins in pixels along the
@@ -59,6 +60,10 @@ namespace wax
 	 *   Tint table, one for each: x is the offset of the tint block of the color, -1 for a
 	 *   flat color.
 	 *   Tint blocks, a slot for each color that has a Tint.
+	 *   Skip tables, for rows with more than c_maxUnskippedEdges edges in a band: for each
+	 *   band of the row and each cell of c_skipCell pixels along it the first edge that is not
+	 *   all to the left of the cell, four to an entry. So the shader only goes through the edges
+	 *   at a pixel and not all those before it. Rows kept once have their tables once.
 	 *
 	 * A new buffer is made when the content is written anew or the colors that have a Tint
 	 * are not those that had. Samples imported, colors and the colors of edges are written
@@ -107,6 +112,13 @@ namespace wax
 		void	_writeColorIndexes();
 		void	_writeColors(int begin, int end);
 
+		static const int c_skipCell = 32;				// Pixels, as ps_edgemap.hlsl has it.
+		static const int c_maxUnskippedEdges = 4;
+
+		static int	_skipEntries(int nBands, int nCells) { return (nBands * nCells + 3) / 4; }
+		int		_skipCells() const { return (m_contentSize.w + c_skipCell - 1) / c_skipCell; }
+		void	_writeSkipTables(float* pOut, int row) const;
+
 		static const int c_tintSlotSize;		// In float4 entries.
 
 		float *	m_pGpuData = nullptr;			// Mapped content of the buffer, null if there is none. Written to, never read.
@@ -120,6 +132,7 @@ namespace wax
 		int		m_flatColorsOfs = 0;
 		int		m_tintTableOfs = 0;
 		int		m_tintSlotsOfs = 0;
+		int		m_skipOfs = 0;					// 0 if there are none.
 
 		std::vector<int16_t>	m_tintSlots;	// Which slot each color has in the buffer there is, -1 for none.
 	};
