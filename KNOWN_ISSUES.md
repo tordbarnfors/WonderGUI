@@ -686,16 +686,6 @@ plugin. What is short of that, or slower than it might be, is here.
 - **Rows of a simple edgemap that are the same are drawn one by one,** where a complex one
   has them drawn together.
 
-### Edgemaps: tiled on a GPU, a row can be wrong in each copy
-
-`wrapUV()` in `ps_edgemap.hlsl` takes `floor(cell / tileSize)`, which comes out one too low for some
-sizes that are not a power of two, as 120, where the division ends just below a whole number.
-The first row of each copy is then read from after the last row of the edgemap. Seen with
-GlBackend and VulkanBackend on an Intel UHD 770: "Axis::Y, tiled" of gfxdevicetester's
-EdgemapFigureTests differs by it in 2160 pixels, and does so with Axis::X too, and with the
-shader from before edgemaps had an axis. `floor((cell + 0.5f) / tileSize)` mends it, tried with
-GlBackend. Not done as the bytecode of DX12Backend has to be made again on Windows for it.
-
 ### EdgemapRing and EdgemapBox: what is not as it is to be yet
 
 They are written row by row since 2026-12-02, see "EdgemapRing and EdgemapBox written row by

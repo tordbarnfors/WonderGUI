@@ -30,7 +30,10 @@ float2 wrapUV(float2 uv, float2 tileSize)
     if (tileSize.x > 0.0f)
     {
         float2 cell = float2(floor(uv.x), floor(uv.y + 0.5f));
-        uv += cell - tileSize * floor(cell / tileSize) - cell;
+
+        // From the middle of the cell, as the division can end just below a whole number.
+
+        uv += cell - tileSize * floor((cell + 0.5f) / tileSize) - cell;
     }
 
     return uv;
