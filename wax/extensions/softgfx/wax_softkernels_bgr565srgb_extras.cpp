@@ -23,6 +23,8 @@
 #include <wax_c_softkernels_bgr565srgb_extras.h>
 #include <wax_c_softgfx.h>
 
+#include <cstring>
+
 using namespace wax;
 
 //____ _pack565() _____________________________________________________________
@@ -54,36 +56,30 @@ static void _fill_bgr565srgb_noblend_notint(uint8_t* pDst, int pitchX, int pitch
 	uint32_t doublePixel = lowerByte | (uint32_t(higherByte) << 8);
 	doublePixel |= doublePixel << 16;
 
-	// Calculate number of loops and if we need extra start/end writes
-
-	int loops = lineLength;
-	bool bStartSingle = false;
-
-	if( (intptr_t(pDst) & 0x3) != 0 )
-	{
-		bStartSingle = true;
-		loops--;
-	}
-
-	bool bEndSingle = loops % 2;
-	loops /= 2;
-
 	// Fill loop
+	//
+	// Alignment is checked for each line since the line pitch does not have to
+	// be a multiple of four (odd canvas width), which makes every other line
+	// start on an address that is not aligned for the 32-bit writes.
 
 	for (int y = 0; y < nLines; y++)
 	{
-		if( bStartSingle )
+		int pixels = lineLength;
+
+		if( (intptr_t(pDst) & 0x3) != 0 && pixels > 0 )
 		{
 			* ((uint16_t*)pDst) = (uint16_t) doublePixel;
 			pDst += 2;
+			pixels--;
 		}
 
-		for (int x = 0; x < loops; x++)
+		for (int x = 0; x < pixels/2; x++)
 		{
 			* ((uint32_t*)pDst) = doublePixel;
 			pDst += 4;
 		}
-		if( bEndSingle )
+
+		if( pixels & 0x1 )
 		{
 			* ((uint16_t*)pDst) = (uint16_t) doublePixel;
 			pDst += 2;
@@ -99,65 +95,17 @@ static void _straight_blit_bgr565srgb_to_same_notint_noblend(const uint8_t* pSrc
 {
 	if( pitches.srcX == 2 && pitches.dstX == 2 )
 	{
-		if((intptr_t(pSrc) & 0x3) == (intptr_t(pDst) & 0x3))
+		// Straight copy of whole lines. We leave alignment to memcpy since neither
+		// source nor destination are guaranteed to be 32-bit aligned on every line.
+
+		const int lineBytes = lineLength * 2;
+
+		for (int y = 0; y < nLines; y++)
 		{
-			// Calculate number of loops and if we need extra start/end writes
+			std::memcpy(pDst, pSrc, lineBytes);
 
-			int loops = lineLength;
-			bool bStartSingle = false;
-
-			if( (intptr_t(pDst) & 0x3) != 0 )
-			{
-				bStartSingle = true;
-				loops--;
-			}
-
-			bool bEndSingle = loops % 2;
-			loops /= 2;
-
-			for (int y = 0; y < nLines; y++)
-			{
-				if( bStartSingle )
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*)pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				for (int x = 0; x < loops; x++)
-				{
-					* ((uint32_t*)pDst) = * ((uint32_t*) pSrc);
-					pSrc += 4;
-					pDst += 4;
-				}
-
-				if( bEndSingle )
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*)pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				pSrc += pitches.srcY;
-				pDst += pitches.dstY;
-			}
-
-
-		}
-		else
-		{
-			for (int y = 0; y < nLines; y++)
-			{
-				for (int x = 0; x < lineLength; x++)
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*) pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				pSrc += pitches.srcY;
-				pDst += pitches.dstY;
-			}
+			pSrc += lineBytes + pitches.srcY;
+			pDst += lineBytes + pitches.dstY;
 		}
 	}
 	else
@@ -168,7 +116,7 @@ static void _straight_blit_bgr565srgb_to_same_notint_noblend(const uint8_t* pSrc
 			{
 				* ((uint16_t*)pDst) = * ((uint16_t*) pSrc);
 				pSrc += pitches.srcX;
-				pDst += pitches.srcY;
+				pDst += pitches.dstX;
 			}
 
 			pSrc += pitches.srcY;
@@ -386,6 +334,112 @@ static void _straight_blit_bgra8srgb_to_bgr565srgb_notint_blend(const uint8_t* p
 }
 */
 
+//____ _blit_alpha8_to_bgr565srgb_blend() ______________________________________
+//
+// Blends one color onto the canvas through an Alpha_8 surface, which is how text
+// and tinted glyphs are drawn. Gives the same pixels as the generic kernels, but
+// in one pass and without touching the canvas where the source is transparent or
+// converting it where the result is the plain color.
+
+static inline void _blit_alpha8_to_bgr565srgb_blend(const uint8_t* pSrc, uint8_t* pDst, const SoftBackend::Pitches& pitches, int nLines, int lineLength, Color color)
+{
+	const int srcPitchX = pitches.srcX;
+	const int srcPitchY = pitches.srcY;
+	const int dstPitchX = pitches.dstX;
+	const int dstPitchY = pitches.dstY;
+
+	const int colB = color.b;
+	const int colG = color.g;
+	const int colR = color.r;
+	const int colA = color.a;
+
+	const int16_t* pUnpackAlpha = Color::unpackLinearTab;
+	const uint8_t* pPack = Color::packSRGBTab;
+	const int16_t* pChannel5 = SoftBackend::s_channel_5_sRGB;
+	const int16_t* pChannel6 = SoftBackend::s_channel_6_sRGB;
+
+	const uint16_t solidPixel = _pack565(pPack[colB], pPack[colG], pPack[colR]);
+
+	// Transparent pixels are skipped four at a time when both surfaces are read in order.
+
+	const bool bSkipRuns = (srcPitchX == 1 && dstPitchX == 2);
+
+	for (int y = 0; y < nLines; y++)
+	{
+		int x = 0;
+
+		while (x < lineLength)
+		{
+			if (bSkipRuns)
+			{
+				while (x + 4 <= lineLength)
+				{
+					uint32_t four;
+					std::memcpy(&four, pSrc, 4);
+					if (four != 0)
+						break;
+
+					pSrc += 4;
+					pDst += 8;
+					x += 4;
+				}
+
+				if (x == lineLength)
+					break;
+			}
+
+			int coverage = *pSrc;
+
+			if (coverage != 0)
+			{
+				int alpha = (pUnpackAlpha[coverage] * colA) >> 12;
+
+				if (alpha == 4096)
+				{
+					*(uint16_t*)pDst = solidPixel;
+				}
+				else
+				{
+					int invAlpha = 4096 - alpha;
+
+					uint16_t back = *(uint16_t*)pDst;
+
+					int backR = pChannel5[back >> 11];
+					int backG = pChannel6[(back >> 5) & 0x3F];
+					int backB = pChannel5[back & 0x1F];
+
+					int outB = (backB * invAlpha + colB * alpha) >> 12;
+					int outG = (backG * invAlpha + colG * alpha) >> 12;
+					int outR = (backR * invAlpha + colR * alpha) >> 12;
+
+					*(uint16_t*)pDst = _pack565(pPack[outB], pPack[outG], pPack[outR]);
+				}
+			}
+
+			pSrc += srcPitchX;
+			pDst += dstPitchX;
+			x++;
+		}
+
+		pSrc += srcPitchY;
+		pDst += dstPitchY;
+	}
+}
+
+//____ _straight_blit_alpha8_to_bgr565srgb_notint_blend() ______________________
+
+static void _straight_blit_alpha8_to_bgr565srgb_notint_blend(const uint8_t* pSrc, uint8_t* pDst, const SoftSurface* pSrcSurf, const SoftBackend::Pitches& pitches, int nLines, int lineLength, const SoftBackend::ColTrans& tint, CoordI patchPos, const Transform * pMatrix)
+{
+	_blit_alpha8_to_bgr565srgb_blend(pSrc, pDst, pitches, nLines, lineLength, Color::White);
+}
+
+//____ _straight_blit_alpha8_to_bgr565srgb_flattint_blend() ____________________
+
+static void _straight_blit_alpha8_to_bgr565srgb_flattint_blend(const uint8_t* pSrc, uint8_t* pDst, const SoftSurface* pSrcSurf, const SoftBackend::Pitches& pitches, int nLines, int lineLength, const SoftBackend::ColTrans& tint, CoordI patchPos, const Transform * pMatrix)
+{
+	_blit_alpha8_to_bgr565srgb_blend(pSrc, pDst, pitches, nLines, lineLength, tint.flatTintColor);
+}
+
 static uint16_t s_fixedBlendCache[256];
 static Color	s_fixedBlendCacheFgColor = Color::Undefined;
 static Color	s_fixedBlendCacheBgColor = Color::Undefined;
@@ -478,6 +532,10 @@ bool wax::addExtraSoftKernelsForBGR565sRGBCanvas( SoftBackend * pBackend )
 
 	pBackend->setStraightBlitKernel( SoftFormat::Alpha_8, SoftBackend::ReadOp::Normal, TintMode::Flat, BlendMode::Blend, SoftFormat::RGB_565_sRGB, _straight_blit_alpha8_to_bgr565srgb_flattint_blend );
  */
+
+	pBackend->setStraightBlitKernel( SoftFormat::Alpha_8, SoftBackend::ReadOp::Normal, TintMode::None, BlendMode::Blend, SoftFormat::RGB_565_sRGB, _straight_blit_alpha8_to_bgr565srgb_notint_blend );
+
+	pBackend->setStraightBlitKernel( SoftFormat::Alpha_8, SoftBackend::ReadOp::Normal, TintMode::Flat, BlendMode::Blend, SoftFormat::RGB_565_sRGB, _straight_blit_alpha8_to_bgr565srgb_flattint_blend );
 
 	pBackend->setStraightBlitKernel( SoftFormat::Alpha_8, SoftBackend::ReadOp::Normal, TintMode::None, BlendMode::BlendFixedColor, SoftFormat::RGB_565_sRGB, _straight_blit_alpha8_to_bgr565srgb_no_or_flat_tint_fixedblend );
 

@@ -24,6 +24,7 @@
 #include	<wg_base.h>
 
 #include	<cstring>
+#include	<algorithm>
 
 namespace wg
 {

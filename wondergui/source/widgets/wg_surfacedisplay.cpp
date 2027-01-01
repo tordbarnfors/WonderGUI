@@ -22,6 +22,7 @@
 #include <wg_surfacedisplay.h>
 #include <wax_device.h>
 #include <wg_util.h>
+#include <algorithm>
 
 namespace wg
 {

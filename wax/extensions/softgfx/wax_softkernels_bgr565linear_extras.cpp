@@ -22,6 +22,8 @@
 #include <wax_softkernels_bgr565linear_extras.h>
 #include <wax_c_softgfx.h>
 
+#include <cstring>
+
 using namespace wax;
 
 //____ _fill_bgr565linear_noblend_notint() ____________________________________________________________
@@ -43,36 +45,30 @@ static void _fill_bgr565linear_noblend_notint(uint8_t* pDst, int pitchX, int pit
 	uint32_t doublePixel = lowerByte | (uint32_t(higherByte) << 8);
 	doublePixel |= doublePixel << 16;
 
-	// Calculate number of loops and if we need extra start/end writes
-
-	int loops = lineLength;
-	bool bStartSingle = false;
-
-	if( (intptr_t(pDst) & 0x3) != 0 )
-	{
-		bStartSingle = true;
-		loops--;
-	}
-
-	bool bEndSingle = loops % 2;
-	loops /= 2;
-
 	// Fill loop
+	//
+	// Alignment is checked for each line since the line pitch does not have to
+	// be a multiple of four (odd canvas width), which makes every other line
+	// start on an address that is not aligned for the 32-bit writes.
 
 	for (int y = 0; y < nLines; y++)
 	{
-		if( bStartSingle )
+		int pixels = lineLength;
+
+		if( (intptr_t(pDst) & 0x3) != 0 && pixels > 0 )
 		{
 			* ((uint16_t*)pDst) = (uint16_t) doublePixel;
 			pDst += 2;
+			pixels--;
 		}
 
-		for (int x = 0; x < loops; x++)
+		for (int x = 0; x < pixels/2; x++)
 		{
 			* ((uint32_t*)pDst) = doublePixel;
 			pDst += 4;
 		}
-		if( bEndSingle )
+
+		if( pixels & 0x1 )
 		{
 			* ((uint16_t*)pDst) = (uint16_t) doublePixel;
 			pDst += 2;
@@ -88,65 +84,17 @@ static void _straight_blit_bgr565linear_to_same_notint_noblend(const uint8_t* pS
 {
 	if( pitches.srcX == 2 && pitches.dstX == 2 )
 	{
-		if((intptr_t(pSrc) & 0x3) == (intptr_t(pDst) & 0x3))
+		// Straight copy of whole lines. We leave alignment to memcpy since neither
+		// source nor destination are guaranteed to be 32-bit aligned on every line.
+
+		const int lineBytes = lineLength * 2;
+
+		for (int y = 0; y < nLines; y++)
 		{
-			// Calculate number of loops and if we need extra start/end writes
+			std::memcpy(pDst, pSrc, lineBytes);
 
-			int loops = lineLength;
-			bool bStartSingle = false;
-
-			if( (intptr_t(pDst) & 0x3) != 0 )
-			{
-				bStartSingle = true;
-				loops--;
-			}
-
-			bool bEndSingle = loops % 2;
-			loops /= 2;
-
-			for (int y = 0; y < nLines; y++)
-			{
-				if( bStartSingle )
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*)pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				for (int x = 0; x < loops; x++)
-				{
-					* ((uint32_t*)pDst) = * ((uint32_t*) pSrc);
-					pSrc += 4;
-					pDst += 4;
-				}
-
-				if( bEndSingle )
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*)pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				pSrc += pitches.srcY;
-				pDst += pitches.dstY;
-			}
-
-
-		}
-		else
-		{
-			for (int y = 0; y < nLines; y++)
-			{
-				for (int x = 0; x < lineLength; x++)
-				{
-					* ((uint16_t*)pDst) = * ((uint16_t*) pSrc);
-					pSrc += 2;
-					pDst += 2;
-				}
-
-				pSrc += pitches.srcY;
-				pDst += pitches.dstY;
-			}
+			pSrc += lineBytes + pitches.srcY;
+			pDst += lineBytes + pitches.dstY;
 		}
 	}
 	else
@@ -157,7 +105,7 @@ static void _straight_blit_bgr565linear_to_same_notint_noblend(const uint8_t* pS
 			{
 				* ((uint16_t*)pDst) = * ((uint16_t*) pSrc);
 				pSrc += pitches.srcX;
-				pDst += pitches.srcY;
+				pDst += pitches.dstX;
 			}
 
 			pSrc += pitches.srcY;

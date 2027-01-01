@@ -22,6 +22,7 @@
 #include <wg_icon.h>
 #include <wg_skin.h>
 #include <wg_util.h>
+#include <algorithm>
 
 namespace wg
 {

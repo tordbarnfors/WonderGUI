@@ -24,6 +24,7 @@
 #include <wg_areascrollchart.h>
 
 #include <cstring>
+#include <algorithm>
 
 namespace wg
 {

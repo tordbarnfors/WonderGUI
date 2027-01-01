@@ -22,6 +22,7 @@
 #include <wax_c_bitmapcache.h>
 #include <wax_bitmapcache.h>
 #include <wax_base.h>
+#include <algorithm>
 
 using namespace wax;
 
