@@ -60,7 +60,17 @@ namespace wax
 		// Shapes are numbered from 0 in the order they are to cover each other. All outlines
 		// of all shapes are added before prepare().
 
-		void	clear();
+		// Shapes go into an edgemap with the given axis, see Edgemap. All positions here are as
+		// seen all the same.
+
+		void	clear(Axis axis = Axis::X);
+
+		// The axis that is likely to give the smaller edgemap of what has been added, going by how
+		// many edges its rows would cross and how often they would be broken. The axis it was
+		// cleared for is kept unless the other is clearly better, so that it doesn't change back
+		// and forth for outlines that are about as good either way.
+
+		Axis	preferredAxis() const;
 		void	addContour(const int64_t* pX, const int64_t* pY, int nPoints, int shape);
 
 		// An ellipse as an outline, flattened to within sagitta spx. Going the other way
@@ -74,7 +84,7 @@ namespace wax
 
 		const int64_t*	bounds() const { return m_bounds; }			// Left, top, right, bottom, spx.
 
-		// Writes all rows of an edgemap whose top-left corner is at pixel left, top. A shape
+		// Writes all rows of an edgemap, of the axis shapes were added for, whose top-left corner is at pixel left, top. A shape
 		// has the color pColors gives it, as Edgemap::addEdge() takes it, and is even-odd if pEvenOdd
 		// says so.
 
@@ -104,6 +114,18 @@ namespace wax
 
 		void	_addCrossingSplits();
 		void	_emitBands(Edgemap* pEdgemap, int64_t ya, int64_t yb, int nEdges, int64_t originX, spx tolerance);
+
+		// What preferredAxis() goes by: for each axis how far outlines go across its rows, added up,
+		// and how many chains they make. And from where to where
+		// they go that way.
+
+		int64_t		_axisCost(int axis) const;
+
+		Axis		m_axis = Axis::X;
+		int64_t		m_across[2] = { 0, 0 };
+		int64_t		m_nAxisChains[2] = { 0, 0 };
+		int64_t		m_lowest[2] = { 0, 0 };
+		int64_t		m_highest[2] = { 0, 0 };
 
 		std::vector<int64_t>	m_chainX;
 		std::vector<int64_t>	m_chainY;

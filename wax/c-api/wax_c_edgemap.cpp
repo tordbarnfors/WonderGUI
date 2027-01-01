@@ -35,6 +35,17 @@ inline Edgemap* getPtr(wax_obj obj) {
 }
 
 
+wax_axis wax_edgemapAxis(wax_obj edgemap)
+{
+	return (wax_axis) getPtr(edgemap)->axis();
+}
+
+wax_sizeI wax_edgemapContentSize(wax_obj edgemap)
+{
+	SizeI sz = getPtr(edgemap)->contentSize();
+	return { sz.w, sz.h };
+}
+
 wax_sizeI wax_edgemapPixelSize(wax_obj edgemap)
 {
 	SizeI sz = getPtr(edgemap)->pixelSize();
@@ -168,7 +179,7 @@ int wax_getRenderEdges(wax_obj edgemap)
 int wax_edgemapRowBands(wax_obj edgemap, int y)
 {
 	auto pEdgemap = getPtr(edgemap);
-	if (y < 0 || y >= pEdgemap->pixelSize().h)
+	if (y < 0 || y >= pEdgemap->contentSize().h)
 		return 0;
 
 	return pEdgemap->rowBands(y);
@@ -177,7 +188,7 @@ int wax_edgemapRowBands(wax_obj edgemap, int y)
 wax_edgemapBand wax_edgemapGetBand(wax_obj edgemap, int y, int index)
 {
 	auto pEdgemap = getPtr(edgemap);
-	if (y < 0 || y >= pEdgemap->pixelSize().h || index < 0 || index >= pEdgemap->rowBands(y))
+	if (y < 0 || y >= pEdgemap->contentSize().h || index < 0 || index >= pEdgemap->rowBands(y))
 		return { 0, 0, nullptr, nullptr, nullptr };
 
 	const Edgemap::Band band = pEdgemap->band(y, index);
@@ -187,7 +198,7 @@ wax_edgemapBand wax_edgemapGetBand(wax_obj edgemap, int y, int index)
 int wax_edgemapSameRows(wax_obj edgemap, int y)
 {
 	auto pEdgemap = getPtr(edgemap);
-	if (y < 0 || y >= pEdgemap->pixelSize().h)
+	if (y < 0 || y >= pEdgemap->contentSize().h)
 		return 0;
 
 	return pEdgemap->sameRows(y);

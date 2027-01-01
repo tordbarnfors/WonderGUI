@@ -91,6 +91,7 @@ namespace wax
 		const bool bSimple = m_header.layout == uint8_t(Edgemap::Layout::Simple);
 
 		Edgemap::Blueprint bp;
+		bp.axis = EdgemapFile::axis(m_header);
 		bp.colors = m_header.palette.entries;
 		bp.edges = bSimple ? m_header.maxEdges : 0;
 		bp.layout = Edgemap::Layout(m_header.layout);

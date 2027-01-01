@@ -52,6 +52,7 @@ wax_edgemapBP wax_edgemapFileBlueprint( wax_obj edgemapFileInspector )
 	const Edgemap::Blueprint bp = getPtr(edgemapFileInspector)->edgemapBlueprint();
 
 	wax_edgemapBP out;
+	out.axis = (wax_axis) bp.axis;
 	out.colors = bp.colors;
 	out.edges = bp.edges;
 	out.layout = (wax_edgemapLayout) bp.layout;
@@ -59,11 +60,6 @@ wax_edgemapBP wax_edgemapFileBlueprint( wax_obj edgemapFileInspector )
 	out.size.h = bp.size.h;
 	out.tiling = bp.tiling;
 	return out;
-}
-
-wax_gfxFlip wax_edgemapFileFlip( wax_obj edgemapFileInspector )
-{
-	return (wax_gfxFlip) getPtr(edgemapFileInspector)->flip();
 }
 
 int wax_edgemapFileRenderEdges( wax_obj edgemapFileInspector )

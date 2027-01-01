@@ -577,7 +577,7 @@ was written before that, see "A note on names" there. Here they have the names o
 They are drawn by the software backends and the GPU backends, through a stream and for a
 plugin. What is short of that, or slower than it might be, is here.
 
-- **A stream of protocol 3.7 can't be played by a StreamPlayer from before it,** which
+- **A stream of protocol 3.7 or later can't be played by a StreamPlayer from before 3.7,** which
   skips the chunks it doesn't know and then meets commands it doesn't know: an older player
   only refuses what is older than itself. A StreamPlayer of today refuses streams from
   before 3.7, so recordings have to be made anew.
@@ -632,7 +632,8 @@ plugin. What is short of that, or slower than it might be, is here.
   refused as a whole: `Edgemap::endContent()`
   reports ResourceExhausted and leaves the edgemap empty, and so do EdgemapFigure and
   EdgemapPolyline, which draw nothing then. A band can't be divided sideways, so a row
-  that many shapes pass, such as 130 bars side by side, does not fit. How many entries of
+  that many shapes pass does not fit, unless it does with the other axis, as 130 bars side
+  by side do with Axis::Y, which EdgemapFigure chooses for them. How many entries of
   color a figure needs depends on how its shapes cross and can't be told beforehand: 300
   triangles over each other need 66728. See "Rastermaps: lists" in ROADMAP.md.
 - **There is no `exportSamples()`.** The edgemaps that were declared one and returned false
@@ -684,6 +685,16 @@ plugin. What is short of that, or slower than it might be, is here.
   outside EdgemapWave says what its outlines are to be where its lines cross.
 - **Rows of a simple edgemap that are the same are drawn one by one,** where a complex one
   has them drawn together.
+
+### Edgemaps: tiled on a GPU, a row can be wrong in each copy
+
+`wrapUV()` in `ps_edgemap.hlsl` takes `floor(cell / tileSize)`, which comes out one too low for some
+sizes that are not a power of two, as 120, where the division ends just below a whole number.
+The first row of each copy is then read from after the last row of the edgemap. Seen with
+GlBackend and VulkanBackend on an Intel UHD 770: "Axis::Y, tiled" of gfxdevicetester's
+EdgemapFigureTests differs by it in 2160 pixels, and does so with Axis::X too, and with the
+shader from before edgemaps had an axis. `floor((cell + 0.5f) / tileSize)` mends it, tried with
+GlBackend. Not done as the bytecode of DX12Backend has to be made again on Windows for it.
 
 ### EdgemapRing and EdgemapBox: what is not as it is to be yet
 

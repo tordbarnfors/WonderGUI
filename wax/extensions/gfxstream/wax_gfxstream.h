@@ -91,7 +91,7 @@ namespace wax
 			WarpmapTriangles = 34,		// Triangles as sequences of all a, b and c, int32 each, split over chunks like SurfacePixels. Compressed by MeshCompressor.
 			DeleteWarpmap = 35,
 
-			CreateEdgemap = 36,			// Size, number of colors, edges of a row, layout and whether it tiles: what its blueprint has.
+			CreateEdgemap = 36,			// Size, number of colors, edges of a row, layout and flags (bit 0: tiling, bit 1: Axis::Y): what its blueprint has.
 			SetEdgemapColors = 37,		// Colors begin up to end, which makes them flat.
 			SetEdgemapTint = 38,			// A Tint for one color, serialized by TintTools.
 			EdgemapUpdate = 39,			// What the EdgemapData chunks that follow hold, see EdgemapUpdateKind.

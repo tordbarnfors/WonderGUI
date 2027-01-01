@@ -55,6 +55,7 @@ namespace wax
 		m_caps = bp.caps;
 		m_tolerance = std::max(bp.tolerance, spx(0));
 		m_pFactory = bp.factory;
+		m_axis = bp.axis;
 
 		if (bp.finalizer)
 			setFinalizer(bp.finalizer);
@@ -159,10 +160,26 @@ namespace wax
 		PolylineOutliner& outliner = m_pOutline->outliner;
 		EdgemapOutline& outline = m_pOutline->outline;
 
-		outline.clear();
+		const bool bAny = m_points.size() >= 2 && outliner.make(int(m_points.size()), m_points.data(), m_thickness, m_caps);
 
-		if (m_points.size() >= 2 && outliner.make(int(m_points.size()), m_points.data(), m_thickness, m_caps))
-			outline.addContour(outliner.x(), outliner.y(), outliner.nbPoints(), 0);
+		auto addOutline = [&](Axis axis)
+		{
+			outline.clear(axis);
+
+			if (bAny)
+				outline.addContour(outliner.x(), outliner.y(), outliner.nbPoints(), 0);
+		};
+
+		// For the axis asked for, or the one that is best, see EdgemapFigure::generate().
+
+		const Axis axis = m_axis != Axis::Undefined ? m_axis : m_pEdgemap ? m_pEdgemap->axis() : Axis::X;
+
+		addOutline(axis);
+
+		const Axis mapAxis = m_axis != Axis::Undefined ? axis : outline.preferredAxis();
+
+		if (mapAxis != axis)
+			addOutline(mapAxis);
 
 		if (!outline.prepare())
 		{
@@ -185,9 +202,9 @@ namespace wax
 			return;
 		}
 
-		if (right - left > Edgemap::maxWidth())
+		if ((mapAxis == Axis::Y ? bottom - top : right - left) > Edgemap::maxWidth())
 		{
-			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Polyline is wider than Edgemap::maxWidth().",
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Rows of the edgemap of a polyline would be longer than Edgemap::maxWidth().",
 				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 
 			m_pEdgemap = nullptr;
@@ -196,14 +213,14 @@ namespace wax
 
 		const SizeI size = { int(right - left), int(bottom - top) };
 
-		if (!m_pEdgemap || m_pEdgemap->pixelSize() != size || m_pEdgemap->refcount() > 1)
+		if (!m_pEdgemap || m_pEdgemap->pixelSize() != size || m_pEdgemap->axis() != mapAxis || m_pEdgemap->refcount() > 1)
 		{
 			// Made by the factory given, or the default one, as a backend only draws the
 			// edgemaps of its own factory.
 
 			EdgemapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultEdgemapFactory();
 
-			m_pEdgemap = pFactory ? pFactory->createEdgemap(WAXBP(Edgemap, _.size = size)) : nullptr;
+			m_pEdgemap = pFactory ? pFactory->createEdgemap(WAXBP(Edgemap, _.axis = mapAxis, _.size = size)) : nullptr;
 
 			if (!m_pEdgemap)
 			{

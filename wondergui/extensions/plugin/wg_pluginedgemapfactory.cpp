@@ -42,6 +42,7 @@ namespace wg
 	{
 		wax_edgemapBP cBP;
 
+		cBP.axis = (wax_axis) blueprint.axis;
 		cBP.colors = blueprint.colors;
 		cBP.edges = blueprint.edges;
 		cBP.layout = (wax_edgemapLayout) blueprint.layout;

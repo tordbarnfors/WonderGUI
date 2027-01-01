@@ -25,6 +25,8 @@ public:
 		addTest("Figure in perspective", &EdgemapWarpTests::figureCard);
 		addTest("Figure magnified", &EdgemapWarpTests::figureMagnified);
 		addTest("Figure in a ring, tinted", &EdgemapWarpTests::figureRing);
+		addTest("Wave with Axis::Y in a ring", &EdgemapWarpTests::ringY);
+		addTest("Figure with Axis::Y magnified", &EdgemapWarpTests::figureMagnifiedY);
 	}
 
 	bool init(GfxDevice * pDevice, const RectSPX& canvas, wapp::API * pAppAPI)
@@ -54,6 +56,13 @@ public:
 		m_pMap->setEdgeColor(2, 0);
 		m_pMap->importSamples(samples.data(), 0, c_edges, 0, c_samples);
 
+		// The same with Axis::Y, which is the wave lying down as it is.
+
+		m_pMapY = pFactory->createEdgemap(WGBP(Edgemap, _.axis = Axis::Y, _.size = { c_length, c_across }, _.colors = 2, _.edges = c_edges, _.layout = Edgemap::Layout::Simple));
+		m_pMapY->setColors(0, 2, colors + 1);
+		m_pMapY->setEdgeColor(2, 0);
+		m_pMapY->importSamples(samples.data(), 0, c_edges, 0, c_samples);
+
 		const SizeSPX waveSize = { c_length * 64, c_across * 64 };
 
 		m_pRing = CircularWarp::create(WGBP(CircularWarp, _.size = { 440, 440 }, _.sourceSize = waveSize, _.topRadius = 210 * 64, _.bottomRadius = 90 * 64,
@@ -72,6 +81,15 @@ public:
 		m_pFigure->addRing({ 64 * 62, 64 * 40, 64 * 44, 64 * 34 }, 64 * 5, Color(4096, 4096, 600, 3200));
 		m_pFigure->addRect({ 64 * 30 + 20, 64 * 86 + 30, 64 * 60, 64 * 9 + 10 }, Color(600, 4096, 900, 3000));
 		m_pFigure->generate();
+
+		m_pFigureY = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::Y, _.factory = pFactory));
+
+		const CoordSPX roofY[5] = { at(4, 40.4), at(60.3, 3.6), at(116, 40.4), at(116, 80.7), at(4, 80.7) };
+		m_pFigureY->addPolygon(5, roofY, Color(4096, 1200, 300, 4096));
+		m_pFigureY->addEllipse({ 64 * 20, 64 * 44, 64 * 30, 64 * 26 }, Color(300, 2000, 4096, 4096));
+		m_pFigureY->addRing({ 64 * 62, 64 * 40, 64 * 44, 64 * 34 }, 64 * 5, Color(4096, 4096, 600, 3200));
+		m_pFigureY->addRect({ 64 * 30 + 20, 64 * 86 + 30, 64 * 60, 64 * 9 + 10 }, Color(600, 4096, 900, 3000));
+		m_pFigureY->generate();
 
 		if (!m_pFigure->edgemap())
 			return false;
@@ -97,6 +115,8 @@ public:
 	bool exit(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		m_pMap = nullptr;
+		m_pMapY = nullptr;
+		m_pFigureY = nullptr;
 		m_pFigure = nullptr;
 		m_pRing = nullptr;
 		m_pCard = nullptr;
@@ -119,6 +139,18 @@ public:
 	bool card(GfxDevice * pDevice, const RectSPX& canvas)
 	{
 		pDevice->flipWarpDrawEdgemap({ 64 * 16, 64 * 36 }, m_pCard, m_pMap, GfxFlip::Rot90FlipX);
+		return true;
+	}
+
+	bool ringY(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->warpDrawEdgemap({ 64 * 36, 64 * 36 }, m_pRing, m_pMapY);
+		return true;
+	}
+
+	bool figureMagnifiedY(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		pDevice->warpDrawEdgemap({ 64 * 20, 64 * 40 }, m_pFigureMagnifier, m_pFigureY->edgemap());
 		return true;
 	}
 
@@ -152,7 +184,9 @@ private:
 	static CoordSPX at(double x, double y) { return { spx(std::lround(x * 64)), spx(std::lround(y * 64)) }; }
 
 	Edgemap_p			m_pMap;
+	Edgemap_p			m_pMapY;
 	EdgemapFigure_p	m_pFigure;
+	EdgemapFigure_p	m_pFigureY;
 
 	Warpmap_p			m_pRing;
 	Warpmap_p			m_pCard;

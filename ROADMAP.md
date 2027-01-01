@@ -337,6 +337,40 @@ Left to do, in the names of today:
 - **Legacy GUI** keeps the old `Char`, `CharBuffer`, `CharSeq`, `String` and `TextTool`
   classes, moved into `wondergui/extensions/legacygui`. It is not getting new text features.
 
+### Edgemaps have an axis (2027-01-01)
+
+Rows of an edgemap are rows of pixels with `Axis::X` and columns of pixels with `Axis::Y`,
+`Edgemap::Blueprint::axis`. Decided with Tord, his proposal:
+
+- **Why:** a line of text has up to 228 edges in a band by row and 6 by column, and takes a
+  quarter of the bytes, a 30th of the time to make, half the time to draw on SoftBackend and a
+  45th on a GPU (16 px, 67 letters, UHD 770). Waves were kept by column already, as content
+  turned by the wave, with a flip to draw it by that whoever drew its edgemap had to know of.
+- **An axis and not a flip,** as the edgemap is then drawn right by all that draw it. A flip it
+  is drawn with is on top of that.
+- **Everything but the content is as seen:** `pixelSize()`, Tints, tiling, Warpmaps, flips.
+  `contentSize()` is the length of a row and the number of rows. Rows are still called rows, and
+  "left" in `wax_edgemap.h` is up with Axis::Y.
+- **Backends draw the content as if its rows were rows,** with `contentFlip()` of the flip given
+  and `contentSize()`, and Tints that have x and y changed places (`TintTools::transposed()`).
+  That is all there is to it: kernels and shaders are as they were.
+- **Generators choose.** EdgemapWave has Axis::Y. EdgemapFigure and EdgemapPolyline have
+  `Blueprint::axis`, Axis::Undefined for the one that is likely to be best, which is not allowed
+  for an Edgemap. EdgemapRing and EdgemapBox have Axis::X: a ring is the same either way, and a
+  box has the longest runs by row.
+- **How they choose,** `EdgemapOutline::preferredAxis()`: for each axis how many rows the outlines
+  cross, added up, times how often a row is broken by where chains begin and end. Known from the
+  points, before anything is sorted or crossings are looked for, so a figure that turns out to be
+  better by column only has its outlines added again.
+  Axis::Y is taken when it costs less than 4/5 of Axis::X, as columns are slower to draw for
+  SoftBackend, and left when it costs more than Axis::X, so that a figure that changes doesn't
+  go back and forth, with a new edgemap each time. Timed on SoftBackend with 44 pictures, text of
+  12 to 64 px, charts, bars, icons and random polygons: 1.11 times the better axis on average,
+  where Axis::X for all is 1.33 times. It doesn't count how much is filled, which takes longer by
+  column: an oval of 60 x 480 pixels takes 66 us by the column it chooses and 18 by row.
+- **The axis of an edgemap in a stream** is in the byte that only said if it tiles, so streams of
+  protocol 3.7 are still played. The protocol is 3.8.
+
 ### Edgemap files (2026-12-10)
 
 Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and EdgemapReader, in
@@ -373,12 +407,8 @@ Edgemaps are saved to and loaded from files (`.wedg`) by EdgemapWriter and Edgem
   through `Edgemap::importContent()`. An edge with a color beyond the palette is let through, as
   everywhere: all backends take it for no color. Compressed data is trusted as far as the
   Decompressor goes, see KNOWN_ISSUES.md.
-- **A flip in the upper half of the flags** (2026-12-31), the GfxFlip to draw the edgemap with,
-  for one made turned: a line of text turned a quarter has at most 6 edges in a band where it
-  has 228 upright, and takes a quarter of the bytes. The edgemap itself doesn't know of it, so
-  it is a parameter of the writer and comes back from the reader and the inspector. The numbers
-  of GfxFlip are part of the format by this. Unused flags and flips there are none of are
-  refused.
+- **The axis in the flags,** bit 1 for Axis::Y, and width and height as seen, see "Edgemaps have
+  an axis". Unused flags are refused.
 - **Extra data is left by the reader, given by EdgemapFileInspector,** as for surfaces: it is at
   the end of the file, its bytes in the header. The inspector also gives the blueprint and where
   each section is, and checks a file as the reader does, but doesn't need a Decompressor until

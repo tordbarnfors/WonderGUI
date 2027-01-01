@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <wax_edgemap.h>
+#include <wax_enumextras.h>
 #include <wax_base.h>
 
 #include <algorithm>
@@ -35,14 +36,24 @@ namespace wax
 
 	bool Edgemap::_validateBlueprint(const Blueprint& blueprint)
 	{
-		if (blueprint.size.w < 1 || blueprint.size.h < 1 || blueprint.size.w > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors)
+		if (blueprint.axis != Axis::X && blueprint.axis != Axis::Y)
 		{
-			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap needs a size of at least one pixel, at most maxWidth() wide, and 1 to maxColors() colors.",
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap needs an axis, X or Y.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
 			return false;
 		}
 
-		if (blueprint.layout == Layout::Simple ? (blueprint.edges < 1 || blueprint.edges > c_maxBandEdges || blueprint.size.h > c_maxKeptBands) : blueprint.edges != 0)
+		const int rowLength = blueprint.axis == Axis::Y ? blueprint.size.h : blueprint.size.w;
+		const int nRows = blueprint.axis == Axis::Y ? blueprint.size.w : blueprint.size.h;
+
+		if (rowLength < 1 || nRows < 1 || rowLength > c_maxWidth || blueprint.colors < 1 || blueprint.colors > c_maxColors)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap needs a size of at least one pixel, rows at most maxWidth() long, and 1 to maxColors() colors.",
+				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
+			return false;
+		}
+
+		if (blueprint.layout == Layout::Simple ? (blueprint.edges < 1 || blueprint.edges > c_maxBandEdges || nRows > c_maxKeptBands) : blueprint.edges != 0)
 		{
 			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "Edgemap with Layout::Simple needs 1 to maxBandEdges() edges and at most maxKeptBands() rows, other layouts take no edges in the blueprint.",
 				nullptr, &TYPEINFO, __func__, __FILE__, __LINE__);
@@ -57,6 +68,8 @@ namespace wax
 	Edgemap::Edgemap(const Blueprint& bp)
 	{
 		m_size = bp.size;
+		m_axis = bp.axis;
+		m_contentSize = m_axis == Axis::Y ? SizeI(bp.size.h, bp.size.w) : bp.size;
 		m_colors.assign(bp.colors, Color::Black);
 		m_tints.resize(bp.colors);
 		m_layout = bp.layout;
@@ -74,24 +87,24 @@ namespace wax
 
 			const int n = m_simpleEdges;
 
-			m_positions.assign(size_t(m_size.h + 1) * n, spx(m_size.w) * 64);
+			m_positions.assign(size_t(m_contentSize.h + 1) * n, spx(m_contentSize.w) * 64);
 			m_edgeColors.resize(n);
 
 			for (int i = 0; i < n; i++)
 				m_edgeColors[i] = uint8_t(i < bp.colors ? i + 1 : 0);
 
-			m_bands.resize(m_size.h);
-			m_rows.resize(m_size.h);
+			m_bands.resize(m_contentSize.h);
+			m_rows.resize(m_contentSize.h);
 
-			for (int y = 0; y < m_size.h; y++)
+			for (int y = 0; y < m_contentSize.h; y++)
 			{
 				m_bands[y] = { uint32_t(y) * n, (uint32_t(n) << 18) | (uint32_t(c_fullHeight - 1) << 26) };
 				m_rows[y] = (uint32_t(y) << 8) | 1;
 			}
 
-			m_row = m_size.h;
-			m_nbBands = m_size.h;
-			m_nbEdges = m_size.h * n;
+			m_row = m_contentSize.h;
+			m_nbBands = m_contentSize.h;
+			m_nbEdges = m_contentSize.h * n;
 			m_maxBands = 1;
 			m_maxEdges = n;
 		}
@@ -107,6 +120,33 @@ namespace wax
 	const TypeInfo& Edgemap::typeInfo(void) const
 	{
 		return TYPEINFO;
+	}
+
+	//____ contentFlip() ______________________________________________________
+	/*
+		With Axis::Y x and y have changed places in the content, which is turned back by
+		GfxFlip::Rot90FlipX. This is that followed by the flip given.
+	*/
+
+	GfxFlip Edgemap::contentFlip(GfxFlip flip) const
+	{
+		static const GfxFlip s_flips[GfxFlip_size] =
+		{
+			GfxFlip::Rot90FlipX,		// None
+			GfxFlip::Rot90,				// FlipX
+			GfxFlip::Rot270,			// FlipY
+			GfxFlip::FlipX,				// Rot90
+			GfxFlip::None,				// Rot90FlipX
+			GfxFlip::Rot180,			// Rot90FlipY
+			GfxFlip::Rot90FlipY,		// Rot180
+			GfxFlip::Rot270,			// Rot180FlipX
+			GfxFlip::Rot90,				// Rot180FlipY
+			GfxFlip::FlipY,				// Rot270
+			GfxFlip::Rot180,			// Rot270FlipX
+			GfxFlip::None				// Rot270FlipY
+		};
+
+		return m_axis == Axis::Y && int(flip) >= 0 && int(flip) < GfxFlip_size ? s_flips[int(flip)] : flip;
 	}
 
 	//____ setColors() ________________________________________________________
@@ -193,7 +233,7 @@ namespace wax
 		if (edgePitch == 0)
 			edgePitch = samplePitch * (sampleEnd - sampleBegin);
 
-		const spx width = spx(m_size.w) * 64;
+		const spx width = spx(m_contentSize.w) * 64;
 
 		for (int sample = sampleBegin; sample < sampleEnd; sample++)
 		{
@@ -230,7 +270,7 @@ namespace wax
 		// the last so that all that reads the lists finds it where the bottom of a row is.
 
 		if (m_bTiling && sampleBegin == 0 && sampleEnd > 0)
-			std::copy(m_positions.begin(), m_positions.begin() + nEdges, m_positions.begin() + size_t(m_size.h) * nEdges);
+			std::copy(m_positions.begin(), m_positions.begin() + nEdges, m_positions.begin() + size_t(m_contentSize.h) * nEdges);
 
 		_samplesUpdated(sampleBegin, sampleEnd);
 		return true;
@@ -273,9 +313,9 @@ namespace wax
 		{
 			// Running out of samples in this section.
 
-			if (startSample + sectionSamples > m_size.h)
+			if (startSample + sectionSamples > m_contentSize.h)
 			{
-				sectionSamples = (m_size.h - startSample) + 1;
+				sectionSamples = (m_contentSize.h - startSample) + 1;
 
 				if (sectionSamples <= 1)
 				{
@@ -374,7 +414,7 @@ namespace wax
 
 		if (m_layout != Layout::Complex)
 			pError = "Content can only be imported into an Edgemap with Layout::Complex.";
-		else if (in.nRows != m_size.h || in.nBands < 0 || in.nPositions < 0 || in.nEdgeColors < 0 ||
+		else if (in.nRows != m_contentSize.h || in.nBands < 0 || in.nPositions < 0 || in.nEdgeColors < 0 ||
 				 (in.nRows > 0 && !in.pRows) || (in.nBands > 0 && !in.pBands) || (in.nPositions > 0 && !in.pPositions) || (in.nEdgeColors > 0 && !in.pEdgeColors))
 			pError = "Content imported into an Edgemap is to have a row for each of its rows, and its lists.";
 		else if (in.nBands > c_maxKeptBands || in.nEdgeColors > c_maxColorEntries)
@@ -431,7 +471,7 @@ namespace wax
 		if (pError)
 		{
 			beginContent();
-			m_row = m_size.h;
+			m_row = m_contentSize.h;
 
 			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, pError, this, &TYPEINFO, __func__, __FILE__, __LINE__);
 
@@ -449,7 +489,7 @@ namespace wax
 		for (int b = 0; b < in.nBands; b++)
 			m_bands[b] = { in.pBands[b * 2], in.pBands[b * 2 + 1] };
 
-		const spx limit = spx(m_size.w) * 64;
+		const spx limit = spx(m_contentSize.w) * 64;
 
 		m_positions.resize(in.nPositions);
 
@@ -458,7 +498,7 @@ namespace wax
 
 		m_edgeColors.assign(in.pEdgeColors, in.pEdgeColors + in.nEdgeColors);
 
-		m_row = m_size.h;
+		m_row = m_contentSize.h;
 
 		m_nbBands = nbBands;
 		m_nbEdges = nbEdges;
@@ -487,7 +527,7 @@ namespace wax
 		m_edgeColors.clear();
 		m_bands.clear();
 
-		m_rows.assign(m_size.h, 0);
+		m_rows.assign(m_contentSize.h, 0);
 
 		m_row = -1;
 		m_bRowOpen = false;
@@ -510,7 +550,7 @@ namespace wax
 
 		_endRow();
 
-		if (m_row + 1 >= m_size.h)
+		if (m_row + 1 >= m_contentSize.h)
 			return;
 
 		m_row++;
@@ -557,7 +597,7 @@ namespace wax
 			return;
 		}
 
-		const spx limit = spx(m_size.w) * 64;
+		const spx limit = spx(m_contentSize.w) * 64;
 
 		m_bandTop.push_back(std::min(std::max(xTop, spx(0)), limit));
 		m_bandBottom.push_back(std::min(std::max(xBottom, spx(0)), limit));
@@ -586,7 +626,7 @@ namespace wax
 				this, &TYPEINFO, __func__, __FILE__, __LINE__);
 		}
 
-		m_row = m_size.h;
+		m_row = m_contentSize.h;
 		_contentUpdated();
 		return !bTooComplex;
 	}

@@ -50,9 +50,9 @@ namespace wax
 	 * given to draw(). It has no flip of its own: draw() takes one, which lets what draws
 	 * it have it run along y instead, or in any direction.
 	 *
-	 * Its edgemap has Layout::Simple and the wave turned in it: each row of the edgemap
-	 * is a column of the wave, as the edges of an edgemap go from row to row. So what draws
-	 * edgemap() itself is to draw it flipped by edgemapFlip().
+	 * Its edgemap has Layout::Simple and Axis::Y: each row of it is a column of the wave, with
+	 * a sample of each line between two of them. edgemap() is drawn as any edgemap, with the flip
+	 * the wave is to have, if any.
 	 *
 	 * Samples are given from origo, which is the top of the wave unless set otherwise.
 	 *
@@ -133,17 +133,12 @@ namespace wax
 
 		void		generate();										// Updates the edgemap with all changes since last generate(), see above.
 
-		// The edgemap as of the last generate(), null if none could be made. Its rows are the
-		// columns of the wave: sample i is at the top of row i. Its edges are, from the left,
-		// the top line and the bottom line, or with outlines the top and bottom of the outline
+		// The edgemap as of the last generate(), null if none could be made. Its axis is Y,
+		// so its rows are the columns of the wave: sample i is where row i begins. Its edges are,
+		// from the top, the top line and the bottom line, or with outlines the top and bottom of the outline
 		// of the top line and then of the bottom line.
 
 		Edgemap_p	edgemap() const { return m_pEdgemap; }
-
-		// The flip to draw edgemap() with for the wave to come out flipped by flip, with its
-		// top-left corner, as flipped, where it is drawn.
-
-		static GfxFlip	edgemapFlip( GfxFlip flip = GfxFlip::None );
 
 		//.____ Rendering ___________________________________________________
 
@@ -192,9 +187,6 @@ namespace wax
 
 		Tint_p		m_pTint;
 		Tint_p		m_pOutlineTint;
-
-		Tint_p		m_pMapTint;						// The tints as the edgemap is to have them: turned as the wave is in it.
-		Tint_p		m_pMapOutlineTint;
 
 		Brush		m_topBrush;
 		Brush		m_bottomBrush;

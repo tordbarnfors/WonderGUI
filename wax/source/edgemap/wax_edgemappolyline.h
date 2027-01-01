@@ -76,6 +76,7 @@ namespace wax
 
 		struct Blueprint
 		{
+			Axis			axis = Axis::Undefined;		// Axis of the edgemap, see Edgemap. Undefined for the one that is best for the polyline.
 			LineCaps		caps;
 			Color			color = Color::Black;
 			EdgemapFactory_p	factory;					// Makes the edgemap. The default edgemap factory of Base if not set.
@@ -129,6 +130,7 @@ namespace wax
 
 		class Outline;
 
+		Axis					m_axis;						// Undefined if we are to choose.
 		Color					m_color;
 		spx						m_thickness;
 		LineCaps				m_caps;

@@ -22,6 +22,7 @@ private:
 	bool samplesTintsTest(std::ostream& output);
 	bool tileTest(std::ostream& output);
 	bool renderEdgesTest(std::ostream& output);
+	bool axisTest(std::ostream& output);
 	bool warpTest(std::ostream& output);
 	bool cApiTest(std::ostream& output);
 	bool contentTransferTest(std::ostream& output);

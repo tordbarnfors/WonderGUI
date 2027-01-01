@@ -80,7 +80,7 @@ namespace wax
 
 		auto rows = [&](int begin, int end)
 		{
-			for (int y = std::max(begin, 0); y < std::min(end, m_size.h); y++)
+			for (int y = std::max(begin, 0); y < std::min(end, m_contentSize.h); y++)
 			{
 				const spx* pTop = m_positions.data() + size_t(y) * nEdges;
 				_writeStrips(m_pGpuData + (size_t(m_stripsOfs) + size_t(y) * nEdges) * 4, pTop, pTop + nEdges, nEdges);
@@ -92,7 +92,7 @@ namespace wax
 		// When tiling, the first sample is the bottom of the last row too.
 
 		if (m_bTiling && sampleBegin == 0)
-			rows(m_size.h - 1, m_size.h);
+			rows(m_contentSize.h - 1, m_contentSize.h);
 	}
 
 	//____ _edgeColorsUpdated() __________________________________________________
@@ -151,7 +151,7 @@ namespace wax
 				m_tintSlots[i] = int16_t(nSlots++);
 		}
 
-		m_bandsOfs = 1 + m_size.h;
+		m_bandsOfs = 1 + m_contentSize.h;
 		m_stripsOfs = m_bandsOfs + nBands;
 		m_positionsDelta = int(nStrips);
 		m_colorIndexOfs = m_stripsOfs + int(nStrips) * 2;
@@ -183,7 +183,7 @@ namespace wax
 
 		float * pRow = pNew + 4;
 
-		for (int y = 0; y < m_size.h; y++)
+		for (int y = 0; y < m_contentSize.h; y++)
 		{
 			*pRow++ = float(m_bandsOfs + int(m_rows[y] >> 8));
 			*pRow++ = float(m_rows[y] & 0xFF);
@@ -290,7 +290,7 @@ namespace wax
 
 	void GpuEdgemap::_writeColors(int begin, int end)
 	{
-		const RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
+		const RectSPX rect(0, 0, m_contentSize.w * 64, m_contentSize.h * 64);
 
 		for (int i = begin; i < end; i++)
 		{
@@ -307,7 +307,9 @@ namespace wax
 				Color		colors[TintTools::c_maxEncodedTintColors];
 				int			nTintColors;
 
-				TintTools::encodeTint(m_tints[i], rect, words, colors, nTintColors);
+				const Tint_p pTint = m_axis == Axis::Y ? TintTools::transposed(m_tints[i]) : m_tints[i];
+
+				TintTools::encodeTint(pTint, rect, words, colors, nTintColors);
 
 				const Color* pColors = colors;
 				TintTools::DecodedTint decoded;

@@ -1515,8 +1515,8 @@ namespace wax
 		CoordI dest = Util::roundToPixels(params.dest);
 		SizeI warpSize = pWarpmap->pixelSize();
 
-		auto& mtx = s_standardTransforms[flip];
-		const SizeI size = pEdgemap->m_size;
+		auto& mtx = s_standardTransforms[int(pEdgemap->contentFlip(GfxFlip(flip)))];
+		const SizeI size = pEdgemap->m_contentSize;
 
 		float srcW = float(mtx.xx != 0 ? size.w : size.h);
 		float srcH = float(mtx.yy != 0 ? size.h : size.w);
@@ -1608,9 +1608,9 @@ namespace wax
 		if (nRects <= 0)
 			return;
 
-		auto& mtx = s_standardTransforms[flip];
+		auto& mtx = s_standardTransforms[int(pEdgemap->contentFlip(GfxFlip(flip)))];
 
-		const SizeI size = pEdgemap->m_size;
+		const SizeI size = pEdgemap->m_contentSize;
 
 		// Where the edgemap lands, before any patch is taken out of it.
 

@@ -45,6 +45,7 @@ extern "C" {
 
 	typedef struct wax_edgemapBP_struct			// NOT BINARY EQUIVALENT!
 	{
+		wax_axis			axis;					// Mandatory. Which way rows go: WAX_AXIS_X or, for rows that are columns of pixels, WAX_AXIS_Y.
 		int					colors;					// Number of colors.
 		int					edges;					// WAX_EDGEMAPLAYOUT_SIMPLE only: edges in every row.
 		wax_edgemapLayout	layout;
@@ -88,6 +89,8 @@ extern "C" {
 	//.____ Geometry ______________________________________________________
 
 	WAX_EXPORT wax_sizeI	wax_edgemapPixelSize(wax_obj edgemap);
+	WAX_EXPORT wax_axis		wax_edgemapAxis(wax_obj edgemap);
+	WAX_EXPORT wax_sizeI	wax_edgemapContentSize(wax_obj edgemap);		// Length of a row and number of rows.
 	WAX_EXPORT int			wax_edgemapIsTiling(wax_obj edgemap);
 
 	//.____ Appearance ____________________________________________________

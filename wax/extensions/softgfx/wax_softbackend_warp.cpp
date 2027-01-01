@@ -469,8 +469,8 @@ namespace wax
 			// The source is the edgemap as flipped. A position there is this far along x and
 			// y of the edgemap itself, from the corner the flip has it begin at.
 
-			const Transform& mtx = s_standardTransforms[int(params.flip)];
-			const SizeI mapSize = pEdgemap->pixelSize();
+			const Transform& mtx = s_standardTransforms[int(pEdgemap->contentFlip(params.flip))];
+			const SizeI mapSize = pEdgemap->contentSize();
 
 			w.mapFlip[0] = int(mtx.xx);
 			w.mapFlip[1] = int(mtx.xy);
@@ -1468,7 +1468,7 @@ namespace wax
 		if (xlo < w.mapLo[0] || xhi > w.mapHi[0] || ylo < w.mapLo[1] || yhi > w.mapHi[1])
 			return c_warpMixed;
 
-		const int height = pMap->pixelSize().h;
+		const int height = pMap->contentSize().h;
 		const int nColors = pMap->nbColors();
 
 		const int rowBeg = int(std::clamp(ylo >> 16, int64_t(0), int64_t(height - 1)));
@@ -1617,7 +1617,7 @@ namespace wax
 		const int64_t extX = (abs64(gxa) + abs64(gxb)) / 2 + 1;
 		const int64_t extY = (abs64(gya) + abs64(gyb)) / 2 + 1;
 
-		const int height = pMap->pixelSize().h;
+		const int height = pMap->contentSize().h;
 		const int nColors = pMap->nbColors();
 
 		const int centerRow = int(std::clamp(my >> 16, int64_t(0), int64_t(height - 1)));

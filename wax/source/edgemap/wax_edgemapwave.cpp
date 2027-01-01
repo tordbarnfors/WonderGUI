@@ -31,50 +31,6 @@ namespace wax
 {
 	const TypeInfo EdgemapWave::TYPEINFO = { "EdgemapWave", &Object::TYPEINFO };
 
-	namespace
-	{
-		// A Tint for the edgemap of what the wave has it for: x and y have changed places,
-		// as the wave is turned in its edgemap.
-
-		Tint_p turnedTint( Tint * pTint )
-		{
-			if( !pTint )
-				return nullptr;
-
-			if( pTint->isMix() )
-			{
-				Tint_p	components[Tint::c_maxMixComponents];
-				Tint *	pointers[Tint::c_maxMixComponents];
-				float	weights[Tint::c_maxMixComponents];
-
-				const int nComponents = pTint->nbMixComponents();
-
-				for( int i = 0 ; i < nComponents ; i++ )
-				{
-					components[i] = turnedTint(pTint->mixComponent(i));
-					pointers[i] = components[i];
-					weights[i] = pTint->mixWeight(i);
-				}
-
-				return Tint::createMix(nComponents, pointers, weights);
-			}
-
-			Tint::Blueprint bp;
-
-			bp.begin = { pTint->begin().y, pTint->begin().x };
-			bp.end = { pTint->end().y, pTint->end().x };
-			bp.center = { pTint->center().y, pTint->center().x };
-			bp.radiusMode = pTint->radiusMode();
-			bp.radius = bp.radiusMode == TintRadius::Fit ? SizeF( pTint->radius().h, pTint->radius().w ) : pTint->radius();
-			bp.shape = pTint->shape();
-			bp.spread = pTint->spread();
-			bp.stops.assign(pTint->stops(), pTint->stops() + pTint->nbStops());
-
-			return Tint::create(bp);
-		}
-	}
-
-
 	//.____ create() _____________________________________________________________
 
 	EdgemapWave_p EdgemapWave::create( const Blueprint& blueprint )
@@ -95,9 +51,6 @@ namespace wax
 		m_bOptimizeDirtRange(bp.optimize)
 	{
 		m_nbSamples = m_size.w + 1;
-
-		m_pMapTint = turnedTint(m_pTint);
-		m_pMapOutlineTint = turnedTint(m_pOutlineTint);
 
 		m_bHasOutlines = bp.topOutlineThickness > 0 || bp.bottomOutlineThickness > 0;
 
@@ -208,7 +161,6 @@ namespace wax
 	void EdgemapWave::setTint( Tint * pTint )
 	{
 		m_pTint = pTint;
-		m_pMapTint = turnedTint(pTint);
 		m_bColorsChanged = true;
 	}
 
@@ -235,7 +187,6 @@ namespace wax
 	void EdgemapWave::setOutlineTint( Tint * pTint )
 	{
 		m_pOutlineTint = pTint;
-		m_pMapOutlineTint = turnedTint(pTint);
 		m_bColorsChanged = true;
 	}
 
@@ -490,35 +441,6 @@ namespace wax
 		m_dirtEnd = 0;
 	}
 
-	//____ edgemapFlip() _______________________________________________________
-	/*
-		The wave is turned in its edgemap so that x and y have changed places, which is
-		GfxFlip::Rot90FlipX. This is that followed by the flip of the wave.
-	*/
-
-	GfxFlip EdgemapWave::edgemapFlip( GfxFlip flip )
-	{
-		static const GfxFlip s_flips[GfxFlip_size] =
-		{
-			GfxFlip::Rot90FlipX,		// None
-			GfxFlip::Rot90,				// FlipX
-			GfxFlip::Rot270,			// FlipY
-			GfxFlip::FlipX,				// Rot90
-			GfxFlip::None,				// Rot90FlipX
-			GfxFlip::Rot180,			// Rot90FlipY
-			GfxFlip::Rot90FlipY,		// Rot180
-			GfxFlip::Rot270,			// Rot180FlipX
-			GfxFlip::Rot90,				// Rot180FlipY
-			GfxFlip::FlipY,				// Rot270
-			GfxFlip::Rot180,			// Rot270FlipX
-			GfxFlip::None				// Rot270FlipY
-		};
-
-		const int index = int(flip);
-
-		return index >= 0 && index < GfxFlip_size ? s_flips[index] : GfxFlip::Rot90FlipX;
-	}
-
 	//____ draw() ________________________________________________________________
 
 	void EdgemapWave::draw( Device * pDevice, CoordSPX offset, GfxFlip flip )
@@ -526,7 +448,7 @@ namespace wax
 		generate();
 
 		if( m_pEdgemap )
-			pDevice->flipDrawEdgemap( offset, m_pEdgemap, edgemapFlip(flip) );
+			pDevice->flipDrawEdgemap( offset, m_pEdgemap, flip );
 	}
 
 	//____ _setFlatLine() _______________________________________________________
@@ -659,25 +581,25 @@ namespace wax
 		const int nColors = m_bHasOutlines ? 2 : 1;
 
 		const Color	colors[2] = { m_color, m_outlineColor };
-		const Tint_p tints[2] = { m_pMapTint, m_pMapOutlineTint };
+		const Tint_p tints[2] = { m_pTint, m_pOutlineTint };
 
 		m_pEdgemap->setColors( 0, nColors, colors );
 
-		if( m_pMapTint || (m_bHasOutlines && m_pMapOutlineTint) )
+		if( m_pTint || (m_bHasOutlines && m_pOutlineTint) )
 			m_pEdgemap->setTints( 0, nColors, tints );
 	}
 
 	//____ _regenEdgemap() _____________________________________________________
 	/*
-		A new edgemap of the size the wave has, turned, with its colors and without
-		samples: all edges at the right side, which is nothing to draw.
+		A new edgemap of the size the wave has, with its colors and a row for each column,
+		without samples: all edges at the bottom, which is nothing to draw.
 	*/
 
 	void EdgemapWave::_regenEdgemap()
 	{
 		EdgemapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultEdgemapFactory();
 
-		m_pEdgemap = pFactory ? pFactory->createEdgemap( WAXBP(Edgemap, _.size = { m_size.h, m_size.w }, _.colors = m_bHasOutlines ? 2 : 1,
+		m_pEdgemap = pFactory ? pFactory->createEdgemap( WAXBP(Edgemap, _.axis = Axis::Y, _.size = m_size, _.colors = m_bHasOutlines ? 2 : 1,
 																	_.edges = m_bHasOutlines ? 4 : 2, _.layout = Edgemap::Layout::Simple ) ) : nullptr;
 
 		if( !m_pEdgemap )

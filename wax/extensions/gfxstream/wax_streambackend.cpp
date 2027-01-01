@@ -60,7 +60,7 @@ namespace wax
 		m_pEncoder = pEncoder;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
+		(*m_pEncoder) << (uint16_t) 0x0308;		// 3.8: Edgemaps have an axis, in bit 1 of what was only if they tile. 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 	StreamBackend::StreamBackend(const Blueprint& bp)
@@ -74,7 +74,7 @@ namespace wax
 		m_pColorCompressor		= bp.colorCompressor;
 
 		(*m_pEncoder) << GfxStream::Header{ GfxStream::ChunkId::ProtocolVersion, 0, 2 };
-		(*m_pEncoder) << (uint16_t) 0x0307;		// 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
+		(*m_pEncoder) << (uint16_t) 0x0308;		// 3.8: Edgemaps have an axis, in bit 1 of what was only if they tile. 3.7: Edgemaps are made of rows of bands, with chunks (36 to 43) and commands of their own. Those of the edgemaps before them are gone.
 	}
 
 

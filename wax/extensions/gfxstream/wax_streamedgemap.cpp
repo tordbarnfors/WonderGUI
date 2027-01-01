@@ -63,7 +63,7 @@ namespace wax
 		encoder << (uint16_t) m_colors.size();
 		encoder << (uint16_t) m_simpleEdges;
 		encoder << (uint8_t) m_layout;
-		encoder << (uint8_t) m_bTiling;
+		encoder << (uint8_t) ((m_bTiling ? 1 : 0) | (m_axis == Axis::Y ? 2 : 0));
 	}
 
 	//____ destructor _________________________________________________________

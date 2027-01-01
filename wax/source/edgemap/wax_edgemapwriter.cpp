@@ -64,10 +64,10 @@ namespace wax
 
 	//____ writeEdgemapToStream() _____________________________________________
 
-	bool EdgemapWriter::writeEdgemapToStream( std::ostream& stream, Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, GfxFlip flip )
+	bool EdgemapWriter::writeEdgemapToStream( std::ostream& stream, Edgemap * pEdgemap, int extraDataSize, const char * pExtraData )
 	{
 		int fileBytes, bufferBytes;
-		char * pFile = _encode( pEdgemap, extraDataSize, pExtraData, flip, fileBytes, bufferBytes );
+		char * pFile = _encode( pEdgemap, extraDataSize, pExtraData, fileBytes, bufferBytes );
 
 		if( !pFile )
 			return false;
@@ -80,10 +80,10 @@ namespace wax
 
 	//____ writeEdgemapToBlob() _______________________________________________
 
-	Blob_p EdgemapWriter::writeEdgemapToBlob( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, GfxFlip flip )
+	Blob_p EdgemapWriter::writeEdgemapToBlob( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData )
 	{
 		int fileBytes, bufferBytes;
-		char * pFile = _encode( pEdgemap, extraDataSize, pExtraData, flip, fileBytes, bufferBytes );
+		char * pFile = _encode( pEdgemap, extraDataSize, pExtraData, fileBytes, bufferBytes );
 
 		if( !pFile )
 			return nullptr;
@@ -103,7 +103,7 @@ namespace wax
 		data, as only then is it known how much of it is stored.
 	*/
 
-	char * EdgemapWriter::_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, GfxFlip flip, int& fileBytes, int& bufferBytes )
+	char * EdgemapWriter::_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, int& fileBytes, int& bufferBytes )
 	{
 		if( !pEdgemap )
 		{
@@ -278,7 +278,7 @@ namespace wax
 		header.width = pEdgemap->pixelSize().w;
 		header.height = pEdgemap->pixelSize().h;
 		header.layout = uint8_t(pEdgemap->layout());
-		header.flags = uint8_t((pEdgemap->isTiling() ? c_flagTiling : 0) | (int(flip) << c_flipShift));
+		header.flags = uint8_t((pEdgemap->isTiling() ? c_flagTiling : 0) | (pEdgemap->axis() == Axis::Y ? c_flagAxisY : 0));
 		header.maxEdges = uint8_t(bSimple ? pEdgemap->rowEdges() : std::min( pEdgemap->maxEdges(), 255 ));
 		header.renderEdges = uint8_t(std::min( pEdgemap->renderEdges(), 255 ));
 

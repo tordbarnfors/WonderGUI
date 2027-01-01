@@ -678,13 +678,13 @@ namespace wax
 		// there is this far along x and y of the edgemap itself, from the corner the flip
 		// has it begin at.
 
-		const Transform& flipMtx = s_standardTransforms[int(params.flip)];
+		const Transform& flipMtx = s_standardTransforms[int(pEdgemap ? pEdgemap->contentFlip(params.flip) : params.flip)];
 
 		double mapCornerX = 0, mapCornerY = 0;
 
 		if (pEdgemap)
 		{
-			const SizeI mapSize = pEdgemap->pixelSize();
+			const SizeI mapSize = pEdgemap->contentSize();
 
 			srcW = flipMtx.xx != 0 ? mapSize.w : mapSize.h;
 			srcH = flipMtx.yy != 0 ? mapSize.h : mapSize.w;
@@ -2610,7 +2610,7 @@ namespace wax
 
 	void ReferenceBackend::_decodeEdgemapTints(const Edgemap* pEdgemap)
 	{
-		const SizeI mapSize = pEdgemap->pixelSize();
+		const SizeI mapSize = pEdgemap->contentSize();
 		const int nColors = pEdgemap->nbColors();
 
 		m_segmentTints.resize(nColors);
@@ -2619,8 +2619,11 @@ namespace wax
 		{
 			m_segmentTints[i].nLayers = 0;
 
-			if (Tint* pTint = pEdgemap->tints()[i].rawPtr())
+			if (Tint_p pTint = pEdgemap->tints()[i])
 			{
+				if (pEdgemap->axis() == Axis::Y)
+					pTint = TintTools::transposed(pTint);
+
 				uint16_t	words[TintTools::c_maxEncodedTintWords];
 				Color		colors[TintTools::c_maxEncodedTintColors];
 				int			nTintColors;
@@ -2643,7 +2646,7 @@ namespace wax
 
 	int ReferenceBackend::_edgemapColorAt(const Edgemap* pEdgemap, double x, double y)
 	{
-		const SizeI size = pEdgemap->pixelSize();
+		const SizeI size = pEdgemap->contentSize();
 
 		const int row = std::clamp(int(std::floor(y)), 0, size.h - 1);
 		const double inRow = (y - row) * 64.0;
@@ -2727,10 +2730,10 @@ namespace wax
 		if (m_blendMode == BlendMode::Ignore)
 			return;
 
-		const SizeI mapSize = pEdgemap->pixelSize();
+		const SizeI mapSize = pEdgemap->contentSize();
 		const int nColors = pEdgemap->nbColors();
 
-		const Transform& mtx = s_standardTransforms[int(flip)];
+		const Transform& mtx = s_standardTransforms[int(pEdgemap->contentFlip(flip))];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 
 		const SizeI size = { xx != 0 ? mapSize.w : mapSize.h, yy != 0 ? mapSize.h : mapSize.w };

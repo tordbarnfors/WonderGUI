@@ -323,7 +323,7 @@ bool EdgemapWaveTest::heldEdgemapTest(std::ostream& output)
 
 	Edgemap* pFirst = pWave->edgemap().rawPtr();
 
-	TEST_ASSERT(pFirst && pFirst->pixelSize() == SizeI(40, 60) && pFirst->layout() == Edgemap::Layout::Simple);
+	TEST_ASSERT(pFirst && pFirst->pixelSize() == SizeI(60, 40) && pFirst->axis() == Axis::Y && pFirst->contentSize() == SizeI(40, 60) && pFirst->layout() == Edgemap::Layout::Simple);
 	TEST_ASSERT(pFirst->rowEdges() == 4 && pFirst->nbSamples() == c_nbSamples && pFirst->nbColors() == 2);
 	TEST_ASSERT(pFirst->colors()[0] == red && pFirst->colors()[1] == Color(4096, 4096, 4096, 3000));
 
@@ -371,7 +371,7 @@ bool EdgemapWaveTest::heldEdgemapTest(std::ostream& output)
 	TEST_ASSERT(pWave->setSize({ 50 * 64, 30 * 64 }));
 	TEST_ASSERT(pWave->edgemap().rawPtr() == pBefore);
 	pWave->generate();
-	TEST_ASSERT(pWave->edgemap().rawPtr() != pBefore && pWave->edgemap()->pixelSize() == SizeI(30, 50) && pWave->size() == SizeSPX(50 * 64, 30 * 64));
+	TEST_ASSERT(pWave->edgemap().rawPtr() != pBefore && pWave->edgemap()->pixelSize() == SizeI(50, 30) && pWave->size() == SizeSPX(50 * 64, 30 * 64));
 
 	// Without outlines there are two edges and one color.
 
@@ -551,8 +551,6 @@ bool EdgemapWaveTest::linesTest(std::ostream& output)
 
 bool EdgemapWaveTest::flipTest(std::ostream& output)
 {
-	TEST_ASSERT(EdgemapWave::edgemapFlip() == GfxFlip::Rot90FlipX && EdgemapWave::edgemapFlip(GfxFlip::Rot90FlipX) == GfxFlip::None);
-
 	for (int tinted = 0; tinted < 2; tinted++)
 	{
 		for (int i = 0; i < GfxFlip_size; i++)

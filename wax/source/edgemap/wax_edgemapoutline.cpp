@@ -23,6 +23,7 @@
 #include <wax_base.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <climits>
 #include <cstdlib>
 
@@ -231,8 +232,17 @@ namespace wax
 
 	//____ clear() ____________________________________________________________
 
-	void EdgemapOutline::clear()
+	void EdgemapOutline::clear(Axis axis)
 	{
+		m_axis = axis;
+
+		for (int a = 0; a < 2; a++)
+		{
+			m_across[a] = m_nAxisChains[a] = 0;
+			m_lowest[a] = INT64_MAX;
+			m_highest[a] = INT64_MIN;
+		}
+
 		m_chains.clear();
 		m_chainX.clear();
 		m_chainY.clear();
@@ -251,6 +261,36 @@ namespace wax
 
 		if (n < 3)
 			return;
+
+		// What preferredAxis() goes by: for each axis how far the outline goes across its rows
+		// and how many chains it makes, and what all outlines are within.
+
+		const int64_t* const pAcross[2] = { pY, pX };			// Across the rows of Axis::X and of Axis::Y.
+
+		for (int a = 0; a < 2; a++)
+		{
+			const int64_t* p = pAcross[a];
+			int previous = 0;
+
+			for (int i = 0; i < n; i++)
+			{
+				const int64_t d = p[i + 1 < n ? i + 1 : 0] - p[i];
+				const int way = d > 0 ? 1 : d < 0 ? -1 : 0;
+
+				if (way != 0 && way != previous)
+					m_nAxisChains[a]++;
+
+				previous = way;
+				m_across[a] += d > 0 ? d : -d;
+				m_lowest[a] = std::min(m_lowest[a], p[i]);
+				m_highest[a] = std::max(m_highest[a], p[i]);
+			}
+		}
+
+		// Chains are in the content: with Axis::Y x and y change places.
+
+		if (m_axis == Axis::Y)
+			std::swap(pX, pY);
 
 		int first = -1;						// Vertex the chain being followed starts at...
 		int direction = 0;					// ...and its direction, 0 if there is none.
@@ -338,6 +378,49 @@ namespace wax
 		addContour(m_ellipseX.data(), m_ellipseY.data(), n, shape);
 	}
 
+	//____ _axisCost() _______________________________________________________
+	/*
+		About what an edgemap with the axis (0 for X, 1 for Y) would keep, in no unit: an edge
+		for each row an outline crosses, again for each time the row is broken in bands, which is
+		where chains begin and end, and something for the row itself. Crossings aren't known yet
+		and not counted, they are about as many either way.
+	*/
+
+	int64_t EdgemapOutline::_axisCost(int axis) const
+	{
+		const int64_t across = m_highest[axis] - m_lowest[axis];
+		const int64_t rows = std::max((across + 63) >> 6, int64_t(1));
+
+		return m_across[axis] + m_across[axis] / rows * m_nAxisChains[axis] * 2 + across * 3;
+	}
+
+	//____ preferredAxis() ____________________________________________________
+	/*
+		Axis::X is preferred until Axis::Y costs less than 4/5 of it, as rows that are columns of
+		pixels are slower to draw for SoftBackend, and Axis::Y until it costs more than Axis::X.
+		Rows that would be too long for an edgemap are out of the question, if the others aren't.
+	*/
+
+	Axis EdgemapOutline::preferredAxis() const
+	{
+		if (m_chains.empty())
+			return m_axis;
+
+		const int64_t limit = int64_t(Edgemap::maxWidth()) * 64;
+		const bool bTooWide = m_highest[1] - m_lowest[1] > limit;
+		const bool bTooHigh = m_highest[0] - m_lowest[0] > limit;
+
+		if (bTooWide != bTooHigh)
+			return bTooWide ? Axis::Y : Axis::X;
+
+		const int64_t costX = _axisCost(0), costY = _axisCost(1);
+
+		if (m_axis == Axis::Y)
+			return costY > costX ? Axis::X : Axis::Y;
+
+		return costY / 4 < costX / 5 ? Axis::Y : Axis::X;
+	}
+
 	//____ prepare() __________________________________________________________
 
 	bool EdgemapOutline::prepare()
@@ -349,6 +432,12 @@ namespace wax
 		m_bounds[1] = *std::min_element(m_chainY.begin(), m_chainY.end());
 		m_bounds[2] = *std::max_element(m_chainX.begin(), m_chainX.end());
 		m_bounds[3] = *std::max_element(m_chainY.begin(), m_chainY.end());
+
+		if (m_axis == Axis::Y)
+		{
+			std::swap(m_bounds[0], m_bounds[1]);
+			std::swap(m_bounds[2], m_bounds[3]);
+		}
 
 		for (Chain& chain : m_chains)
 		{
@@ -498,6 +587,18 @@ namespace wax
 
 	void EdgemapOutline::write(Edgemap* pEdgemap, int64_t left, int64_t top, spx tolerance, int nShapes, const uint8_t* pColors, const uint8_t* pEvenOdd)
 	{
+		// An edgemap with the other axis would get it turned.
+
+		if (pEdgemap->axis() != m_axis)
+		{
+			Base::throwError(ErrorLevel::Error, ErrorCode::InvalidParam, "EdgemapOutline was cleared for another axis than that of the edgemap to write.",
+				nullptr, nullptr, __func__, __FILE__, __LINE__);
+			return;
+		}
+
+		if (m_axis == Axis::Y)
+			std::swap(left, top);
+
 		Chain* pChains = m_chains.data();
 		const int nChains = int(m_chains.size());
 
@@ -527,7 +628,7 @@ namespace wax
 		int split = 0;
 
 		const int64_t originX = left * 64;
-		const int height = pEdgemap->pixelSize().h;
+		const int height = pEdgemap->contentSize().h;
 
 		pEdgemap->beginContent();
 

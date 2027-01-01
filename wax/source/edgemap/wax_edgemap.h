@@ -88,6 +88,15 @@ namespace wax
 	 *   with importSamples(), any edges of any samples at any time, and the color right of
 	 *   each edge with setEdgeColor(). Its rows and bands never change.
 	 *
+	 * Rows are rows of pixels, each below the one before it, with Axis::X. With Axis::Y they are
+	 * columns of pixels, each to the right of the one before it, and go from the top down: all
+	 * that is said of rows here is then so with x and y having changed places, so that "left"
+	 * is up and "below" is to the right. That is for figures with fewer edges across their
+	 * columns than across their rows, as a line of text or a wave. It is how the content is
+	 * laid out and nothing else: an edgemap looks the same when drawn, and its size, its Tints
+	 * and the flip it is drawn with go by how it looks. contentSize() tells how long its rows are
+	 * and how many.
+	 *
 	 * A color is a flat color or a Tint, a gradient placed over the rectangle of the edgemap
 	 * as it is before it is turned or mirrored, so it follows the edgemap when it is. The
 	 * tint of the device is applied on top of either, where the edgemap is drawn.
@@ -121,11 +130,12 @@ namespace wax
 
 		struct Blueprint
 		{
+			Axis			axis = Axis::X;				// Which way rows go, X or Y. See the class.
 			int				colors = 1;					// Number of colors, 1 to maxColors().
 			int				edges = 0;					// Layout::Simple only, mandatory there: edges in every row, 1 to maxBandEdges().
 			Finalizer_p		finalizer = nullptr;
 			Layout			layout = Layout::Complex;
-			SizeI			size;						// Mandatory, pixels. At most maxWidth() wide.
+			SizeI			size;						// Mandatory, pixels, as seen whatever the axis. Rows are at most maxWidth() long.
 			bool			tiling = false;				// Layout::Simple only: its edges go on from its last row into its first, see nbSamples().
 		};
 
@@ -136,7 +146,14 @@ namespace wax
 
 		//.____ Geometry _________________________________________________
 
-		SizeI	pixelSize() const { return m_size; }
+		SizeI	pixelSize() const { return m_size; }						// As seen, whatever the axis.
+		Axis	axis() const { return m_axis; }							// Axis::X or Axis::Y.
+		SizeI	contentSize() const { return m_contentSize; }			// Length of a row and number of rows: pixelSize(), with w and h changed places for Axis::Y.
+
+		// For what draws the content: the flip that has it, as if its rows were rows of pixels in
+		// an edgemap of contentSize(), come out as the edgemap does with the given flip.
+
+		GfxFlip	contentFlip(GfxFlip flip) const;
 		bool	isTiling() const { return m_bTiling; }
 
 		static constexpr int	maxWidth() { return c_maxWidth; }
@@ -226,7 +243,7 @@ namespace wax
 		// These return false, and exportBounds() does nothing, with another layout.
 
 		int			rowEdges() const { return m_simpleEdges; }							// 0 unless Layout::Simple.
-		int			nbSamples() const { return m_layout != Layout::Simple ? 0 : m_bTiling ? m_size.h : m_size.h + 1; }
+		int			nbSamples() const { return m_layout != Layout::Simple ? 0 : m_bTiling ? m_contentSize.h : m_contentSize.h + 1; }
 
 		static constexpr spx	maxSamplePosition() { return c_maxSamplePosition; }
 
@@ -369,7 +386,9 @@ namespace wax
 		static constexpr int	c_maxKeptBands = 1 << 24;
 		static constexpr spx	c_maxSamplePosition = 1 << 26;		// A million pixels. Kernels have positions in 24.8 and add two up.
 
-		SizeI					m_size;
+		SizeI					m_size;						// As seen.
+		SizeI					m_contentSize;				// Length of a row and number of rows.
+		Axis					m_axis = Axis::X;
 		std::vector<Color>		m_colors;
 		std::vector<Tint_p>		m_tints;					// For each color, null if it is flat.
 		int						m_nbTints = 0;
@@ -438,7 +457,7 @@ namespace wax
 		const uint32_t row = m_rows[y];
 		int end = y + 1;
 
-		while (end < m_size.h && m_rows[end] == row)
+		while (end < m_contentSize.h && m_rows[end] == row)
 			end++;
 
 		return end - y;

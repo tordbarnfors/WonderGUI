@@ -2068,9 +2068,9 @@ namespace wax
 			return false;
 
 		const int nColors = pEdgemap->nbColors();
-		const SizeI size = pEdgemap->pixelSize();
+		const SizeI size = pEdgemap->contentSize();
 
-		const Transform& mtx = s_standardTransforms[int(flip)];
+		const Transform& mtx = s_standardTransforms[int(pEdgemap->contentFlip(flip))];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 
 		const SoftTint& device = m_softTint;
@@ -2247,8 +2247,8 @@ namespace wax
 		if (clip.w <= 0 || clip.h <= 0)
 			return;
 
-		const Transform& mtx = s_standardTransforms[int(flip)];
-		const SizeI size = pEdgemap->pixelSize();
+		const Transform& mtx = s_standardTransforms[int(pEdgemap->contentFlip(flip))];
+		const SizeI size = pEdgemap->contentSize();
 
 		const int w = mtx.xx != 0 ? size.w : size.h;
 		const int h = mtx.yy != 0 ? size.h : size.w;
@@ -2276,10 +2276,10 @@ namespace wax
 
 	void SoftBackend::_drawEdgemap(Edgemap* pEdgemap, CoordI dest, GfxFlip flip, const RectI& clip, uint8_t* pOrigin, int pitch)
 	{
-		const Transform& mtx = s_standardTransforms[int(flip)];
+		const Transform& mtx = s_standardTransforms[int(pEdgemap->contentFlip(flip))];
 		const int xx = int(mtx.xx), xy = int(mtx.xy), yx = int(mtx.yx), yy = int(mtx.yy);
 
-		const SizeI size = pEdgemap->pixelSize();
+		const SizeI size = pEdgemap->contentSize();
 		const RectI area = RectI::overlap(clip, { dest.x, dest.y, xx != 0 ? size.w : size.h, yy != 0 ? size.h : size.w });
 
 		if (area.w <= 0 || area.h <= 0)

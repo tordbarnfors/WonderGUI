@@ -85,7 +85,6 @@ namespace wax
 		int			versionNumber() const { return m_header.versionNumber; }
 		int			renderEdges() const { return m_header.renderEdges; }
 		int			maxEdges() const { return m_header.maxEdges; }		// The most edges in a band, the edges of a row with Layout::Simple.
-		GfxFlip		flip() const { return EdgemapFile::flip(m_header); }	// How the edgemap is to be drawn, see EdgemapWriter.
 		bool		hasTints() const { return m_header.tints.entries > 0; }
 
 		int			fileBytes() const;									// The header and all data.

@@ -44,9 +44,6 @@ namespace wax
 	 * its edges are drawn and its content. Extra data of the application can be written with
 	 * it, which EdgemapReader leaves for the application to read, see EdgemapFileInspector.
 	 *
-	 * An edgemap that has been made turned or mirrored can have the flip to draw it with, see
-	 * Device::flipDrawEdgemap(), saved in the file. The edgemap is written as it is all the same.
-	 *
 	 * Nothing is filtered or compressed unless asked for. filterPositions has the positions
 	 * stored as how far each is from where it is predicted, which takes them to a quarter to a
 	 * half of their bytes, and a compressor can be given for each section. They compress
@@ -86,8 +83,8 @@ namespace wax
 
 		//.____ Misc ______________________________________________________________
 
-		bool			writeEdgemapToStream( std::ostream& stream, Edgemap * pEdgemap, int extraDataSize = 0, const char * pExtraData = nullptr, GfxFlip flip = GfxFlip::None );
-		Blob_p			writeEdgemapToBlob( Edgemap * pEdgemap, int extraDataSize = 0, const char * pExtraData = nullptr, GfxFlip flip = GfxFlip::None );
+		bool			writeEdgemapToStream( std::ostream& stream, Edgemap * pEdgemap, int extraDataSize = 0, const char * pExtraData = nullptr );
+		Blob_p			writeEdgemapToBlob( Edgemap * pEdgemap, int extraDataSize = 0, const char * pExtraData = nullptr );
 
 	protected:
 
@@ -98,7 +95,7 @@ namespace wax
 		// which is released with Base::memStackFree( bufferBytes ). Returns null, with an
 		// error reported, if there is no edgemap.
 
-		char *			_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, GfxFlip flip, int& fileBytes, int& bufferBytes );
+		char *			_encode( Edgemap * pEdgemap, int extraDataSize, const char * pExtraData, int& fileBytes, int& bufferBytes );
 
 		Compressor_p	m_pCompressors[EdgemapFile::c_nbSections];		// In order of the sections.
 		bool			m_bFilterPositions;

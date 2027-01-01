@@ -65,10 +65,8 @@ namespace wax
 	  no components for a color that is flat, or no entries if all are. Entries are Tints.
 	- ExtraData: bytes of the application, which the edgemap knows nothing of.
 
-	The flip is how the edgemap is to be drawn to look as intended, a GfxFlip as its number in
-	GfxFlip, for one that has been made turned or mirrored: a line of text has far fewer edges in
-	a row with a row for each column of its pixels. It says nothing of how the data is stored and
-	an Edgemap doesn't know of it: it is given to the writer and had back from the reader.
+	Width and height are as the edgemap is seen. Its rows are columns of pixels if the flags have
+	Axis::Y, see Edgemap: as many as it is wide, and as long as it is high.
 
 	The filter 'EDGD' is for Positions only. Each position is stored as how far it is from where
 	it is predicted to be, as a variable length integer (zigzag, seven bits a byte, the least
@@ -116,7 +114,7 @@ struct EdgemapFileHeader
 	int32_t			height					= 0;
 	uint8_t			layout					= 0;		// Edgemap::Layout.
 
-	uint8_t			flags					= 0;		// Bit 0: tiling. Bits 4-7: GfxFlip. Others are 0. See EdgemapFile::flip().
+	uint8_t			flags					= 0;		// Bit 0: tiling. Bit 1: Axis::Y, otherwise Axis::X. Others are 0. See EdgemapFile::isTiling() and axis().
 	uint8_t			maxEdges				= 0;		// Edges of a row with Layout::Simple, otherwise most edges of a band. Only information.
 	uint8_t			renderEdges				= 255;		// See Edgemap::setRenderEdges(). 255 for all.
 
@@ -153,11 +151,12 @@ namespace EdgemapFile
 	const uint32_t	c_tokenPositionFilter = Util::makeEndianSpecificToken( 'E','D','G','D' );
 
 	const uint8_t	c_flagTiling = 0x01;
-	const uint8_t	c_unusedFlags = 0x0E;
-	const int		c_flipShift = 4;
+	const uint8_t	c_flagAxisY = 0x02;
+	const uint8_t	c_unusedFlags = 0xFC;
 
 	inline bool		isTiling( const EdgemapFileHeader& header ) { return (header.flags & c_flagTiling) != 0; }
-	inline GfxFlip	flip( const EdgemapFileHeader& header ) { return GfxFlip(header.flags >> c_flipShift); }
+	inline Axis		axis( const EdgemapFileHeader& header ) { return (header.flags & c_flagAxisY) != 0 ? Axis::Y : Axis::X; }
+	inline int		nbRows( const EdgemapFileHeader& header ) { return axis(header) == Axis::Y ? header.width : header.height; }
 
 	enum Section { Positions, ColorIndex, Palette, Rows, Bands, Tints, ExtraData };		// In the order of the file.
 

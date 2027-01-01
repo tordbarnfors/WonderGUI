@@ -886,18 +886,20 @@ samples has to be changed.
 
 ### An edgemap of samples
 
-What an edgemap was is now one with `Edgemap::Layout::Simple`, turned over: a row for each
-sample, with the positions of its edges from the left where they were from the top.
+What an edgemap was is now one with `Edgemap::Layout::Simple` and `Axis::Y`: a row for each
+column of pixels, with the positions of its edges from the top, as they were. (With `Axis::X`,
+which is the default, the rows are rows of pixels and the positions from the left.) Where
+`wax_edgemap.h` says row, width and left, read column, height and top.
 
 | breaking-changes | v4 |
 |---|---|
 | `Blueprint::segments` | `Blueprint::edges`, the edges of each row, and `Blueprint::colors`, the number of colors. `Blueprint::layout = Edgemap::Layout::Simple` |
-| `Blueprint::size = { w, h }`, a sample for each column | `Blueprint::size = { h, w }`, a sample for each row. Drawn with `GfxFlip::Rot90FlipX` it is as it was; `EdgemapWave::edgemapFlip(flip)` gives the flip to draw with for any flip it had |
+| `Blueprint::size = { w, h }`, a sample for each column | the same, with `Blueprint::axis = Axis::Y` |
 | `Blueprint::colors`, `Blueprint::tints` | `setColors()` and `setTints()` on the edgemap |
 | the first segment is above the first edge | nothing is left of the first edge. For a color there, one edge more, at 0 |
 | a color for the last segment | edge i has color i + 1 right of it, none if there is no such color. `setEdgeColor()` changes it |
 | `createEdgemap(blueprint, origo, pSamples, edges, ...)` | `createEdgemap(blueprint)`, then `importSamples()` |
-| `importSamples(origo, pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch)` | the same without `origo`: positions are from the left side. Float samples are fractions of the width |
+| `importSamples(origo, pSource, edgeBegin, edgeEnd, sampleBegin, sampleEnd, edgePitch, samplePitch)` | the same without `origo`: positions are from the top. Float samples are fractions of the height |
 | `setRenderSegments(n)`, `renderSegments()` | `setRenderEdges(n - 1)`, `renderEdges()` |
 | `setColors(begin, end, const Tint_p*)` | `setTints(begin, end, pTints)`, `setTint(index, pTint)` |
 | `segments()`, `samples()`, `flatColors()` | `rowEdges()`, `nbSamples()`, `colors()` |
@@ -907,8 +909,6 @@ sample, with the positions of its edges from the left where they were from the t
 
 Other differences:
 
-- **A Tint is over the edgemap as it is kept,** so it is turned over with it: x and y of where a
-  gradient begins and ends, and of the center and radius of a radial one, change places.
 - **Edges that cross are put in order when they are imported,** among those imported in the
   same call: an edge left of the one before it is moved to it. They were pushed down when
   drawn. Import all edges of a sample together where they may cross.
@@ -918,8 +918,8 @@ Other differences:
 - **The rule for a pixel with several colors is the same,** see "Blending and transparency"
   in the guide, but the kernels and shaders are others: within 2 levels of what was drawn
   in the tests.
-- **An edgemap made with `Blueprint::tiling`** has a sample for each row, as it had one for
-  each column, and `importSamples()` refuses one more.
+- **An edgemap made with `Blueprint::tiling`** has a sample for each column, as it had,
+  and `importSamples()` refuses one more.
 
 ### Any figure
 
@@ -931,9 +931,8 @@ lines, `EdgemapPolyline` one of a line with caps and joins, and `beginContent()`
 ### Drawing
 
 `drawEdgemap()`, `flipDrawEdgemap()`, `tileEdgemap()`, `flipTileEdgemap()` and
-`warpDrawEdgemap()` of `Device` are as before. `flipWarpDrawEdgemap()` is new: a Warpmap has
-positions in the edgemap as flipped, so a Warpmap made for an edgemap of columns draws the
-turned one with `GfxFlip::Rot90FlipX`.
+`warpDrawEdgemap()` of `Device` are as before, whatever the axis of the edgemap.
+`flipWarpDrawEdgemap()` is new.
 
 `Device::edgemapFactory()`, `Backend::edgemapFactory()`, `Base::setDefaultEdgemapFactory()` and
 the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are as before.
@@ -945,8 +944,8 @@ the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are 
 ### The classes built on edgemaps
 
 - **`EdgemapWave`:** `Blueprint::flip` and `flip()` are gone. The flip is given when it is
-  drawn: `draw(pDevice, offset, flip)`. `edgemap()` is the wave turned over, to be drawn with
-  `EdgemapWave::edgemapFlip(flip)` by what doesn't use `draw()`. `Blueprint::origo`,
+  drawn: `draw(pDevice, offset, flip)`. `edgemap()` has `Axis::Y` and is drawn as it is, or with
+  that flip, by what doesn't use `draw()`. `Blueprint::origo`,
   `setSamples()` and the rest are as they were.
 - **`EdgemapRing`, `EdgemapBox`, `EdgemapShape`:** one edgemap for all of a shape, where there
   were several pieces. `pieces()` is gone: `edgemap()` is the edgemap, null if there is nothing
@@ -988,7 +987,7 @@ the factory of each backend (`SoftEdgemapFactory`, `GlEdgemapFactory`, ...) are 
 - **Plugins:** `wg_edgemap_calls` and `wg_edgemapfactory_calls` have other calls, and the
   edgemap calls of `wg_gfxdevice_calls` are at its end. Hosts and plugins must be rebuilt
   together: this breaks the interface, with no stubs for what is gone.
-- **Streams:** the protocol is 3.7. Edgemaps have chunks 36 to 43, and those they had (21 to
+- **Streams:** the protocol is 3.8 (3.7 before edgemaps had an axis, which still plays). Edgemaps have chunks 36 to 43, and those they had (21 to
   26 and 29) are not in use. `StreamPlayer` refuses older streams, as their commands have
   other numbers. `StreamPlayer::create()` takes the factory of the new edgemaps.
 

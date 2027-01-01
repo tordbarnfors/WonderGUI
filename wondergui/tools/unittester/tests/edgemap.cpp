@@ -340,6 +340,7 @@ EdgemapTest::EdgemapTest()
 	ADD_TEST(samplesTintsTest);
 	ADD_TEST(tileTest);
 	ADD_TEST(renderEdgesTest);
+	ADD_TEST(axisTest);
 	ADD_TEST(warpTest);
 	ADD_TEST(cApiTest);
 	ADD_TEST(contentTransferTest);
@@ -1657,6 +1658,201 @@ bool EdgemapTest::renderEdgesTest(std::ostream& output)
 	return true;
 }
 
+//____ axisTest() _____________________________________________________________
+//
+// With Axis::Y an edgemap is what the same content with Axis::X is with x and y having changed
+// places: drawn in each of the twelve ways, tiled and through a Warpmap it is, to the level, the
+// one with Axis::X drawn turned with Tints turned by hand. Its size is as seen.
+//
+// And figures and polylines look the same with either axis, and choose the better one.
+
+bool EdgemapTest::axisTest(std::ostream& output)
+{
+	const Color background = Color(800, 1500, 2600, 4096);
+	const Color yellow(4096, 4096, 0, 4096), cyan(0, 4096, 4096, 2500), red(4096, 300, 200, 4096);
+
+	// Tints, and the same with x and y having changed places.
+
+	auto radial = [&](CoordF center, SizeF radius, TintRadius mode) { return Tint::create(WGBP(Tint, _.shape = TintShape::Radial, _.center = center, _.radius = radius, _.radiusMode = mode, _.stops = { { 0.f, yellow }, { 1.f, cyan } })); };
+
+	const Tint_p slanted = Tint::create(yellow, cyan, { 0.1f, 0.2f }, { 0.5f, 0.9f }), slantedTurned = Tint::create(yellow, cyan, { 0.2f, 0.1f }, { 0.9f, 0.5f });
+	const Tint_p oval = radial({ 0.3f, 0.6f }, { 0.5f, 0.25f }, TintRadius::Fit), ovalTurned = radial({ 0.6f, 0.3f }, { 0.25f, 0.5f }, TintRadius::Fit);
+	const Tint_p circle = radial({ 0.7f, 0.4f }, { 0.6f, 0.2f }, TintRadius::Circle), circleTurned = radial({ 0.4f, 0.7f }, { 0.6f, 0.2f }, TintRadius::Circle);
+
+	const std::pair<Tint_p, Tint_p> tints[] = { { nullptr, nullptr }, { slanted, slantedTurned }, { oval, ovalTurned }, { circle, circleTurned }, { Tint::mix(slanted, oval, 0.4f), Tint::mix(slantedTurned, ovalTurned, 0.4f) } };
+
+	// The flip that is a change of places of x and y and then the other.
+
+	const GfxFlip turned[GfxFlip_size] = { GfxFlip::Rot90FlipX, GfxFlip::Rot90, GfxFlip::Rot270, GfxFlip::FlipX, GfxFlip::None, GfxFlip::Rot180, GfxFlip::Rot90FlipY, GfxFlip::Rot270, GfxFlip::Rot90, GfxFlip::FlipY, GfxFlip::Rot180, GfxFlip::None };
+
+	// Content of 40 by 27, without symmetry.
+
+	const SizeI content = { 40, 27 };
+
+	auto pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::X));
+	const CoordSPX shape[5] = { { 0, 64 * 2 }, { 64 * 40, 0 }, { 64 * 33, 64 * 20 + 11 }, { 64 * 12 + 30, 64 * 27 }, { 64 * 9, 64 * 12 } };
+	pFigure->addPolygon(5, shape, red);
+	pFigure->addEllipse({ 64 * 14 + 7, 64 * 5, 64 * 11, 64 * 8 }, yellow);
+	pFigure->generate();
+	TEST_ASSERT(pFigure->edgemap()->pixelSize() == content);
+
+	for (int kind = 0; kind < 3; kind++)						// Complex, simple, and simple and tiling.
+	{
+		auto make = [&](Axis axis, Tint* pTint)
+		{
+			auto p = SoftEdgemap::create(WGBP(Edgemap, _.axis = axis, _.colors = 2, _.edges = kind == 0 ? 0 : 3, _.layout = kind == 0 ? Edgemap::Layout::Complex : Edgemap::Layout::Simple,
+											  _.size = axis == Axis::Y ? SizeI(content.h, content.w) : content, _.tiling = kind == 2));
+
+			p->setColor(0, red);
+			p->setColor(1, cyan);
+
+			if (pTint)
+				p->setTint(0, pTint);
+
+			if (kind == 0)
+				p->importContent(pFigure->edgemap()->content());
+			else
+			{
+				std::vector<spx> samples;
+				for (int i = 0; i < p->nbSamples(); i++)
+				{
+					const double a = i * 2 * 3.14159265 / content.h;
+					samples.push_back(spx(64 * (8 + 5 * std::sin(a))));
+					samples.push_back(spx(64 * (20 + 6 * std::cos(a * 2))));
+					samples.push_back(spx(64 * (33 + 4 * std::sin(a * 3))));
+				}
+				p->importSamples(samples.data(), 0, 3, 0, p->nbSamples(), 1, 3);
+				p->setEdgeColor(2, 0);
+			}
+			return p;
+		};
+
+		for (auto& tint : tints)
+		{
+			auto pY = make(Axis::Y, tint.first);
+			auto pX = make(Axis::X, tint.second);
+
+			TEST_ASSERT(pY->axis() == Axis::Y && pY->pixelSize() == SizeI(content.h, content.w) && pY->contentSize() == content && pX->contentSize() == content);
+			TEST_ASSERT(pY->nbSamples() == pX->nbSamples() && (!tint.first || pY->tints()[0] == tint.first));
+
+			for (int i = 0; i < GfxFlip_size; i++)
+			{
+				const GfxFlip flip = GfxFlip(i);
+				TEST_ASSERT(pY->contentFlip(flip) == turned[i] && pX->contentFlip(flip) == flip);
+
+				auto scene = [&](Edgemap* pEdgemap, GfxFlip by)
+				{
+					return [=](GfxDevice* pDevice)
+					{
+						const bool bSideways = (flip >= GfxFlip::Rot90 && flip <= GfxFlip::Rot90FlipY) || flip >= GfxFlip::Rot270;			// w and h have changed places.
+						const SizeI seen = bSideways ? SizeI(content.w, content.h) : SizeI(content.h, content.w);
+
+						auto pCard = PerspectiveWarp::create(WGBP(PerspectiveWarp, _.size = { 60, 60 }, _.sourceSize = seen * 64,
+																  _.corners = PerspectiveWarp::rotated({ 64 * 6, 64 * 8, 64 * 46, 64 * 40 }, 30.f, 40.f, 0.f, 64 * 120)), pDevice->warpmapFactory())->generate();
+
+						pDevice->flipDrawEdgemap({ 64 * 3, 64 * 5 }, pEdgemap, by);
+						pDevice->flipTileEdgemap({ 64 * 50, 64 * 2, 64 * 75, 64 * 60 }, pEdgemap, by, { 64 * 11, -64 * 6 });
+						pDevice->flipWarpDrawEdgemap({ 64 * 2, 64 * 66 }, pCard, pEdgemap, by, { 64 * 2, -64 });
+					};
+				};
+
+				for (TestBackend backend : { TestBackend::Soft, TestBackend::Linear, TestBackend::Reference })
+				{
+					auto byY = render(backend, background, scene(pY, flip));
+					TEST_ASSERT(byY != render(backend, background, [](GfxDevice*) {}));
+
+					if (!compare(output, toString(flip), byY, "Axis::Y", render(backend, background, scene(pX, turned[i])), "Axis::X turned", 0))
+						return false;
+				}
+			}
+		}
+	}
+
+	// Figures of all kinds of parts with each axis, against the same with a fine tolerance.
+
+	auto figure = [&](Axis axis, int tolerance)
+	{
+		auto p = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = axis, _.tolerance = tolerance));
+		const CoordSPX star[5] = { { 64 * 60, 64 * 4 }, { 64 * 88 + 9, 64 * 90 }, { 64 * 8, 64 * 36 }, { 64 * 110, 64 * 33 }, { 64 * 31, 64 * 93 + 40 } };
+		const CoordSPX line[4] = { { 64 * 10, 64 * 110 }, { 64 * 50, 64 * 80 + 20 }, { 64 * 70, 64 * 118 }, { 64 * 120, 64 * 70 } };
+
+		p->addRect({ 64 * 4 + 20, 64 * 6 + 31, 64 * 50, 64 * 70 }, cyan);
+		p->addPolygon(5, star, red, true);
+		p->addEllipse({ 64 * 30, 64 * 50 + 13, 64 * 60, 64 * 22 }, yellow);
+		p->addRing({ 64 * 70, 64 * 8, 64 * 40, 64 * 64 }, 64 * 7, Color(300, 300, 4096, 4096));
+		p->addPolyline(4, line, 64 * 5, Color(600, 4000, 900, 4096), LineCaps(LineCap::Square, LineCap::Flat));
+		return p;
+	};
+
+	auto fine = render(TestBackend::Reference, background, [&](GfxDevice* pDevice) { figure(Axis::X, 1)->draw(pDevice, { 64, 128 }); });
+
+	for (Axis axis : { Axis::X, Axis::Y })
+	{
+		auto p = figure(axis, 4);
+		auto drawn = render(TestBackend::Soft, background, [&](GfxDevice* pDevice) { p->draw(pDevice, { 64, 128 }); });
+		TEST_ASSERT(p->edgemap()->axis() == axis);
+
+		if (!compareSpecks(output, "Figure", drawn, toString(axis), fine, "a fine tolerance", 24, 0))
+			return false;
+	}
+
+	// Which axis they choose: bars next to each other are best by column, bars on top of each other
+	// by row, also as a figure changes. What is asked for is what they get.
+
+	auto bars = [](EdgemapFigure* p, bool bStanding)
+	{
+		p->clear();
+		for (int i = 0; i < 40; i++)
+			p->addRect(bStanding ? RectSPX(i * 64 * 3, (i % 7) * 64, 64 * 2, 64 * 60) : RectSPX((i % 7) * 64, i * 64 * 3, 64 * 60, 64 * 2), Color::White);
+		p->generate();
+		return p->edgemap()->axis();
+	};
+
+	auto pBars = EdgemapFigure::create();
+	TEST_ASSERT(bars(pBars, true) == Axis::Y && pBars->edgemap()->maxEdges() <= 4);
+	TEST_ASSERT(bars(pBars, false) == Axis::X && pBars->edgemap()->maxEdges() <= 4);
+	TEST_ASSERT(bars(pBars, true) == Axis::Y);
+	TEST_ASSERT(bars(EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::X)), true) == Axis::X);
+	TEST_ASSERT(bars(EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::Y)), false) == Axis::Y);
+
+	// More bars than a band has edges for, which took no edgemap before.
+
+	pBars->clear();
+	for (int i = 0; i < 400; i++)
+		pBars->addRect({ i * 64 * 3, (i % 5) * 64, 64 * 2, 64 * 30 }, Color::White);
+	pBars->generate();
+	TEST_ASSERT(pBars->edgemap() && pBars->edgemap()->nbBands() > 0);
+
+	// A wave as a polyline, and a figure too wide for rows.
+
+	std::vector<CoordSPX> wave;
+	for (int i = 0; i < 100; i++)
+		wave.push_back({ i * 128, spx(64 * (50 + 45 * std::sin(i * 0.9))) });
+
+	auto pPolyline = EdgemapPolyline::create(WGBP(EdgemapPolyline, _.thickness = 96));
+	pPolyline->setPoints(100, wave.data());
+	pPolyline->generate();
+	TEST_ASSERT(pPolyline->edgemap()->axis() == Axis::Y);
+
+	auto pWide = EdgemapFigure::create();
+	pWide->addRect({ 0, 0, 64 * 20000, 64 * 10 }, Color::White);
+	pWide->generate();
+	TEST_ASSERT(pWide->edgemap() && pWide->edgemap()->axis() == Axis::Y && pWide->edgemap()->pixelSize() == SizeI(20000, 10));
+
+	// An edgemap needs to be told.
+
+	{
+		int nErrors = 0;
+		auto pOldHandler = wax::Base::errorHandler();
+		wax::Base::setErrorHandler([&nErrors](wax::Error&) { nErrors++; });
+		auto pNone = SoftEdgemap::create(WGBP(Edgemap, _.axis = Axis::Undefined, _.size = { 10, 10 }));
+		wax::Base::setErrorHandler(pOldHandler);
+		TEST_ASSERT(!pNone && nErrors == 1);
+	}
+
+	return true;
+}
+
 //____ warpTest() ____________________________________________________________
 // An edgemap drawn through a Warpmap. With Layout::Simple, through a ring and a card in
 // perspective, SoftBackend draws it as ReferenceBackend does but for specks (at most 40
@@ -1733,7 +1929,7 @@ bool EdgemapTest::warpTest(std::ostream& output)
 
 	auto makeFigure = [&](int scale)
 	{
-		auto pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.tolerance = 0));			// Exact, as what is left out would be magnified too.
+		auto pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::X, _.tolerance = 0));			// Exact, as what is left out would be magnified too.
 
 		const CoordSPX roof[5] = { { 64 * 2 * scale, 30 * scale + 64 * 9 * scale }, { 64 * 11 * scale + 20 * scale, 40 * scale + 64 * 2 * scale }, { 64 * 20 * scale, 64 * 9 * scale + 30 * scale },
 								   { 64 * 20 * scale, 64 * 17 * scale + 50 * scale }, { 64 * 2 * scale, 64 * 17 * scale + 50 * scale } };
@@ -1829,6 +2025,7 @@ bool EdgemapTest::cApiTest(std::ostream& output)
 	// Bands as written.
 
 	wax_edgemapBP complexBP = {};
+	complexBP.axis = WAX_AXIS_X;
 	complexBP.colors = 2;
 	complexBP.layout = WAX_EDGEMAPLAYOUT_COMPLEX;
 	complexBP.size = { 40, 30 };
@@ -1910,6 +2107,7 @@ bool EdgemapTest::cApiTest(std::ostream& output)
 	}
 
 	wax_edgemapBP simpleBP = {};
+	simpleBP.axis = WAX_AXIS_X;
 	simpleBP.colors = 2;
 	simpleBP.edges = c_edges;
 	simpleBP.layout = WAX_EDGEMAPLAYOUT_SIMPLE;
@@ -2120,6 +2318,7 @@ bool EdgemapTest::contentTransferTest(std::ostream& output)
 		auto pFactory = SoftEdgemapFactory::create();
 
 		wax_edgemapBP bp = {};
+		bp.axis = (wax_axis) pSource->axis();
 		bp.colors = pSource->nbColors();
 		bp.layout = WAX_EDGEMAPLAYOUT_COMPLEX;
 		bp.size = { size.w, size.h };

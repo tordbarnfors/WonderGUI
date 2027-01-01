@@ -37,11 +37,8 @@ typedef struct wax_edgemapReaderBP_struct			// NOT BINARY EQUIVALENT!
 } wax_edgemapReaderBP;
 
 WAX_EXPORT wax_obj 	wax_createEdgemapReader( const wax_edgemapReaderBP* blueprint );
-
-// pFlip gets the flip the edgemap is to be drawn with, unless null.
-
-WAX_EXPORT wax_obj	wax_readEdgemapFromBlob( wax_obj edgemapReader, wax_obj blob, wax_gfxFlip * pFlip );
-WAX_EXPORT wax_obj	wax_readEdgemapFromMemory( wax_obj edgemapReader, const char * pData, int nBytes, wax_gfxFlip * pFlip );
+WAX_EXPORT wax_obj	wax_readEdgemapFromBlob( wax_obj edgemapReader, wax_obj blob );
+WAX_EXPORT wax_obj	wax_readEdgemapFromMemory( wax_obj edgemapReader, const char * pData, int nBytes );
 
 #ifdef __cplusplus
 }

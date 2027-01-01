@@ -59,6 +59,9 @@ namespace wax
 	 * something has changed. The edgemap has a color for each color the shapes have, at
 	 * most Edgemap::maxColors() of them.
 	 *
+	 * Unless Blueprint::axis says which, generate() chooses the axis of the edgemap that is likely
+	 * to make it smaller and faster to draw. It looks the same either way.
+	 *
 	 * Curved edges are followed by straight ones through bands of the rows, see Edgemap.
 	 * tolerance is the most an edge may stray from the outline of a shape before a row is
 	 * divided into more bands for it, and ellipses are made into polygons within half of it.
@@ -72,6 +75,7 @@ namespace wax
 
 		struct Blueprint
 		{
+			Axis			axis = Axis::Undefined;		// Axis of the edgemap, see Edgemap. Undefined for the one that is best for the figure.
 			EdgemapFactory_p	factory;					// Makes the edgemap. The default edgemap factory of Base if not set.
 			Finalizer_p		finalizer = nullptr;
 			spx				tolerance = 4;				// 1/16 pixel.
@@ -155,6 +159,9 @@ namespace wax
 			int			firstPart, nParts;
 		};
 
+		void						_addOutlines(Axis axis);
+
+		Axis						m_axis;						// Undefined if we are to choose.
 		spx							m_tolerance;
 
 		std::vector<Shape>			m_shapes;

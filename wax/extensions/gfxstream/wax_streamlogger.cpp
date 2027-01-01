@@ -543,21 +543,22 @@ namespace wax
 			{
 				uint16_t	edgemapId, nColors, nEdges;
 				SizeI		size;
-				uint8_t		layout, bTiling;
+				uint8_t		layout, flags;
 
 				decoder >> edgemapId;
 				decoder >> size;
 				decoder >> nColors;
 				decoder >> nEdges;
 				decoder >> layout;
-				decoder >> bTiling;
+				decoder >> flags;
 
 				m_charStream << "    edgemapId = " << edgemapId << std::endl;
 				m_charStream << "    size        = " << size.w << ", " << size.h << std::endl;
 				m_charStream << "    colors      = " << nColors << std::endl;
 				m_charStream << "    edges       = " << nEdges << std::endl;
 				m_charStream << "    layout      = " << (layout == 0 ? "Complex" : layout == 1 ? "Simple" : "unknown") << std::endl;
-				m_charStream << "    tiling      = " << int(bTiling) << std::endl;
+				m_charStream << "    tiling      = " << int(flags & 1) << std::endl;
+				m_charStream << "    axis        = " << ((flags & 2) != 0 ? "Y" : "X") << std::endl;
 				break;
 			}
 

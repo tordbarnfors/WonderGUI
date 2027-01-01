@@ -38,7 +38,7 @@ namespace
 
 	Edgemap_p figureEdgemap(EdgemapFactory* pFactory)
 	{
-		auto pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.factory = pFactory));
+		auto pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::X, _.factory = pFactory));
 
 		const CoordSPX triangle[3] = { { 64 * 5, 64 * 70 }, { 64 * 90, 64 * 10 + 17 }, { 64 * 60 + 33, 64 * 95 } };
 
@@ -99,7 +99,7 @@ namespace
 
 	bool sameEdgemap(Edgemap* pA, Edgemap* pB)
 	{
-		if (!pA || !pB || pA->pixelSize() != pB->pixelSize() || pA->layout() != pB->layout() || pA->isTiling() != pB->isTiling() ||
+		if (!pA || !pB || pA->pixelSize() != pB->pixelSize() || pA->axis() != pB->axis() || pA->layout() != pB->layout() || pA->isTiling() != pB->isTiling() ||
 			pA->nbColors() != pB->nbColors() || pA->rowEdges() != pB->rowEdges() || pA->renderEdges() != pB->renderEdges() || pA->hasTints() != pB->hasTints())
 			return false;
 
@@ -165,7 +165,7 @@ EdgemapFileTest::EdgemapFileTest()
 	ADD_TEST(streamTest);
 	ADD_TEST(filterTest);
 	ADD_TEST(edgeColorsTest);
-	ADD_TEST(flipTest);
+	ADD_TEST(axisTest);
 	ADD_TEST(damagedTest);
 	ADD_TEST(inspectorTest);
 	ADD_TEST(cApiTest);
@@ -492,38 +492,53 @@ bool EdgemapFileTest::edgeColorsTest(std::ostream& output)
 	return true;
 }
 
-//____ flipTest() _____________________________________________________________
+//____ axisTest() _____________________________________________________________
 //
-// The flip given to the writer is in the upper half of the flags, whatever else is there, and
-// comes back from the reader and the inspector.
+// Edgemaps with Axis::Y, which is bit 1 of the flags: read back with their axis, their size as
+// seen and a row for each column.
 
-bool EdgemapFileTest::flipTest(std::ostream& output)
+bool EdgemapFileTest::axisTest(std::ostream& output)
 {
 	auto pFactory = SoftEdgemapFactory::create();
 	auto pReader = EdgemapReader::create(WGBP(EdgemapReader, _.factory = pFactory));
-	auto pWriter = EdgemapWriter::create();
-	auto pComplex = figureEdgemap(pFactory);
-	auto pTiling = simpleEdgemap(pFactory, true);
 
-	for (int i = 0; i < GfxFlip_size; i++)
+	auto pX = figureEdgemap(pFactory);
+	const SizeI size = pX->pixelSize();
+	TEST_ASSERT(pX->axis() == Axis::X && size.w != size.h);
+
+	auto pComplex = pFactory->createEdgemap(WGBP(Edgemap, _.axis = Axis::Y, _.colors = pX->nbColors(), _.size = { size.h, size.w }));
+	pComplex->setColors(0, pX->nbColors(), pX->colors());
+	pComplex->setTints(0, pX->nbColors(), pX->tints());
+	TEST_ASSERT(pComplex->importContent(pX->content()));
+
+	std::vector<Edgemap_p> edgemaps = { pComplex };
+
+	for (bool bTiling : { false, true })
 	{
-		const GfxFlip flip = GfxFlip(i);
+		auto p = pFactory->createEdgemap(WGBP(Edgemap, _.axis = Axis::Y, _.edges = 1, _.layout = Edgemap::Layout::Simple, _.size = { 30, 9 }, _.tiling = bTiling));
+		TEST_ASSERT(p->nbSamples() == (bTiling ? 30 : 31));
 
-		for (Edgemap* pEdgemap : { pComplex.rawPtr(), pTiling.rawPtr() })
+		for (int i = 0; i < p->nbSamples(); i++)
 		{
-			auto pBlob = pWriter->writeEdgemapToBlob(pEdgemap, 0, nullptr, flip);
-			TEST_ASSERT(((const uint8_t*) pBlob->data())[45] == i * 16 + (pEdgemap->isTiling() ? 1 : 0));
+			const spx sample = (i * 37) % (9 * 64);
+			p->importSamples(&sample, 0, 1, i, i + 1);
+		}
+		edgemaps.push_back(p);
+	}
 
-			GfxFlip fromBlob = GfxFlip::Rot270FlipY, fromStream = GfxFlip::Rot270FlipY;
-			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob, &fromBlob)) && fromBlob == flip);
-			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromBlob(pBlob)));
+	for (Edgemap* pEdgemap : { edgemaps[0].rawPtr(), edgemaps[1].rawPtr(), edgemaps[2].rawPtr() })
+	{
+		for (auto& pWriter : writers())
+		{
+			auto pBlob = pWriter->writeEdgemapToBlob(pEdgemap);
+			auto p = (const uint8_t*) pBlob->data();
+			TEST_ASSERT(p[45] == (pEdgemap->isTiling() ? 3 : 2) && readI32(p + 36) == pEdgemap->pixelSize().w && readI32(p + 40) == pEdgemap->pixelSize().h);
 
-			std::stringstream stream;
-			TEST_ASSERT(pWriter->writeEdgemapToStream(stream, pEdgemap, 0, nullptr, flip));
-			TEST_ASSERT(sameEdgemap(pEdgemap, pReader->readEdgemapFromStream(stream, &fromStream)) && fromStream == flip);
+			auto pRead = pReader->readEdgemapFromBlob(pBlob);
+			TEST_ASSERT(sameEdgemap(pEdgemap, pRead) && pRead->axis() == Axis::Y);
 
-			auto pInspector = EdgemapFileInspector::create(pBlob);
-			TEST_ASSERT(pInspector && pInspector->flip() == flip && pInspector->edgemapBlueprint().tiling == pEdgemap->isTiling());
+			const Edgemap::Blueprint bp = EdgemapFileInspector::create(pBlob)->edgemapBlueprint();
+			TEST_ASSERT(bp.axis == Axis::Y && bp.size == pEdgemap->pixelSize());
 		}
 	}
 
@@ -612,8 +627,8 @@ bool EdgemapFileTest::damagedTest(std::ostream& output)
 	TEST_ASSERT(refused(changed(36, 0)));										// Width.
 	TEST_ASSERT(refused(changed(40, readI32((const uint8_t*) plain.data() + 40) + 1)));		// Height, not as many rows.
 	TEST_ASSERT(refused(changed8(44, 2)));										// Layout.
-	TEST_ASSERT(refused(changed8(45, 0x02)));									// A flag there is none of.
-	TEST_ASSERT(refused(changed8(45, 0xC0)));									// A flip there is none of.
+	TEST_ASSERT(refused(changed8(45, 0x04)));									// A flag there is none of.
+	TEST_ASSERT(refused(changed8(45, 0x02)));									// The other axis, with as many rows as it was high.
 	TEST_ASSERT(refused(changed(48, readI32((const uint8_t*) plain.data() + 48) + 1)));		// Positions not as many as their bytes.
 	TEST_ASSERT(refused(changed(52, 0x44474445)));								// A filter positions without it don't have.
 	TEST_ASSERT(refused(changed(56, 0x5A5A5A5A)));								// A compression nobody knows.
@@ -744,7 +759,7 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 	wax_obj writer = wax_createEdgemapWriter(&writerBP);
 
 	const char extra[] = "C";
-	wax_obj blob = wax_writeEdgemapToBlob(writer, handle(pEdgemap), sizeof(extra), extra, WAX_GFXFLIP_ROT90_FLIP_X);
+	wax_obj blob = wax_writeEdgemapToBlob(writer, handle(pEdgemap), sizeof(extra), extra);
 	TEST_ASSERT(blob != nullptr);
 
 	auto pBlob = static_cast<Blob*>(reinterpret_cast<Object*>(blob));
@@ -757,17 +772,15 @@ bool EdgemapFileTest::cApiTest(std::ostream& output)
 	TEST_ASSERT(inspector != nullptr);
 
 	const wax_edgemapBP bp = wax_edgemapFileBlueprint(inspector);
-	TEST_ASSERT(bp.colors == pEdgemap->nbColors() && bp.size.w == pEdgemap->pixelSize().w && bp.size.h == pEdgemap->pixelSize().h && bp.layout == WAX_EDGEMAPLAYOUT_COMPLEX);
+	TEST_ASSERT(bp.colors == pEdgemap->nbColors() && bp.size.w == pEdgemap->pixelSize().w && bp.size.h == pEdgemap->pixelSize().h && bp.layout == WAX_EDGEMAPLAYOUT_COMPLEX && bp.axis == WAX_AXIS_X && wax_edgemapAxis(handle(pEdgemap)) == WAX_AXIS_X);
 	TEST_ASSERT(wax_edgemapFileBytes(inspector) == int(pBlob->size()) && wax_isEdgemapFileSectionFiltered(inspector, WAX_EDGEMAPFILESECTION_POSITIONS));
 	TEST_ASSERT(wax_edgemapFileSectionEntries(inspector, WAX_EDGEMAPFILESECTION_PALETTE) == pEdgemap->nbColors());
 
 	wax_obj extraBlob = wax_edgemapFileExtraData(inspector);
 	TEST_ASSERT(extraBlob && std::memcmp(static_cast<Blob*>(reinterpret_cast<Object*>(extraBlob))->data(), extra, sizeof(extra)) == 0);
 	wax_release(extraBlob);
-	wax_gfxFlip flip = WAX_GFXFLIP_NORMAL;
-	wax_obj fromBlob = wax_readEdgemapFromBlob(reader, blob, &flip);
-	TEST_ASSERT(flip == WAX_GFXFLIP_ROT90_FLIP_X && wax_edgemapFileFlip(inspector) == flip);
-	wax_obj fromMemory = wax_readEdgemapFromMemory(reader, (const char*) pBlob->data(), int(pBlob->size()), nullptr);
+	wax_obj fromBlob = wax_readEdgemapFromBlob(reader, blob);
+	wax_obj fromMemory = wax_readEdgemapFromMemory(reader, (const char*) pBlob->data(), int(pBlob->size()));
 
 	TEST_ASSERT(sameEdgemap(pEdgemap, static_cast<Edgemap*>(reinterpret_cast<Object*>(fromBlob))));
 	TEST_ASSERT(sameEdgemap(pEdgemap, static_cast<Edgemap*>(reinterpret_cast<Object*>(fromMemory))));

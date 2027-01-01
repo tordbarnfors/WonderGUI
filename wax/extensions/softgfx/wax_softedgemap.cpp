@@ -20,6 +20,7 @@
 
 =========================================================================*/
 #include <wax_softedgemap.h>
+#include <wax_tinttools.h>
 
 namespace wax
 {
@@ -59,12 +60,12 @@ namespace wax
 		if (m_softTints.size() < size_t(nbColors()))
 			m_softTints.resize(nbColors());
 
-		const RectSPX rect(0, 0, m_size.w * 64, m_size.h * 64);
+		const RectSPX rect(0, 0, m_contentSize.w * 64, m_contentSize.h * 64);
 
 		for (int i = begin; i < end; i++)
 		{
 			if (m_tints[i])
-				m_softTints[i].set(m_tints[i], rect);
+				m_softTints[i].set(m_axis == Axis::Y ? TintTools::transposed(m_tints[i]) : m_tints[i], rect);
 		}
 	}
 }

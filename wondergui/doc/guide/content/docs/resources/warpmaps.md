@@ -26,7 +26,7 @@ Warpmaps are *semi-mutable*: size and the number of vertices and triangles are s
 	pDevice->warpBlit( dest, pWarpmap, sourceRect );			// A rectangle of it.
 ```
 
-The Warpmap is placed with its top-left corner at *dest*, rounded to whole pixels, and nothing is drawn outside its rectangle. With a flip, the source is the edgemap as flipped: the edgemap of an EdgemapWave, which has a row for each sample, is the wave lying down when flipped by `EdgemapWave::edgemapFlip()`. Blend mode, tint color and tint apply as for any other drawing, the tint in canvas space. Surfaces are read with their sample method. Nothing outside the source rectangle is read, as with stretchBlit(): along its borders the surface is read as if the edge pixels of the rectangle continued outside it. A tiling surface wraps around instead. There is no supersampling when a Warpmap shrinks a surface, use a mipmapped surface for that.
+The Warpmap is placed with its top-left corner at *dest*, rounded to whole pixels, and nothing is drawn outside its rectangle. With a flip, the source is the edgemap as flipped. Blend mode, tint color and tint apply as for any other drawing, the tint in canvas space. Surfaces are read with their sample method. Nothing outside the source rectangle is read, as with stretchBlit(): along its borders the surface is read as if the edge pixels of the rectangle continued outside it. A tiling surface wraps around instead. There is no supersampling when a Warpmap shrinks a surface, use a mipmapped surface for that.
 
 Draws are rendered when the canvas update ends and read the Warpmap then. Changing the content of a Warpmap changes all of its draws that aren't rendered yet, so use a Warpmap for each shape drawn within the same canvas update.
 

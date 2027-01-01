@@ -32,6 +32,9 @@ public:
 		addTest("Mosaic", &EdgemapFigureTests::mosaic);
 		addTest("Chart, turned a quarter", &EdgemapFigureTests::chartTurned);
 		addTest("Turned and mirrored in all twelve ways", &EdgemapFigureTests::allFlips);
+		addTest("Axis::Y, turned and mirrored in all twelve ways", &EdgemapFigureTests::allFlipsAxisY);
+		addTest("Axis::Y, tiled", &EdgemapFigureTests::tiledAxisY);
+		addTest("Chart with Axis::Y", &EdgemapFigureTests::chartAxisY);
 		addTest("Shapes, generated each time", &EdgemapFigureTests::shapesEachTime);
 		addTest("Landscape, generated each time", &EdgemapFigureTests::landscapeEachTime);
 		addTest("Mosaic, generated each time", &EdgemapFigureTests::mosaicEachTime);
@@ -87,25 +90,30 @@ public:
 	// A figure that looks different in each of the twelve ways, drawn in each of them, in the
 	// order of GfxFlip from the top left.
 
-	bool allFlips(GfxDevice * pDevice, const RectSPX& canvas)
+	bool allFlips(GfxDevice * pDevice, const RectSPX& canvas)				{ return drawAllFlips(pDevice, flipFigure(6, Axis::X)); }
+
+	// The same made by column, with a Tint on its back. What it looks like is not to differ.
+
+	bool allFlipsAxisY(GfxDevice * pDevice, const RectSPX& canvas)			{ return drawAllFlips(pDevice, flipFigure(7, Axis::Y)); }
+
+	bool tiledAxisY(GfxDevice * pDevice, const RectSPX& canvas)
 	{
-		EdgemapFigure_p& pFigure = m_figures[6];
+		pDevice->flipTileEdgemap(RectSPX(64 * 10, 64 * 12, 64 * 480, 64 * 240), flipFigure(7, Axis::Y), GfxFlip::None, CoordSPX(64 * 33, -64 * 21));
+		pDevice->flipTileEdgemap(RectSPX(64 * 10, 64 * 262, 64 * 480, 64 * 240), flipFigure(7, Axis::Y), GfxFlip::Rot90, CoordSPX(-64 * 17, 64 * 50));
+		return true;
+	}
+
+	bool chartAxisY(GfxDevice * pDevice, const RectSPX& canvas)
+	{
+		EdgemapFigure_p& pFigure = m_figures[8];
 
 		if (!pFigure)
 		{
-			pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.factory = m_pFactory));
-
-			pFigure->addRect(box(0, 0, 100, 120), rgb(900, 1300, 2800));
-			polygon(pFigure, { 16.3, 12.6,  84.5, 12.6,  84.5, 34.2,  40.7, 34.2,  40.7, 52.4,  70.2, 52.4,  70.2, 72.8,  40.7, 72.8,  40.7, 108.3,  16.3, 108.3 }, rgb(4096, 3600, 600));
-			pFigure->addEllipse(box(60.4, 82.3, 26, 26), rgb(4096, 900, 700));
-			polyline(pFigure, { 6.5, 114.5,  94.5, 6.5 }, 2.5, rgb(600, 3900, 1500, 2600));
+			pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = Axis::Y, _.factory = m_pFactory));
+			makeChart(pFigure);
 		}
 
-		pFigure->generate();
-
-		for (int flip = 0; flip < 12; flip++)
-			pDevice->flipDrawEdgemap({ 64 * (4 + (flip % 4) * 127), 64 * (4 + (flip / 4) * 170) }, pFigure->edgemap(), GfxFlip(flip));
-
+		pFigure->draw(pDevice, { 0, 0 });
 		return true;
 	}
 
@@ -125,6 +133,35 @@ private:
 	static constexpr double c_pi = 3.14159265358979323846;
 
 	using Maker = std::function<void(EdgemapFigure*)>;
+
+	Edgemap * flipFigure(int id, Axis axis)
+	{
+		EdgemapFigure_p& pFigure = m_figures[id];
+
+		if (!pFigure)
+		{
+			pFigure = EdgemapFigure::create(WGBP(EdgemapFigure, _.axis = axis, _.factory = m_pFactory));
+
+			pFigure->addRect(box(0, 0, 100, 120), rgb(900, 1300, 2800));
+			polygon(pFigure, { 16.3, 12.6,  84.5, 12.6,  84.5, 34.2,  40.7, 34.2,  40.7, 52.4,  70.2, 52.4,  70.2, 72.8,  40.7, 72.8,  40.7, 108.3,  16.3, 108.3 }, rgb(4096, 3600, 600));
+			pFigure->addEllipse(box(60.4, 82.3, 26, 26), rgb(4096, 900, 700));
+			polyline(pFigure, { 6.5, 114.5,  94.5, 6.5 }, 2.5, rgb(600, 3900, 1500, 2600));
+			pFigure->generate();
+
+			if (axis == Axis::Y)
+				pFigure->edgemap()->setTint(0, Tint::create(rgb(600, 3000, 4096), rgb(3000, 300, 1500), { 0.1f, 0.f }, { 0.6f, 1.f }));
+		}
+
+		return pFigure->edgemap();
+	}
+
+	bool drawAllFlips(GfxDevice * pDevice, Edgemap * pEdgemap)
+	{
+		for (int flip = 0; flip < 12; flip++)
+			pDevice->flipDrawEdgemap({ 64 * (4 + (flip % 4) * 127), 64 * (4 + (flip / 4) * 170) }, pEdgemap, GfxFlip(flip));
+
+		return true;
+	}
 
 	bool draw(GfxDevice * pDevice, int id, const Maker& maker)
 	{

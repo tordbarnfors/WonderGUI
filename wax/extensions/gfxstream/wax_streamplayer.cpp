@@ -1093,14 +1093,14 @@ namespace wax
 		{
 			uint16_t	objectId, nColors, nEdges;
 			SizeI		size;
-			uint8_t		layout, bTiling;
+			uint8_t		layout, flags;
 
 			decoder >> objectId;
 			decoder >> size;
 			decoder >> nColors;
 			decoder >> nEdges;
 			decoder >> layout;
-			decoder >> bTiling;
+			decoder >> flags;
 
 			if (objectId >= m_vObjects.size())
 				m_vObjects.resize(objectId + 16, nullptr);
@@ -1130,11 +1130,12 @@ namespace wax
 
 			Edgemap::Blueprint bp;
 
+			bp.axis = (flags & 2) != 0 ? Axis::Y : Axis::X;
 			bp.colors = nColors;
 			bp.edges = nEdges;
 			bp.layout = Edgemap::Layout(layout);
 			bp.size = size;
-			bp.tiling = (bTiling != 0);
+			bp.tiling = (flags & 1) != 0;
 
 			m_vObjects[objectId] = pFactory->createEdgemap(bp);			// Null, with an error, if the blueprint doesn't hold.
 			break;

@@ -136,6 +136,10 @@ namespace wax
 		int				serializeTint(const Tint* pTint, uint8_t* pDest);			// Returns bytes written. pTint may be nullptr.
 		Tint_p			deserializeTint(const uint8_t* pSource, int& bytesRead);	// Returns nullptr if no tint was serialized (or on error).
 
+		// A Tint with x and y having changed places, for content that is laid out that way.
+
+		Tint_p			transposed(Tint* pTint);
+
 		CanvasGeometry	layerGeometry(const TintLayer& layer);
 		bool			isLayerFlat(const TintLayer& layer);
 

@@ -565,6 +565,45 @@ namespace TintTools
 		return int(p - pWords);
 	}
 
+	//____ transposed() _______________________________________________________
+
+	Tint_p transposed(Tint* pTint)
+	{
+		if( !pTint )
+			return nullptr;
+
+		if( pTint->isMix() )
+		{
+			Tint_p	components[Tint::c_maxMixComponents];
+			Tint *	pointers[Tint::c_maxMixComponents];
+			float	weights[Tint::c_maxMixComponents];
+
+			const int nComponents = pTint->nbMixComponents();
+
+			for( int i = 0 ; i < nComponents ; i++ )
+			{
+				components[i] = transposed(pTint->mixComponent(i));
+				pointers[i] = components[i];
+				weights[i] = pTint->mixWeight(i);
+			}
+
+			return Tint::createMix(nComponents, pointers, weights);
+		}
+
+		Tint::Blueprint bp;
+
+		bp.begin = { pTint->begin().y, pTint->begin().x };
+		bp.end = { pTint->end().y, pTint->end().x };
+		bp.center = { pTint->center().y, pTint->center().x };
+		bp.radiusMode = pTint->radiusMode();
+		bp.radius = bp.radiusMode == TintRadius::Fit ? SizeF( pTint->radius().h, pTint->radius().w ) : pTint->radius();
+		bp.shape = pTint->shape();
+		bp.spread = pTint->spread();
+		bp.stops.assign(pTint->stops(), pTint->stops() + pTint->nbStops());
+
+		return Tint::create(bp);
+	}
+
 	//____ serializeTint() ____________________________________________________
 
 	int serializeTint(const Tint* pTint, uint8_t* pDest)

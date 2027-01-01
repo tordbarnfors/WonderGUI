@@ -57,6 +57,7 @@ void convertSurfaceBlueprint(Surface::Blueprint* pDest, const wax_surfaceBP* pSo
 
 void convertEdgemapBlueprint(Edgemap::Blueprint* pDest, const wax_edgemapBP* pSource)
 {
+	pDest->axis			= (Axis) pSource->axis;
 	pDest->colors		= pSource->colors;
 	pDest->edges		= pSource->edges;
 	pDest->layout		= (Edgemap::Layout) pSource->layout;

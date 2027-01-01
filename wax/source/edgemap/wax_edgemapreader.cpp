@@ -73,7 +73,7 @@ namespace wax
 
 	//____ readEdgemapFromStream() ____________________________________________
 
-	Edgemap_p EdgemapReader::readEdgemapFromStream( std::istream& stream, GfxFlip * pFlip )
+	Edgemap_p EdgemapReader::readEdgemapFromStream( std::istream& stream )
 	{
 		char headerData[sizeof(EdgemapFileHeader)];
 
@@ -143,12 +143,12 @@ namespace wax
 			return nullptr;
 		}
 
-		return _createEdgemap( header, data.pBytes, pFlip );
+		return _createEdgemap( header, data.pBytes );
 	}
 
 	//____ readEdgemapFromBlob() ______________________________________________
 
-	Edgemap_p EdgemapReader::readEdgemapFromBlob( const Blob * pBlob, GfxFlip * pFlip )
+	Edgemap_p EdgemapReader::readEdgemapFromBlob( const Blob * pBlob )
 	{
 		if( !pBlob )
 		{
@@ -156,12 +156,12 @@ namespace wax
 			return nullptr;
 		}
 
-		return readEdgemapFromMemory( (const char*) pBlob->data(), int(pBlob->size()), pFlip );
+		return readEdgemapFromMemory( (const char*) pBlob->data(), int(pBlob->size()) );
 	}
 
 	//____ readEdgemapFromMemory() ____________________________________________
 
-	Edgemap_p EdgemapReader::readEdgemapFromMemory( const char * pData, int nBytes, GfxFlip * pFlip )
+	Edgemap_p EdgemapReader::readEdgemapFromMemory( const char * pData, int nBytes )
 	{
 		EdgemapFileHeader header;
 		char message[EdgemapFile::c_messageRoom];
@@ -177,7 +177,7 @@ namespace wax
 			return nullptr;
 		}
 
-		return _createEdgemap( header, pData + header.headerBytes, pFlip );
+		return _createEdgemap( header, pData + header.headerBytes );
 	}
 
 	//____ _createEdgemap() ___________________________________________________
@@ -186,7 +186,7 @@ namespace wax
 		before positions, as the filter of the positions needs them. pData is not changed.
 	*/
 
-	Edgemap_p EdgemapReader::_createEdgemap( const EdgemapFileHeader& header, const char * pData, GfxFlip * pFlip )
+	Edgemap_p EdgemapReader::_createEdgemap( const EdgemapFileHeader& header, const char * pData )
 	{
 		using namespace EdgemapFile;
 
@@ -388,11 +388,12 @@ namespace wax
 		// The edgemap.
 
 		Edgemap::Blueprint bp;
+		bp.axis = EdgemapFile::axis(header);
 		bp.colors = nColors;
 		bp.edges = bSimple ? header.maxEdges : 0;
 		bp.layout = Edgemap::Layout(header.layout);
 		bp.size = { header.width, header.height };
-		bp.tiling = isTiling(header);
+		bp.tiling = EdgemapFile::isTiling(header);
 
 		EdgemapFactory_p pFactory = m_pFactory ? m_pFactory : Base::defaultEdgemapFactory();
 
@@ -441,9 +442,6 @@ namespace wax
 		}
 
 		pEdgemap->setRenderEdges( header.renderEdges );
-
-		if( pFlip )
-			*pFlip = flip(header);
 
 		return pEdgemap;
 	}
